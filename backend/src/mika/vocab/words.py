@@ -121,6 +121,12 @@ def stems(text: str, *, min_len: int = 4, width: int = 6) -> set[str]:
     return {w[:width] for w in words(text, min_len=min_len)}
 
 
+def takes_up(topic: str, said: str, names: Iterable[str] = ()) -> bool:
+    """Un mot du sujet repris en dehors des prénoms, comme « cet entretien » pour « son entretien chez Ubisoft »."""
+    own = stems(topic) - {st for n in names if n for st in stems(n)}
+    return bool(own & stems(said))
+
+
 def elided(word: str, before: str) -> str:
     """« de » / « que » devant un mot, élidés devant une voyelle ou un h (« d'Adrien », « qu'Hugo », « de
     Chloé ») ; un nom entre guillemets (« de « Adrien » ») ne s'élide pas. En anglais, le mot seul : la phrase qui

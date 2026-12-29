@@ -309,6 +309,8 @@ class AwaitingReading:
     seen_at: int = 0
     #: … elle ne l'a pas encore lue : son application dit ce qu'elle a lu depuis, et ce n'est pas encore ça
     unseen: bool = False
+    #: Une nouvelle non urgente a déjà été donnée depuis son dernier message. Aucun retour n'est exigé.
+    news_sent: bool = False
 
 
 #: Les pensées vivantes, la plus forte d'abord.

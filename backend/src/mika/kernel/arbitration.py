@@ -2,9 +2,10 @@
 
 Chaque faculté apporte des preuves (log-odds) pour « tel type d'épisode, vers
 telle cible », pour une raison déclarée dans son contrat. Les preuves sont
-cumulées par (type, cible) : deux raisons faibles franchissent ensemble un
-seuil qu'aucune ne franchit seule. Une preuve « ANY » soutient toutes les
-cibles de son type. Les modulations sont additives ou des vetos : leur ordre
+cumulées par (type, cible) après sélection éventuelle du sujet. Deux raisons
+faibles peuvent franchir ensemble un seuil qu'aucune ne franchit seule.
+Une preuve « ANY » soutient les cibles de son type qui ne la comptent pas
+déjà. Les modulations sont additives ou des vetos : leur ordre
 n'a pas d'importance.
 
 Le déclenchement est un processus de Poisson d'intensité
@@ -50,6 +51,10 @@ class Candidate:
     guards: tuple[Guard, ...] = ()
     #: quelqu'un attend ce qu'il produira (ADR 0306) : sa ligne part au taux des lignes attendues
     awaited: bool = False
+    #: soutiens généraux déjà intégrés à sa preuve, à ne pas additionner une seconde fois
+    includes_any: frozenset[str] = frozenset()
+    #: un sujet concret peut être la matière d'un motif sans sujet, par exemple une prise de nouvelles
+    accompanies: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +127,28 @@ def sigmoid(x: float) -> float:
     return e / (1.0 + e)
 
 
+def _focus(proposals: list[tuple[str, Candidate]], ranks: Mapping[str, int]) -> list[tuple[str, Candidate]]:
+    """Un seul sujet et ses soutiens. Le choix précède le score, les vetos, les gardes et les ressources."""
+    competing = [(source, c) for source, c in proposals if c.args.get("subject") or c.reason in ranks]
+    if len(competing) < 2:
+        return proposals
+
+    def rank(pair: tuple[str, Candidate]) -> tuple[int, float, str, str, str]:
+        owner, c = pair
+        return ranks.get(c.reason, 0), c.evidence, str(c.args.get("subject") or ""), c.reason, owner
+
+    _, chosen = max(competing, key=rank)
+    if chosen.args.get("subject"):
+        related = [(owner, c) for owner, c in competing
+                   if chosen.accompanies == c.reason and not c.args.get("subject")]
+    else:
+        related = [(owner, c) for owner, c in competing
+                   if c.accompanies == chosen.reason and c.args.get("subject")]
+    companion = max(related, key=rank)[1] if related else None
+    return [(source, c) for source, c in proposals
+            if c is chosen or c is companion or not (c.args.get("subject") or c.reason in ranks)]
+
+
 def pool(
     proposals: Sequence[tuple[str, Candidate]],
     policy: ArbitrationPolicy,
@@ -130,21 +157,26 @@ def pool(
 ) -> list[Row]:
     """Cumule les preuves en lignes, applique modulations, vieillissement, seuils."""
     ages_s = ages_s or {}
-    parts: dict[tuple[str, str], list[tuple[str, str, float]]] = defaultdict(list)
-    extra: dict[tuple[str, str], list[Candidate]] = defaultdict(list)
+    grouped: dict[tuple[str, str], list[tuple[str, Candidate]]] = defaultdict(list)
     any_parts: dict[str, list[tuple[str, str, float]]] = defaultdict(list)
     for source, c in proposals:
         if c.target == Anyone.ANY:
             any_parts[c.kind].append((source, c.reason, c.evidence))
             continue
-        parts[(c.kind, c.target)].append((source, c.reason, c.evidence))
-        extra[(c.kind, c.target)].append(c)
+        grouped[(c.kind, c.target)].append((source, c))
 
     rows: list[Row] = []
-    for (kind, target), ps in sorted(parts.items()):
-        if target != Anyone.NONE:
-            ps = ps + any_parts.get(kind, [])
-        cands = extra[(kind, target)]
+    support: dict[tuple[str, str], float] = {}
+    for (kind, target), offers in sorted(grouped.items()):
+        if kind in policy.focus:
+            offers = _focus(offers, policy.focus[kind])
+        ps = [(source, c.reason, c.evidence) for source, c in offers]
+        if target != Anyone.NONE and kind in any_parts:
+            included = {reason for _, c in offers for reason in c.includes_any}
+            added = [part for part in any_parts[kind] if part[1] not in included or part[2] < 0]
+            ps.extend(added)
+            support[kind, target] = sum(part[2] for part in added)
+        cands = [c for _, c in offers]
         evidence = sum(p[2] for p in ps)
         strongest = max((c.evidence for c in cands), default=0.0)
         awaited = any(c.awaited for c in cands)
@@ -180,12 +212,12 @@ def pool(
                 resources, guards, FrozenDict(args), min(deadlines) if deadlines else None,
                 threshold=threshold, aging=aging, shifts=tuple(sorted(by_owner.items())), awaited=awaited)
         )
-    rows = _share_any(rows, {k: sum(p[2] for p in v) for k, v in any_parts.items()}, policy)
+    rows = _share_any(rows, support, policy)
     rows.sort(key=lambda r: (-r.hazard, r.key))
     return rows
 
 
-def _share_any(rows: list[Row], any_evidence: Mapping[str, float], policy: ArbitrationPolicy) -> list[Row]:
+def _share_any(rows: list[Row], any_evidence: Mapping[tuple[str, str], float], policy: ArbitrationPolicy) -> list[Row]:
     """Une envie « ANY » (parler à quelqu'un, n'importe qui) est **une** envie,
     pas une par présent : sans cela, huit personnes connectées multipliaient
     par huit son taux d'initiative. Ce qu'elle ajoute à l'intensité est donc
@@ -197,7 +229,7 @@ def _share_any(rows: list[Row], any_evidence: Mapping[str, float], policy: Arbit
     extra: dict[int, float] = {}
     own: dict[int, float] = {}
     for i, r in enumerate(rows):
-        ev = any_evidence.get(r.kind, 0.0)
+        ev = any_evidence.get((r.kind, r.target), 0.0)
         if r.target == Anyone.NONE or not ev or r.vetoes or r.hazard <= 0.0:
             continue
         base = rate_of(policy, r.kind, r.awaited) * sigmoid(r.score - ev)

@@ -43,9 +43,14 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
 - Des preuves en log-odds par (type d'épisode, cible), des modulations ou des vetos, un déclenchement de Poisson
   indépendant de la cadence. « Prendre la parole » et « Se mettre au travail » (`RuntimeParams`) y modulent ses
   initiatives et son travail seule, jamais un réveil par API.
-- Un épisode porte sur un seul **sujet** (un but, un objectif) : seuls les arguments du candidat le plus fort
-  passent, les autres reviennent plus tard. Ce candidat peut apporter ce que sa parole emportera (`attach` : des
+- Un épisode porte sur un seul **sujet**. Pour une initiative, la politique `focus` écarte les sujets concurrents
+  avant le cumul, gardes comprises (ADR 0405). Pour les autres types, seuls les arguments du sujet le plus fort
+  passent. Ce candidat peut apporter ce que sa parole emportera (`attach` : des
   références opaques, comme `ToolResult.attach`) — une carte du coffre qu'elle fait passer (ADR 0329) — si elle parle.
+- `Candidate.includes_any` précise les soutiens déjà comptés dans la preuve. L'arbitre partage entre les cibles
+  la seule hausse d'intensité apportée par les soutiens effectivement ajoutés à chacune.
+- `Candidate.accompanies` relie explicitement un sujet à un motif sans sujet. Une réflexion sur une confidence
+  peut ainsi accompagner la prise de nouvelles correspondante. Une seule réflexion est retenue.
 - Une ligne **attendue** (`Candidate.awaited` : quelqu'un a demandé ce travail) part au premier plan, même endormie,
   et supplante ce qu'elle fait d'elle-même sur la même ressource (`gave_way`) ; sinon elle attend sous le veto `busy`.
 - Une incarnation peut demander un avis binaire à `runtime.quick.consult` après classement de deux gestes libres
@@ -57,7 +62,8 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
 ## Les épisodes (ADR 0009)
 
 - Admission, baux, enrichissements, composition, appel (une seule boucle d'outils), analyse, seconde passe,
-  prélude, commit gardé, règlement. Types et politiques : `vocab/episodes.py`, `app/composition.py::policies()`.
+  relecture facultative (`EpisodePolicy.review`), prélude, commit gardé et règlement.
+  Les politiques sont dans `app/composition.py::policies()`, les types dans `vocab/episodes.py`.
 - Jamais un silence déguisé ni la redite de son dernier message, sauf avec un fichier (`runtime/reply_text.py`).
 - **Une réponse à un geste** (`Kernel.gesture`, ADR 0369) : une caresse ouvre une réponse sans message, au premier
   plan, où elle peut se taire. Endormie, elle ne la sent pas : rien au journal (`feels_gesture`). Pas deux fois de suite

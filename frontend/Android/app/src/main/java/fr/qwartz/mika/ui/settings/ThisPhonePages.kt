@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.qwartz.mika.R
 import fr.qwartz.mika.avatar3d.Avatar3DState
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.data.guide.JourneyShare
 import fr.qwartz.mika.data.phone.PhoneStatus
 import fr.qwartz.mika.data.push.PushState
 import fr.qwartz.mika.data.settings.Settings as AppSettings
@@ -146,6 +147,9 @@ internal fun pushText(push: PushState): String = when (push) {
 internal fun PositionPage(graph: AppGraph) {
     // « Lui dire où je suis » : le réglage et l'autorisation de localisation, partagés avec la Position du Téléphone.
     val where = rememberWhereSwitch(graph)
+    val sharing by graph.journeyShare.state.collectAsStateWithLifecycle()
+    val settings by graph.settings.settings.collectAsStateWithLifecycle(AppSettings())
+    val scope = rememberCoroutineScope()
     PhonePage(stringResource(R.string.settings_where)) {
         SwitchRow(
             title = stringResource(R.string.settings_where_title),
@@ -162,6 +166,30 @@ internal fun PositionPage(graph: AppGraph) {
                 summary = stringResource(R.string.settings_where_refused),
                 action = stringResource(R.string.settings_where_open_settings),
                 onAction = where.openSettings,
+            )
+        }
+        SetDivider()
+        SwitchRow(
+            title = stringResource(R.string.settings_where_ahead),
+            summary = stringResource(R.string.settings_where_ahead_summary),
+            checked = where.checked && settings.whereAhead,
+            enabled = where.checked,
+            onChange = { on -> scope.launch { graph.settings.setWhereAhead(on) } },
+        )
+        SetDivider()
+        SwitchRow(
+            title = stringResource(R.string.settings_guidance_title),
+            summary = stringResource(R.string.settings_guidance_summary),
+            checked = sharing == JourneyShare.State.ENABLED,
+            onChange = graph.journeyShare::set,
+        )
+        if (sharing == JourneyShare.State.ARRIVED) {
+            SetDivider()
+            InfoRow(
+                title = stringResource(R.string.settings_guidance_arrival),
+                summary = stringResource(R.string.settings_guidance_expiry),
+                action = stringResource(R.string.settings_guidance_remove),
+                onAction = { graph.journeyShare.set(false) },
             )
         }
     }

@@ -6,9 +6,8 @@
 - un moment de sa vie n'est « repris » que si l'une ou l'autre en reparle en
   mots : l'avoir eu sous les yeux sans en parler ne l'éteint pas ; le raconter
   elle-même, si (HUM-1) ;
-- la veille, un mot pour l'encourager — pas si elles se sont déjà parlé ce
-  soir-là ; après, « alors ? » — pas si elle a écrit depuis : la conversation
-  était l'occasion (HUM-1) ;
+- la veille, un mot pour l'encourager si elles ne se sont pas parlé ce soir-là.
+  Après, un échange sur autre chose laisse un entretien ouvert (ADR 0404).
 - « Moustache est malade » le lundi, « salut » le samedi : Moustache lui
   revient ; jamais dans un salon (HUM-7) ;
 - « j'ai eu le poste !! » : le lendemain, l'envie (faible) de lui en reparler ;
@@ -24,19 +23,23 @@ import asyncio
 import pytest
 
 from mika.contracts import attention as attention_c
+from mika.contracts import goals as goals_c
 from mika.contracts import memory as memory_c
 from mika.contracts import others as others_c
 from mika.contracts import runtime as rt
 from mika.contracts import social as social_c
-from mika.faculties.memory.life import takes_up
+from mika.faculties.goals.tools import reminder
 from mika.faculties.needs import NeedsParams
 from mika.kernel.clock import HOUR, MINUTE, US
 from mika.kernel.events import Content, Origin
 from mika.ports.llm import LLMResponse, ToolCall
 from mika.sim.clock import run_virtual
+from mika.vocab.episodes import goal_target
 from mika.vocab.phrasebook import phrase
+from mika.vocab.words import takes_up
 from tests.fixtures.memory import marking, section
 from tests.fixtures.mika import at_paris, befriend, boot, build, connect, said
+from tests.unit.test_time_of_others import voice
 
 LIFE = "CE QUI SE PASSE DANS SA VIE"
 PROMISED = "CE QUE TU LUI AS PROMIS"
@@ -124,11 +127,66 @@ async def note(kernel, text, when, person="user_1", *, all_day=False, ongoing=Fa
 # ── Tenir parole (HUM-2) ──────────────────────────────────────────────────
 
 
+def test_another_commitments_reference_cannot_discharge_this_one(tmp_path):
+    async def scenario(kernel):
+        await connect(kernel, "user_1", "Adrien")
+        due = kernel.mind.clock.now() + HOUR
+        goal = await kernel.mind.append(
+            [reminder("appeler le dentiste", "user_1", due, urgent=False, source="test", address="user_1")],
+            emitter="goals", correlation="dentiste", origin=Origin.GENESIS)
+        promise = await kernel.mind.append([memory_c.PROMISE_NOTICED.draft(
+            text=Content.of("acheter du pain", level=2), to="user_1", due=due)],
+            emitter="memory", correlation="pain", origin=Origin.GENESIS)
+        gid, pid = goal.seqs[-1], promise.seqs[-1]
+        for reason, subject, other in (
+            (goals_c.REMIND, goal_target(gid), memory_c.provenance_of(pid)),
+            (memory_c.KEEP_PROMISE, f"{memory_c.PROMISE_SUBJECT}{pid}", goal_target(gid)),
+        ):
+            start = rt.EPISODE_STARTED.draft(kind="INITIATIVE", target="user_1", reason=reason, subject=subject)
+            wrong = rt.UTTERANCE.draft(kind="INITIATIVE", target="user_1", text=Content.of("Coucou !"),
+                                       channel="web", voice=voice(), provenance=(other,))
+            await kernel.mind.append([start, wrong], emitter="runtime", correlation=reason, origin=Origin.GENESIS)
+        frame = kernel.mind.frame()
+        assert not frame.state("goals").goals[gid].delivered
+        assert pid not in frame.state("memory").kept
+
+    run(tmp_path, scenario, Script(), start=at_paris(2026, 9, 28, 10, 0))
+
+
+@pytest.mark.parametrize("reason", [memory_c.KEEP_PROMISE, goals_c.REMIND])
+def test_a_greeting_cannot_discharge_a_commitment(tmp_path, reason):
+    async def scenario(kernel):
+        await befriend(kernel, "user_1", social_c.FRIEND)
+        await connect(kernel, "user_1", "Adrien")
+        due = kernel.mind.clock.now() + HOUR
+        if reason == goals_c.REMIND:
+            draft = reminder("appeler le dentiste", "user_1", due, urgent=False, source="test", address="user_1")
+            owner = "goals"
+        else:
+            draft = memory_c.PROMISE_NOTICED.draft(
+                text=Content.of("lui rappeler le dentiste", level=2), to="user_1", due=due)
+            owner = "memory"
+        commit = await kernel.mind.append([draft], emitter=owner, correlation="dentiste", origin=Origin.GENESIS)
+        await until(kernel, due + 30 * MINUTE)
+        ids = {e.correlation for e in started(kernel, reason)}
+        ends = [e.data for e in events(kernel, rt.EPISODE_ENDED.name) if e.correlation in ids]
+        assert any(e.outcome == "abstained" and "sujet" in e.detail for e in ends), ends
+        assert not any(e.correlation in ids for e in events(kernel, rt.UTTERANCE.name))
+        state = kernel.mind.frame().state(owner)
+        key = commit.seqs[-1]
+        if owner == "goals":
+            assert not state.goals[key].delivered and state.goals[key].attempts
+        else:
+            assert key not in state.kept and state.tries[key].attempts
+
+    run(tmp_path, scenario, Script(initiative="Coucou !"), start=at_paris(2026, 9, 28, 10, 0))
+
+
 @pytest.fixture
 def kept_world(tmp_path):
     """Lundi, elle a promis à Adrien de lui demander jeudi à 20 h comment s'est passé son entretien, et de lui
     envoyer « un jour » la recette des crêpes (sans date). On laisse passer la semaine jusqu'à jeudi soir."""
-    script = Script()
+    script = Script(initiative="Alors Adrien, comment s'est passé ton entretien ?")
     box = {"script": script}
 
     async def scenario(kernel):
@@ -196,8 +254,8 @@ def test_a_moment_shown_but_not_spoken_of_is_still_to_be_asked_about(tmp_path, t
     """Jeudi 14 h, l'entretien d'Adrien. Il écrit jeudi à 15 h « coucou » ; elle lui répond sans en parler : le
     moment n'est pas « suivi » pour autant (audit HUM-1 : l'avoir sous les yeux l'éteignait) — samedi, à son
     « salut ! », il est encore là, et envers un ami c'est la première chose qu'on demande. Contre-exemple : s'il
-    le lui raconte lui-même (« l'entretien s'est super bien passé »), samedi il n'y est plus. Et dans les deux
-    cas, il lui a écrit après l'entretien : pas d'initiative « alors ? » — la conversation était l'occasion."""
+    le lui raconte lui-même (« l'entretien s'est super bien passé »), samedi il n'y est plus. Un « coucou »
+    laisse une occasion de lui écrire plus tard. Le modèle scripté répond encore « coucou » à cette occasion."""
     script = Script()
 
     async def scenario(kernel):
@@ -217,11 +275,14 @@ def test_a_moment_shown_but_not_spoken_of_is_still_to_be_asked_about(tmp_path, t
     if told_herself:
         assert followed and followed[0].data.by == "ext_1"
         assert "Ubisoft" not in saturday, "il le lui a raconté : elle ne le redemande pas"
+        assert follow_ups == []
     else:
         assert not followed
         assert "Ubisoft" in saturday and phrase("memory.life.past_close") in saturday
-    # il a écrit après l'entretien : la conversation était l'occasion, pas une initiative de plus
-    assert follow_ups == []
+        assert len(follow_ups) == 1
+        assert follow_ups[0].at >= at_paris(2026, 10, 1, 17, 1)
+        assert any(phrase("memory.life.chosen") in section(prompt, LIFE)
+                   for prompt in script.prompts("initiative", "ext_1"))
 
 
 @pytest.mark.parametrize("talked_that_evening", [False, True])

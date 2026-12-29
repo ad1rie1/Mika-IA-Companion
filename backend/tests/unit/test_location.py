@@ -3,7 +3,7 @@
 - ce que le téléphone dit s'écrit au journal, coordonnées et lieu en contenus personnels (l'adresse et la personne
   pour sujets) ; elle le regarde par ``location_where`` et lit le lieu, les coordonnées, la précision, l'âge ;
 - seulement en tête-à-tête, avec quelqu'un qui a un compte, et seulement sa position à elle : jamais celle d'une
-  autre, jamais en salon, jamais à un inconnu, jamais dans une initiative (l'outil n'y est même pas offert) ;
+  autre, jamais en salon, jamais à un inconnu, seulement avec une mesure récente en initiative (test_journey) ;
 - couper le partage efface sa dernière position ; oublier la personne l'efface aussi (contenus et tranche) ;
 - un regard se voit : son message emporte la référence de la position regardée, le fil la garde, le port en fait
   une petite bulle (le lieu, de quand il datait), la trame ``speech`` et l'historique la portent ;

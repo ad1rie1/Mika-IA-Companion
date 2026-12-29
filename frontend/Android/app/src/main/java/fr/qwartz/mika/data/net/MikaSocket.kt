@@ -588,7 +588,8 @@ class MikaSocket(
     private fun sendWhere() {
         val text = when (val w = where ?: return) {
             WhereShare.Off -> FrameCodec.whereOff()
-            is WhereShare.Fix -> FrameCodec.where(w.lat, w.lon, w.accuracyM, w.label, ageMs = clock.elapsedMs() - w.fixElapsedMs)
+            is WhereShare.Fix -> FrameCodec.where(w.lat, w.lon, w.accuracyM, w.label,
+                ageMs = clock.elapsedMs() - w.fixElapsedMs, ahead = w.ahead)
         }
         sendNow(text)
     }

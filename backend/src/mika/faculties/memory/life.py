@@ -6,7 +6,7 @@ malade »), est *repris* quand l'une ou l'autre en reparle en mots, une fois le
 moment passé (une situation : une fois apprise) : elle lui demande « alors, cet
 entretien ? », ou la personne lui raconte d'elle-même « l'entretien s'est bien
 passé ». C'est un jugement enregistré (``memory.moment_followed``) — un
-radical du moment en commun, son prénom mis à part —, jamais « elle l'avait
+radical propre au moment en commun, son prénom mis à part —, jamais « elle l'avait
 sous les yeux » : une initiative partie pour autre chose, qui l'avait en bas de
 son état sans en parler, ne l'éteint plus (audit HUM-1). Les mots de la
 personne se jugent à leur arrivée (un interprète : sa réponse le sait déjà),
@@ -41,7 +41,8 @@ Ses promesses — les tenir au moment dit, les laisser filer — sont dans ``pro
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import select
@@ -63,7 +64,7 @@ from mika.kernel.frame import Frame
 from mika.kernel.language import english
 from mika.vocab.affect import facets_valence
 from mika.vocab.people import is_identifiable
-from mika.vocab.words import fold, stems
+from mika.vocab.words import fold, stems, takes_up
 
 #: des vœux (replié, sans accents) : « joyeux anniv ! », « bon anniversaire », « félicitations », « tous mes vœux »
 _WISHES = re.compile(r"\b(?:joyeux|joyeuse|bon|bonne|happy)\s+(?:anniv\w*|fete|birthday|mariage|noel)\b|"
@@ -82,13 +83,6 @@ _TASK_STEMS = frozenset({"rappel", "penser", "oublie", "noubli", "prendr", "lund
                                      "afternoon evening hour hours oclock appointment")) if english() else set()))
 
 
-def takes_up(moment: str, said: str, names: Iterable[str] = ()) -> bool:
-    """Ce qui est dit reprend-il ce moment ? Un radical du moment en commun suffit — « alors, cet entretien ? »
-    reprend « son entretien chez Ubisoft » —, les prénoms à part : « Alice » ne dit rien du moment."""
-    own = stems(moment) - {st for n in names if n for st in stems(n)}
-    return bool(own & stems(said))
-
-
 def wishes(said: str) -> bool:
     """Des vœux : « joyeux anniversaire ! », « bon anniv », « félicitations »."""
     return bool(_WISHES.search(fold(said)))
@@ -98,6 +92,18 @@ def takes_up_moment(ev: c.LifeEvent, moment: str, said: str, names: Iterable[str
     """Ce qui est dit reprend-il ce moment ? Pour un moment qui se fête, des vœux suffisent (« bon anniv ! »
     n'a pas le radical d'« anniversaire »)."""
     return takes_up(moment, said, names) or (ev.festive and wishes(said))
+
+
+def _taken_up(moments: Sequence[c.LifeEvent], texts: Mapping[str, str], said: str,
+              names: Iterable[str]) -> list[c.LifeEvent]:
+    """Un mot commun à deux fils ne suffit à reprendre ni l'un ni l'autre. Avec deux rendez-vous, « le
+    rendez-vous chez le dentiste » laisse celui du garage ouvert. On peut aussi nommer les deux."""
+    if not moments:
+        return []
+    heard = stems(said) - {st for name in names if name for st in stems(name)}
+    hits = {m.id: heard & stems(texts.get(m.text_ref) or "") for m in moments}
+    count = Counter(st for match in hits.values() for st in match)
+    return [m for m in moments if any(count[st] == 1 for st in hits[m.id]) or (m.festive and wishes(said))]
 
 
 def same_task(a: str, b: str, names: Iterable[str] = ()) -> bool:
@@ -210,8 +216,7 @@ def _told_about(s: MemoryState, frame: Frame, ev: Any, ports: Any) -> list[Draft
     names = names_between(frame, person)
     return [c.MOMENT_FOLLOWED.draft(event=e.id, by=person, thread=e.key, occurrence=e.when,
                                     dedupe_key=f"repris:{e.id}:{ev.seq}")
-            for e in sorted(mine, key=lambda e: e.id)
-            if takes_up_moment(e, texts.get(e.text_ref) or "", text, names)]
+            for e in sorted(_taken_up(mine, texts, text, names), key=lambda e: e.id)]
 
 
 # ── Ce qu'elle en a dit : relu après coup ─────────────────────────────────
@@ -258,13 +263,13 @@ class Follow:
         for seq, at, handle, said in rows:
             person = resolve(handle)
             names = names_between(frame, person)
-            for e in moments:
-                if e.id in done or not _concerns(frame, e, person) or int(seq) < e.id or int(at) < opens[e.id]:
+            mine = [e for e in moments if _concerns(frame, e, person) and int(seq) >= e.id and int(at) >= opens[e.id]]
+            for e in _taken_up(mine, texts, str(said or ""), names):
+                if e.id in done:
                     continue
-                if takes_up_moment(e, texts.get(e.text_ref) or "", str(said or ""), names):
-                    done.add(e.id)
-                    drafts.append(c.MOMENT_FOLLOWED.draft(event=e.id, thread=e.key, occurrence=e.when,
-                                                          dedupe_key=f"repris:{e.id}:{seq}"))
+                done.add(e.id)
+                drafts.append(c.MOMENT_FOLLOWED.draft(event=e.id, thread=e.key, occurrence=e.when,
+                                                      dedupe_key=f"repris:{e.id}:{seq}"))
         self.upto = head
         if drafts:
             await ctx.emit(*drafts)

@@ -52,6 +52,42 @@ def test_the_phone_says_where_once_per_place_and_off_clears_it(ctx) -> None:  # 
 
 
 
+def test_two_fixes_can_pause_contact_but_the_phone_cannot_declare_motion(ctx) -> None:  # noqa: F811
+    with ctx.client.websocket_connect(CHAT, headers=headers(ctx.phone())) as ws:
+        ws.send_json({**HOME, "age_ms": 60_000, "motion": "moving", "ahead": True})
+        ws.send_json({**HOME, "lat": HOME["lat"] + 0.005, "age_ms": 0, "ahead": True})
+        pong(ws, 1)
+        before, now = located(ctx)
+        assert not before.data.motion and now.data.motion == "moving"
+        ws.send_json({**HOME, "age_ms": 300_000, "ahead": True})
+        pong(ws, 2)
+        assert len(located(ctx)) == 2  # pas de retour à une ancienne position rejouée à la connexion
+        ws.send_json({**HOME, "lat": HOME["lat"] + 0.005, "ahead": False})
+        pong(ws, 3)
+        state = ctx.call(lambda: ctx.live.kernel.mind.frame().state(c.OWNER))
+        assert not state.fixes["user_1"].ahead and not state.fixes["user_1"].motion
+
+
+def test_mobile_guidance_needs_neither_a_chat_connection_nor_a_location(ctx) -> None:  # noqa: F811
+    token = ctx.phone()
+    path = "/api/moi/carte/guidage"
+    for status in ("guiding", "arrived", "off"):
+        answer = ctx.client.post(path, headers=headers(token), json={"status": status})
+        assert answer.status_code == 200 and answer.json()["ok"]
+        current = ctx.call(lambda: ctx.live.kernel.mind.frame().get(c.JOURNEY("user_1")))
+        assert (current.status if current else "off") == status
+    assert not located(ctx)
+
+
+def test_an_independent_fix_at_the_same_place_can_confirm_stability(ctx) -> None:  # noqa: F811
+    with ctx.client.websocket_connect(CHAT, headers=headers(ctx.phone())) as ws:
+        ws.send_json({**HOME, "age_ms": 120_000, "ahead": True})
+        ws.send_json({**HOME, "age_ms": 0, "ahead": True})
+        pong(ws, 1)
+        first, second = located(ctx)
+        assert not first.data.motion and second.data.motion == "steady"
+
+
 def test_the_console_shows_where_each_person_is(ctx) -> None:  # noqa: F811
     """Localisation : une ligne par personne, puis ce que les téléphones lui ont dit ; sur sa fiche, « Sa position »,
     qui n'apparaît pas sur la fiche de qui n'en a pas."""

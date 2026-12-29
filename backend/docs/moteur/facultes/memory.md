@@ -14,6 +14,9 @@ peut entendre.
 
 ## Les règles à ne pas casser
 
+- Une promesse datée choisie pour une initiative passe en tête des promesses autorisées pour cette personne.
+  Elle reste due si sa référence manque ou si la relecture refuse le texte (ADR 0405).
+
 - **Une seule porte** (ADR 0078, 0082) : hors de la faculté, ce qu'elle sait ne se lit que par les vues du contrat
   (`KNOWLEDGE_VIEW`…), chaque ligne avec sa filiation, sous le verdict commun. Ses mots (statuts, provenance
   `memory:<n>`, origines) sont au contrat : personne ne les récrit en clair.
@@ -81,6 +84,8 @@ peut entendre.
   ressent se dit sous son nom ; une autre personne concernée qui le raconte de sa bouche garde le sien (ADR 0360).
   Une situation qui dure se suit tant qu'on en parle, pas depuis son début ; passé le délai elle se tait sans
   être finie, et revient dès que la personne en reparle (ADR 0364).
+  Les initiatives de `needs` et d'`others` consultent le même fil. Le rappel indique lequel a motivé l'initiative
+  parmi les moments admissibles pour son audience (ADR 0404).
 - Une date garde sa précision (`timespan.py`), la vraisemblance dépend d'où ça vient (`likelihood.py`).
 - Un élément porte ce que la personne en ressent et ce qu'elle-même en ressent, jugé par la relecture, jamais deviné ;
   cela ne se dit que là où le témoignage qui l'a dit s'entend.

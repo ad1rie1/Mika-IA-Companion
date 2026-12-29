@@ -383,6 +383,7 @@ def test_what_her_app_finds_for_someone_she_tells_them_herself_once(tmp_path):
     from mika.sim.clock import run_virtual
     from mika.vocab.episodes import Kind, project_target
     from tests.fixtures.atelier import Atelier
+    from tests.fixtures.memory import chat
     from tests.fixtures.mika import boot, build, connect
     from tests.unit.test_forge_home import QUOTE
     from tests.unit.test_projects import _context, events
@@ -416,8 +417,14 @@ def test_what_her_app_finds_for_someone_she_tells_them_herself_once(tmp_path):
             frame = kernel.mind.frame()
             state = frame.state("forge")
             untold = replaced(state, news=state.news.set("cours", replaced(state.news["cours"], told=False)))
+            urgent = replaced(state, news=state.news.set("cours", replaced(state.news["cours"], told=False, urgent=True)))
+            # Une seconde trouvaille ordinaire attend un mot, une alerte urgente peut déjà partir.
+            assert _news(untold, frame) == []
+            assert [c.reason for c in _news(urgent, frame)] == [forge_c.APP_ALERT]
+            await chat(kernel, "user_1", ["merci !"])
+            resumed = kernel.mind.frame()
             return {"about": about, "judged": events(kernel, forge_c.JUDGED), "dite": state.news["cours"],
-                    "après": _news(state, frame), "candidat": _news(untold, frame),
+                    "après": _news(state, resumed), "candidat": _news(untold, resumed),
                     "énoncés": [e for e in events(kernel, rt.UTTERANCE) if e.data.kind == Kind.INITIATIVE
                                 and any(p.startswith("forge-news:") for p in e.data.provenance)]}
         finally:
@@ -515,6 +522,22 @@ def test_a_list_given_as_json_text_is_read_as_a_list_and_a_text_stays_a_text():
 
 
 # ── Ses signaux : une file par app, lue par lots, sous un quota (ADR 0105) ─
+
+
+@pytest.mark.parametrize("rules", [(), (40, 4, 12)])
+def test_an_app_with_default_or_custom_rules_survives_a_snapshot(rules):
+    from pydantic import TypeAdapter
+
+    from mika.kernel.state import FrozenDict
+    from mika.plugins.forge import App, ForgeState, rules_of
+
+    app = App("cours", 1, rules=rules)
+    state = ForgeState(apps=FrozenDict({"cours": app}))
+    adapter = TypeAdapter(ForgeState)
+    saved = adapter.dump_python(state, mode="json", warnings="error")
+    restored = adapter.validate_python(saved)
+    assert restored == state
+    assert rules_of(restored.apps["cours"]) == rules_of(app)
 
 
 def test_the_manifest_declares_the_queue_of_its_signals():

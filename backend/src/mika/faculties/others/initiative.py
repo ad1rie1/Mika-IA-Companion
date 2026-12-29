@@ -26,7 +26,6 @@ from mika.contracts import presence as presence_c
 from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
 from mika.faculties.others.faculty import (
-    MOMENT_SUBJECT,
     OTHERS,
     OthersParams,
     OthersState,
@@ -37,9 +36,10 @@ from mika.faculties.others.faculty import (
     receptivity,
 )
 from mika.kernel.arbitration import Candidate, Modulation, RowView
-from mika.kernel.clock import DAY, HOUR, instant, within_daily_window
+from mika.kernel.clock import DAY, HOUR, instant, local, within_daily_window
+from mika.kernel.facts import FactView
 from mika.kernel.frame import Frame
-from mika.kernel.guards import floor
+from mika.kernel.guards import Guard, floor
 from mika.kernel.language import quoted
 from mika.kernel.state import FrozenDict
 from mika.vocab.episodes import Kind
@@ -95,10 +95,27 @@ def _moment_candidate(reason: str, address: str, evidence: float, brief: str, fr
     entre-temps sur n'importe laquelle de ses adresses (``identity.heard_since_guard`` : on lui répond, on ne la
     relance pas), et le moment dont elle parle pour sujet quand il y en a un (la prise de nouvelles n'en a pas)."""
     args = {"brief:others": brief}
+    guards = (identity_c.heard_since_guard(frame, person),)
     if ev is not None:
-        args["subject"] = f"{MOMENT_SUBJECT}{ev.key}"
+        args["subject"] = f"{memory_c.MOMENT_SUBJECT}{ev.key}"
+        p = params(frame.env.params_of("others", frame.root))
+        tz = frame.env.tz_of(frame.root)
+
+        def current(view: FactView) -> bool:
+            # La version choisie doit encore exister, intacte. Un autre fil peut avoir changé entre-temps.
+            if ev not in view.get(memory_c.LIFE_EVENTS(person)):
+                return False
+            if _minor(ev) and view.get(memory_c.HARD_TIMES(person)):
+                return False
+            if reason == c.CHEER:
+                return view.now < ev.when
+            if reason == c.FOLLOW_UP:
+                return view.now <= ev.when + p.followup_until_us
+            return local(view.now, tz).date() == local(ev.when, tz).date()
+
+        guards += (Guard("moment encore d'actualité", predicate=current),)
     return Candidate(Kind.INITIATIVE, address, reason, round(evidence, 3), resources=frozenset({floor(address)}),
-                     guards=(identity_c.heard_since_guard(frame, person),), args=FrozenDict(args))
+                     guards=guards, args=FrozenDict(args))
 
 
 @OTHERS.propose(kinds=[Kind.INITIATIVE], reasons={c.CHECK_IN: (0.0, 12.0)},
@@ -241,7 +258,7 @@ def _cheer(s: OthersState, frame: Frame) -> list[Candidate]:
         hard = _hard(frame, person)
         # une fois par date : redit le même soir, il est déjà encouragé ; déplacé, il l'est pour la nouvelle veille
         due = [(ev, w) for ev in frame.get(memory_c.LIFE_EVENTS(person))
-               if set(ev.told_by) <= {person} and not (hard and _minor(ev))
+               if memory_c.can_raise(ev, person) and not (hard and _minor(ev))
                and s.spoke.get(ev.key, 0) < _day_start(ev.when, frame) - DAY
                and (w := _cheer_window(ev, frame, p)) is not None and last < w[1]]
         address = identity_c.reach_now(frame, person) if due else None
@@ -285,8 +302,8 @@ def _follow_up(s: OthersState, frame: Frame) -> list[Candidate]:
     """Une amie lui avait dit ce qui l'attendait (un entretien jeudi à 14 h) : quelques heures après, si elles
     n'en ont pas reparlé, elle a envie de savoir comment ça s'est passé — « alors, cet entretien ? ». Seulement
     ce que la personne lui a dit elle-même (ce qu'un tiers a raconté d'elle, le lui demander trahirait le tiers),
-    une fois par moment. Si la personne lui a écrit depuis, c'était l'occasion : la conversation (« CE QUI SE
-    PASSE DANS SA VIE ») s'en charge, pas une initiative de plus.
+    une fois par moment. Un échange sur autre chose laisse ouvert ce qui compte. Elle laisse d'abord passer
+    le même délai après ce message. Pour l'ordinaire ou une fête, la conversation était l'occasion.
 
     Gradué (ADR 0052) : ce qui compte (un entretien, un examen) avec insistance ; un moment ordinaire, si elle y
     pense ; quand quelque chose de grave la touche ces jours-ci, l'ordinaire se tait et ce qui compte passe
@@ -304,15 +321,17 @@ def _follow_up(s: OthersState, frame: Frame) -> list[Candidate]:
         last = identity_c.last_heard(frame, person)
         hard = _hard(frame, person)
         due = [ev for ev in frame.get(memory_c.LIFE_EVENTS(person))
-               if not ev.ongoing and not ev.vague and not ev.followed_at and set(ev.told_by) <= {person}
-               and ev.outcome not in (memory_c.CANCELLED, memory_c.MOVED)  # annulé : rien à demander (ADR 0086)
+               if not ev.ongoing and memory_c.can_raise(ev, person)
                and not (hard and _minor(ev)) and (ev.festive or not ev.yearly)
                and s.spoke.get(ev.key, 0) < (_day_start(ev.when, frame) if ev.festive else ev.when)
-               and last <= ev.when and _follow_from(ev, frame, p) <= frame.now <= ev.when + p.followup_until_us]
+               and (last <= ev.when or (not _minor(ev) and not ev.festive and ev.noted_at <= ev.when
+                                        and last + p.followup_after_us <= frame.now))
+               and _follow_from(ev, frame, p) <= frame.now <= ev.when + p.followup_until_us]
         address = identity_c.reach_now(frame, person) if due else None
         if address is None:
             continue
-        ev = due[-1]  # le plus récent
+        # Un rendez-vous banal plus récent ne prend pas la place de l'entretien encore ouvert.
+        ev = max(due, key=lambda event: (event.importance, event.when, event.id))
         who = _who(frame, person, address)
         if ev.festive:
             brief = phrase("others.initiative.follow_up_festive_close", who=who) if _close(ev) else \
@@ -347,7 +366,7 @@ def _celebrate(s: OthersState, frame: Frame) -> list[Candidate]:
         if share <= 0:
             continue
         due = [ev for ev in frame.get(memory_c.LIFE_EVENTS(person))
-               if ev.festive and not ev.ongoing and not ev.vague and not ev.followed_at and set(ev.told_by) <= {person}
+               if ev.festive and not ev.ongoing and memory_c.can_raise(ev, person)
                and _day_start(ev.when, frame) == today and s.spoke.get(ev.key, 0) < today]
         address = identity_c.reach_now(frame, person) if due else None
         if address is None:
@@ -382,7 +401,7 @@ def _remember(s: OthersState, frame: Frame) -> list[Candidate]:
         if share <= 0 or identity_c.last_heard(frame, person) >= today:
             continue
         due = [ev for ev in frame.get(memory_c.LIFE_EVENTS(person))
-               if memory_c.heavy_date(ev) and not ev.followed_at and set(ev.told_by) <= {person}
+               if memory_c.heavy_date(ev) and memory_c.can_raise(ev, person)
                and _day_start(ev.when, frame) == today and s.spoke.get(ev.key, 0) < today]
         address = identity_c.reach_now(frame, person) if due else None
         if address is None:

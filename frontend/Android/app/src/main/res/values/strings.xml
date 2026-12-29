@@ -214,7 +214,15 @@
     <string name="settings_reads_summary">Mika sait si tu as vu ce qu\'elle t\'a écrit : un message pas encore lu ne la fait pas se sentir ignorée. Seulement jusqu\'où tu as lu, jamais quand tu es en ligne.</string>
     <string name="settings_where">Position</string>
     <string name="settings_where_title">Lui dire où je suis</string>
-    <string name="settings_where_summary">Application ouverte, ta position (les coordonnées exactes et le nom du lieu) part à Mika. Elle ne la regarde que pendant vos conversations en tête-à-tête, et une bulle 📍 te le montre à chaque fois. Jamais en arrière-plan ; couper efface ta position chez elle.</string>
+    <string name="settings_where_summary">Quand l’application est ouverte, tes coordonnées et le nom du lieu partent à Mika. Elle peut les consulter pour te répondre en tête-à-tête. Une bulle 📍 le montre dans son message. Aucun envoi en arrière-plan. Couper retire la dernière position.</string>
+    <string name="settings_where_ahead">Vérifier avant de m’écrire</string>
+    <string name="settings_where_ahead_summary">Autoriser Mika à consulter en privé une position de moins de 5 minutes avant de prendre de tes nouvelles. Tant que l’application est ouverte, elle reçoit aussi des mesures à l’arrêt. En cas de déplacement rapide, elle attend.</string>
+    <string name="settings_guidance_title">Partager un trajet avec Mika</string>
+    <string name="settings_guidance_enabled">Partage du trajet activé</string>
+    <string name="settings_guidance_summary">Pour le guidage Android Auto en cours ou le prochain, même si tu quittes cet écran. Seuls les états « en route » et « arrivé » sont transmis, sans lieu ni coordonnées. Le partage s’arrête à la fin du guidage. Mika peut tenir compte de l’arrivée pendant 3 h.</string>
+    <string name="settings_guidance_arrival">Guidage terminé</string>
+    <string name="settings_guidance_expiry">Si le téléphone a pu transmettre ton arrivée, Mika en tient compte pendant 3 h.</string>
+    <string name="settings_guidance_remove">Retirer l’arrivée</string>
     <string name="settings_where_revoked">L\'autorisation de localisation a été retirée dans les réglages du téléphone : rien ne part. Active de nouveau pour la redonner.</string>
     <string name="settings_where_refused_title">Localisation refusée</string>
     <string name="settings_where_refused">Sans l\'autorisation de localisation, rien ne part. Tu peux la donner dans les réglages du téléphone : une position approximative suffit.</string>
@@ -701,7 +709,7 @@
     <string name="phone_position_unnamed">Ta position</string>
     <string name="phone_position_looked">Mika l\'a regardée %1$s, pendant votre conversation</string>
     <string name="phone_position_looked_before">Elle n\'a pas encore regardé celle-ci ; la dernière fois, c\'était %1$s.</string>
-    <string name="phone_position_never" tools:ignore="Typos">Elle ne la regarde que quand vous vous parlez en tête-à-tête, jamais d\'elle-même ; chaque regard laisse une bulle 📍 dans le chat.</string>
+    <string name="phone_position_never">Mika peut consulter ta position en tête-à-tête pour te répondre ou, avec ton accord dans les paramètres de position, avant de t’écrire. Une bulle 📍 le montre dans le chat.</string>
     <string name="phone_where_summary">Application ouverte seulement. Couper efface ta position chez elle.</string>
     <string name="phone_open_map">Ouvrir dans Carte</string>
     <string name="phone_plan_note">Plan dessiné, pas une carte</string>

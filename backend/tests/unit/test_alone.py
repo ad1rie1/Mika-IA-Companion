@@ -179,3 +179,16 @@ def test_loneliness_counts_from_the_last_time_someone_spoke_to_her():
     assert empty_since(s, False) == NOW - 10 * MINUTE  # l'ennui : depuis que rien ne s'est passé
     assert empty_since(s, True) == NOW - 5 * HOUR  # la solitude : personne depuis cinq heures
     assert empty_since(NeedsState(idle_since=NOW - HOUR), True) == NOW - HOUR  # sans repère, le dernier événement
+
+
+def test_six_hours_offline_leave_both_clocks_where_they_were():
+    from mika.faculties.needs import NeedsParams, NeedsState, empty_since
+    from mika.faculties.needs.faculty import _back
+
+    wake = NS(at=NOW + 6 * HOUR, data=NS(last_at=NOW))
+    for since in (0, NOW - 2 * HOUR):
+        state = NeedsState(idle_since=NOW - 10 * MINUTE, lonely_since=since)
+        resumed = _back(state, wake, NS(params=NeedsParams(absence_paused=True)))
+        for lonely in (True, False):
+            assert wake.at - empty_since(resumed, lonely) == NOW - empty_since(state, lonely)
+        assert _back(state, wake, NS(params=NeedsParams(absence_paused=False))) == state

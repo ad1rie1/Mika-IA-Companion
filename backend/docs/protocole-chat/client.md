@@ -88,7 +88,15 @@ un fil, c'est choisir un identifiant neuf et y écrire (`/clear` dans le client 
 - `lat`, `lon` : finis et dans leurs bornes, sinon la trame est ignorée ; `accuracy` en mètres (absente ou 0 :
   inconnue) ; `label` : le lieu trouvé par le téléphone (une ligne, 200 caractères au plus) ; `age_ms` : l'âge de la
   mesure **à l'envoi** (trop vieille, ignorée).
-- À l'ouverture et à chaque déplacement ; une position qui n'a pas bougé ne se réécrit pas.
+- À l'ouverture et à chaque déplacement. À accord égal, le serveur ignore les mesures antérieures à la dernière
+  et ne réécrit une position identique que lorsque la précédente a au moins cinq minutes ou pour confirmer
+  une stabilité expressément autorisée.
+- `ahead: true` autorise aussi la consultation privée avant une initiative (0403), seulement pour une position
+  de moins de cinq minutes. Absent ou faux, l'accord reste limité aux réponses. Entre deux mesures autorisées
+  et fiables, le serveur peut reconnaître un déplacement rapide et différer le contact pendant deux minutes.
+  Deux mesures précises proches et espacées d'au moins 90 secondes peuvent aussi indiquer un arrêt. Celui-ci
+  n'appuie une arrivée probable que si le lieu correspond à la destination confirmée. Le téléphone ne déclare
+  lui-même ni déplacement ni arrivée dans cette trame.
 - `{"type": "where", "off": true}` : elle ne le permet plus, sa dernière position s'efface (à redire à chaque
   ouverture tant que le réglage est coupé).
 - Mika ne la regarde qu'en tête-à-tête avec elle ; chaque regard se voit dans le fil (`notes` de la `speech`).

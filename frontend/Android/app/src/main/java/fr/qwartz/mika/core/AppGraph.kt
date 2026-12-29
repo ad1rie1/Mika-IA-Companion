@@ -32,6 +32,7 @@ import fr.qwartz.mika.data.files.ShareInbox
 import fr.qwartz.mika.data.guide.CarMemory
 import fr.qwartz.mika.data.guide.CarteGuideSource
 import fr.qwartz.mika.data.guide.Guide
+import fr.qwartz.mika.data.guide.JourneyShare
 import fr.qwartz.mika.data.location.WhereShare
 import fr.qwartz.mika.data.mind.MindStateRepository
 import fr.qwartz.mika.data.moi.AppearanceRepository
@@ -76,13 +77,17 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
 import java.io.File
@@ -168,6 +173,7 @@ class AppGraph(context: Context) {
 
     private val hooks: SessionHooks = object : SessionHooks {
         override suspend fun beforeSignOut() {
+            withContext(engine) { journeyShare.withdraw() }
             serviceController.stop()
             connection.shutdown()
             // Le jeton Firebase et la clé des notifications partent avec la session (le serveur oublie le
@@ -177,6 +183,7 @@ class AppGraph(context: Context) {
 
         override suspend fun wipeLocalData(keepDraft: Boolean) {
             connection.shutdown()
+            withContext(engine) { journeyShare.withdraw() }
             guide.stop()
             chat.wipe(keepKeys = if (keepDraft) DRAFT_KEYS else emptySet(), keepStaging = keepDraft)
             for (wipe in onWipe) {
@@ -205,6 +212,9 @@ class AppGraph(context: Context) {
      */
     val live = Live()
 
+    private val whereAhead = settings.settings.map { it.shareWhere && it.whereAhead }.distinctUntilChanged()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     val connection: ConnectionManager = ConnectionManager(
         scope = scope,
         engineContext = engine,
@@ -227,8 +237,10 @@ class AppGraph(context: Context) {
         wheres = WhereShare.follow(
             sharing = settings.settings.map { it.shareWhere }.distinctUntilChanged(),
             visible = foreground.visible,
-            fixes = location::fixes,
-        ),
+            fixes = { whereAhead.flatMapLatest(location::fixes) },
+        ).combine(whereAhead) { where, ahead ->
+            if (where is WhereShare.Fix) where.copy(ahead = ahead) else where
+        },
         live = live,
     )
 
@@ -368,8 +380,21 @@ class AppGraph(context: Context) {
     /** Les derniers endroits choisis dans la voiture, les arrêts déjà passés : sur ce téléphone seulement (ADR 0383). */
     val carMemory = CarMemory(store::kvGet, store::kvPut, clock::wallMs)
 
+    /** L'accord est lié à la session qui l'a donné, même en cas d'envoi retardé pendant la déconnexion. */
+    val journeyShare: JourneyShare = JourneyShare(scope, clock::elapsedMs) {
+        auth.credentials()?.let { session ->
+            // Un état périmé ne sert plus. Ne pas retenir une déconnexion pendant le délai des gros téléchargements.
+            val client = http.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
+            val api = MoiApi(client, { session.takeIf { auth.credentials() === it } }, {})
+            JourneyShare.Sender { status ->
+                api.post("/carte/guidage", buildJsonObject { put("status", status) }) is MoiApi.Result.Ok
+            }
+        }
+    }
+
     /** Le guidage (ADR 0383) : au niveau de l'app, pas d'un écran — passer à la musique, dans la voiture, ne l'arrête pas. */
-    val guide = Guide(CarteGuideSource(CarteApi(moi)), { driveLocation.fixes }, scope, clock::elapsedMs, carMemory::passedBy, network.status.filter { it.available }.map { })
+    val guide = Guide(CarteGuideSource(CarteApi(moi)), { driveLocation.fixes }, scope, clock::elapsedMs,
+        carMemory::passedBy, network.status.filter { it.available }.map { }, journeyShare)
 
     /**
      * « Corriger » (ADR 0307) : la même API, sur un client dérivé de [http] qui attend la fin d'une correction (le

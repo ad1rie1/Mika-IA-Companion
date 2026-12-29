@@ -48,21 +48,12 @@ PENDING_CAP = 500
 RELAYED_CAP = 2000
 #: les initiatives en cours qui tiennent une promesse (corrélation → promesse), au plus
 KEEPING_KEPT = 16
-#: le sujet d'une initiative qui tient une promesse : ``promise:<id>``
-PROMISE_SUBJECT = "promise:"
 #: les personnes que quelque chose de grave a touchées, retenues au plus (les plus récentes)
 HARD_KEPT = 64
 #: au plus tant de choses apprises d'un tiers gardées à la fois (``hearsay``, ADR 0362)
 HEARSAY_KEPT = 64
 #: au plus tant de retours sur elle-même en attente d'être notés (ADR 0391)
 RECONSIDERED_KEPT = 8
-
-
-def promise_of(subject: str | None) -> int | None:
-    """La promesse que tient une initiative (``promise:12``), ou ``None``."""
-    if not subject or not subject.startswith(PROMISE_SUBJECT) or not subject[len(PROMISE_SUBJECT):].isdigit():
-        return None
-    return int(subject[len(PROMISE_SUBJECT):])
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,8 +156,9 @@ class MemoryState:
 #: v20 : ce qu'un tiers lui a appris de dur sur quelqu'un (``hearsay``, ADR 0362).
 #: v21 : quand un moment a été noté (``LifeEvent.noted_at``, ADR 0364).
 #: v24 : ce qu'elle a revu d'elle-même, à noter (``reconsidered``, ADR 0391).
+#: v25 : une promesse datée tenue d'initiative garde sa référence dans l'énoncé (ADR 0405).
 #: ``night_merge_similarity``, ``night_max_merges`` : la nuit ne fond plus un souvenir dans un autre (ADR 0386)
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=24,
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=25,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -225,7 +217,7 @@ def _uttered(s: MemoryState, e, cx) -> MemoryState:
     if not d.visible:
         return s
     keeping = s.keeping.get(e.correlation)
-    if keeping is not None:
+    if keeping is not None and c.provenance_of(keeping[0]) in d.provenance:
         s = replace(s, keeping=s.keeping.delete(e.correlation))
         if keeping[0] in s.promises and keeping[0] not in s.kept:
             s = replace(s, kept=(*s.kept, keeping[0]))
@@ -258,8 +250,8 @@ def _read_grave(s: MemoryState, e, cx) -> MemoryState:
 def _started(s: MemoryState, e, cx) -> MemoryState:
     """Une initiative part pour tenir une promesse (son sujet : ``promise:<id>``)."""
     d = e.data
-    promise = promise_of(d.subject) if d.kind == Kind.INITIATIVE else None
-    if promise is None or promise not in s.promises:
+    promise = c.promise_of(d.subject) if d.kind == Kind.INITIATIVE else None
+    if promise is None or promise not in s.promises or c.KEEP_PROMISE not in d.reason.split(","):
         return s
     keeping = s.keeping.set(e.correlation, (promise, e.at))
     if len(keeping) > KEEPING_KEPT:  # des épisodes jamais réglés : les identifiants sont chronologiques

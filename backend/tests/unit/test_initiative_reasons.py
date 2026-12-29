@@ -15,6 +15,8 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
+import pytest
+
 from mika.app import composition
 from mika.contracts import agency as agency_c
 from mika.contracts import attention as attention_c
@@ -27,9 +29,10 @@ from mika.contracts import runtime as rt
 from mika.contracts import social as social_c
 from mika.faculties.agency import brief, restraint
 from mika.faculties.expression import murmur
+from mika.faculties.needs.matter import _matter_section
 from mika.kernel.clock import DAY, HOUR, MINUTE, US
 from mika.kernel.events import Content, Origin, VoiceProvenance
-from mika.kernel.frame import EpisodeRef, Frame
+from mika.kernel.frame import Audience, EpisodeRef, Frame
 from mika.kernel.state import FrozenDict
 from mika.ports.llm import LLMResponse
 from mika.sim.clock import run_virtual
@@ -164,6 +167,49 @@ def test_what_she_told_counts_by_its_weight_and_a_matter_said_is_not_said_again(
     first_text, then_ref, first_ref = run(tmp_path, scenario)
     assert "Moustache" in first_text  # le plus important, pas le plus récent
     assert then_ref != first_ref  # dite une fois, elle ne resert pas
+
+
+@pytest.mark.parametrize("moment", [True, False])
+def test_a_suggestion_on_their_life_waits_until_she_really_speaks_of_it(tmp_path, moment):
+    async def scenario(kernel):
+        await befriend(kernel, "ext_1", social_c.FRIEND)
+        if moment:
+            await kernel.mind.append([memory_c.EVENT_NOTED.draft(
+                text=Content.of("son chat Moustache est malade", level=1), when=MONDAY_10H - DAY,
+                ongoing=True, about=("ext_1",), told_by=("ext_1",))],
+                emitter="memory", correlation="moment", origin=Origin.GENESIS)
+        else:
+            await _believed(kernel, "Son chat Moustache est malade", 0.9, 1)
+        mind = kernel.mind
+        aud = Audience(persons=("ext_1",), public=False, level=2, witness_level=2, private_ok=True)
+        reasons = (needs_c.NEED_SOCIAL,)
+        ep = EpisodeRef("test", Kind.INITIATIVE, "ext_1", attrs=FrozenDict({"reasons": reasons}))
+        frame = mind.frame(episode=ep, audience=aud)
+        item = frame.get(needs_c.MATTER("ext_1"))
+        enrich = {"matter": mind.store.content([item.ref])}
+        body = _matter_section(frame.state("needs"), frame, enrich)
+        assert body is not None and "Moustache" in body.content
+        focused = EpisodeRef("focus", Kind.INITIATIVE, "ext_1",
+                             attrs=FrozenDict({"reasons": reasons, "args": FrozenDict({"subject": "moment:123"})}))
+        assert _matter_section(frame.state("needs"), frame.with_episode(focused, aud), enrich) is None
+
+        async def send(text, correlation, visible=True):
+            commit = await mind.append([rt.UTTERANCE.draft(kind=Kind.INITIATIVE, text=Content.of(text),
+                                                           target="ext_1", voice=voice(), visible=visible,
+                                                           provenance=body.provenance)],
+                                       emitter="runtime", correlation=correlation, origin=Origin.KERNEL)
+            await kernel.interpret(commit.seqs[-1], correlation)
+            return mind.frame().get(needs_c.MATTER("ext_1"))
+
+        assert await send("J'ai lu ton mail.", "mail") == item
+        assert await send("Comment va Moustache ?", "brouillon", visible=False) == item
+        assert await send("Comment va Moustache ?", "envoyé") is None
+        used = mind.frame().state("needs").used
+        assert item.ref in used
+        if moment:
+            assert item.key in used
+
+    run(tmp_path, scenario)
 
 
 # ── Tenir parole, prévenir : ni « pas maintenant », ni la rancune d'être ignorée ──

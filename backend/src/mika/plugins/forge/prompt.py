@@ -163,7 +163,7 @@ def _address(frame: Frame, person: str) -> str | None:
 
 @FORGE.propose(kinds=[Kind.INITIATIVE], reasons={c.APP_NEWS: (0.0, 10.0), c.APP_ALERT: (0.0, 10.0)},
                reads=[attention_c.SIGNAL_THOUGHT_FROM, identity_c.HANDLES, identity_c.REACHABLE, identity_c.IDENTITY,
-                      presence_c.PRESENT])
+                      presence_c.PRESENT, attention_c.AWAITING])
 def _news(s: ForgeState, frame: Frame) -> list[Candidate]:
     """Ce qu'une app d'un projet vient de lui signaler et qui concerne quelqu'un : elle le lui dit, là où elle est,
     sinon sur sa messagerie (ADR 0105 — elle croyait n'avoir « aucun moyen de le prévenir », et sa pensée attendait
@@ -183,6 +183,8 @@ def _news(s: ForgeState, frame: Frame) -> list[Candidate]:
         apps = ", ".join(quoted(s.apps[app_of(k)].title) for k in finds or [k for k, _ in found])
         who = identity_c.keeper_name(frame, person, quoted=True)
         urgent = any(n.urgent for _, n in found)
+        if not urgent and frame.get(attention_c.AWAITING(person)).news_sent:
+            continue
         brief = phrase("forge.news.broken_brief", apps=apps, who=who) if not finds else \
             phrase("forge.news.alert_brief", apps=apps, who=who) if urgent else \
             phrase("forge.news.brief", apps=apps, who=who)
@@ -211,9 +213,12 @@ def _news_section(s: ForgeState, frame: Frame, enrich: Mapping[str, Any]) -> Sec
     if ep is None or aud is None or not ep.target:
         return None
     person = frame.get(identity_c.PERSON(ep.target)) or ep.target
-    if ep.kind == Kind.INITIATIVE and agency_c.checking_in(ep.attrs.get("reasons") or (),
-                                                           frame.get(attention_c.AWAITING(person)).initiatives):
-        return None  # elle relance qui ne lui répond pas : elle prend de ses nouvelles, la trouvaille attend
+    if ep.kind == Kind.INITIATIVE:
+        reasons = set(ep.attrs.get("reasons") or ())
+        awaiting = frame.get(attention_c.AWAITING(person))
+        if (not reasons & {c.APP_NEWS, c.APP_ALERT} or agency_c.checking_in(reasons, awaiting.initiatives)
+                or (c.APP_NEWS in reasons and awaiting.news_sent)):
+            return None  # la trouvaille attend son tour, même quand un autre motif permet d'écrire
     p = params(frame.env.params_of("forge", frame.root))
     threshold = frame.get(attention_c.SIGNAL_THOUGHT_FROM)
     found = news_for(s, person, frame.now, p, 0.6 if threshold is None else threshold)

@@ -49,6 +49,8 @@ data class Settings(
      * défaut, et remis à zéro à la fin de la session : un autre compte n'en hérite jamais.
      */
     val shareWhere: Boolean = false,
+    /** Autoriser aussi la consultation avant une prise de nouvelles. */
+    val whereAhead: Boolean = false,
     /**
      * « Lui montrer mes messages » (ADR 0120) : les messages WhatsApp, Messenger et SMS que le téléphone affiche
      * partent à Mika. Coupé par défaut, et remis à zéro à la fin de la session, comme ses cases.
@@ -93,6 +95,7 @@ class SettingsStore(private val store: DataStore<Preferences>) {
             shareReads = p[SHARE_READS] ?: true,
             proMode = p[PRO_MODE] ?: false,
             shareWhere = p[SHARE_WHERE] ?: false,
+            whereAhead = p[WHERE_AHEAD] ?: false,
             phoneShare = p[PHONE_SHARE] ?: false,
             phoneWhatsApp = p[PHONE_WHATSAPP] ?: true,
             phoneMessenger = p[PHONE_MESSENGER] ?: true,
@@ -116,6 +119,7 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     suspend fun clearProfile() = store.edit {
         it.remove(PROFILE)
         it.remove(SHARE_WHERE)
+        it.remove(WHERE_AHEAD)
         it.remove(PHONE_SHARE)
         it.remove(PHONE_WHATSAPP)
         it.remove(PHONE_MESSENGER)
@@ -152,7 +156,12 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     suspend fun setNotificationsAsked() = store.edit { it[NOTIFICATIONS_ASKED] = true }
     suspend fun setShareReads(on: Boolean) = store.edit { it[SHARE_READS] = on }
     suspend fun setProMode(on: Boolean) = store.edit { it[PRO_MODE] = on }
-    suspend fun setShareWhere(on: Boolean) = store.edit { it[SHARE_WHERE] = on }
+    suspend fun setShareWhere(on: Boolean) = store.edit {
+        it[SHARE_WHERE] = on
+        if (!on) it.remove(WHERE_AHEAD)
+    }
+
+    suspend fun setWhereAhead(on: Boolean) = store.edit { it[WHERE_AHEAD] = on && it[SHARE_WHERE] == true }
     suspend fun setPhoneShare(on: Boolean) = store.edit { it[PHONE_SHARE] = on }
     suspend fun setPhoneWhatsApp(on: Boolean) = store.edit { it[PHONE_WHATSAPP] = on }
     suspend fun setPhoneMessenger(on: Boolean) = store.edit { it[PHONE_MESSENGER] = on }
@@ -182,6 +191,7 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         val SHARE_READS = booleanPreferencesKey("share_reads")
         val PRO_MODE = booleanPreferencesKey("pro_mode")
         val SHARE_WHERE = booleanPreferencesKey("share_where")
+        val WHERE_AHEAD = booleanPreferencesKey("where_ahead")
         val PHONE_SHARE = booleanPreferencesKey("phone_share")
         val PHONE_WHATSAPP = booleanPreferencesKey("phone_whatsapp")
         val PHONE_MESSENGER = booleanPreferencesKey("phone_messenger")

@@ -47,7 +47,7 @@ from mika.runtime.effects import with_content
 from mika.sim.clock import SimClock, run_virtual
 from mika.sim.llm.persona import PersonaSimLLM, _section
 from mika.sim.outside import FakeFeeds
-from mika.vocab.episodes import goal_target
+from mika.vocab.episodes import goal_of, goal_target
 from mika.vocab.phrasebook import phrase
 from tests.fixtures.endings import ENDINGS, facts, initiative_ends
 from tests.fixtures.mika import PARIS, at_paris, befriend, boot, build, connect, disconnect, said
@@ -251,7 +251,13 @@ def _proposed(monkeypatch, company, *goals):
     for i, (origin, notable) in enumerate(goals, 1):
         s = _set(s, Goal(i, goals_c.EXPLORATION, goals_c.SELF, "t", 0, bundles=("rss",), status=goals_c.ACHIEVED, origin=origin,
                          notable=notable, closed_at=DAY - HOUR))
-    return [(x.args["subject"], x.evidence) for x in _share(s, frame)]
+    candidates = _share(s, frame)
+    for candidate in candidates:
+        gid = goal_of(candidate.args["subject"])
+        assert gid in s.goals
+        included = needs_c.NEED_SOCIAL in candidate.includes_any
+        assert included == (s.goals[gid].origin in goals_c.CURIOSITIES)
+    return [(x.args["subject"], x.evidence) for x in candidates]
 
 
 def test_a_reading_weighs_what_her_wish_for_company_weighs(monkeypatch):
@@ -291,7 +297,10 @@ def test_a_reading_waits_until_she_misses_him(tmp_path):
     r = run(tmp_path, scenario, start=at_paris(2026, 9, 28, 10, 0))
     first = next(e for e in r.of(rt.EPISODE_STARTED) if e.data.kind == "INITIATIVE" and e.at >= r.result)
     assert first.at - r.result >= 30 * MINUTE  # elle partait à la minute même, sans autre raison
-    assert {goals_c.SHARE, needs_c.NEED_SOCIAL} <= set(first.data.reason.split(","))
+    reasons = set(first.data.reason.split(","))
+    assert goals_c.SHARE in reasons and needs_c.NEED_SOCIAL not in reasons  # déjà dans le poids de la découverte
+    assert first.data.subject == goal_target(next(e.data.goal for e in r.of(goals_c.GOAL_CLOSED)
+                                                 if e.at == r.result))
 
 
 # ── « Fini » sans preuve ──────────────────────────────────────────────────

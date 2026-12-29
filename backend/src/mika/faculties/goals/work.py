@@ -159,7 +159,7 @@ def remind_address(g: Goal, frame: Frame) -> str | None:
 
 
 @GOALS.propose(kinds=[Kind.INITIATIVE], reasons={c.REMIND: (0.0, URGENT_EVIDENCE)},
-               reads=[c.STATUS, identity_c.HANDLES, identity_c.REACHABLE, presence_c.PRESENT, identity_c.IDENTITY])
+               reads=[c.LIVE, identity_c.HANDLES, identity_c.REACHABLE, presence_c.PRESENT, identity_c.IDENTITY])
 def _remind(s: GoalsState, frame: Frame) -> list[Candidate]:
     p = params(frame.env.params_of("goals", frame.root))
     out = []
@@ -177,9 +177,19 @@ def _remind(s: GoalsState, frame: Frame) -> list[Candidate]:
         brief = phrase("goals.brief.remind", who=quoted(who) if who else phrase("expression.person.unnamed"))
         out.append(Candidate(
             Kind.INITIATIVE, address, c.REMIND, URGENT_EVIDENCE if g.urgent else p.remind_evidence,
-            resources=frozenset({floor(address)}), guards=(_still(g.id, (c.ACTIVE,)),),
+            resources=frozenset({floor(address)}), guards=(_same_reminder(g, g.due + p.remind_too_late_us),),
             args=FrozenDict({"brief:goals": brief, "subject": goal_target(g.id)})))
     return out
+
+
+def _same_reminder(g: Goal, until: int) -> Guard:
+    """Un rappel reporté peut être encore actif. Vérifier la date, la personne et ce qu'il reste à dire."""
+    def current(view):
+        return view.now <= until and any(
+            v.id == g.id and v.status == c.ACTIVE and v.due == g.due and v.owner == g.owner
+            and v.title_ref == g.title_ref and not v.delivered for v in view.get(c.LIVE))
+
+    return Guard("rappel toujours dû", predicate=current)
 
 
 def confidant(g: Goal, frame: Frame) -> tuple[str, str, str] | None:
@@ -241,11 +251,13 @@ def curiosity(g: Goal) -> bool:
     return c.curious(g.kind, g.authority, g.origin)
 
 
-def share_push(g: Goal, frame: Frame, p: GoalsParams) -> float:
+def share_push(g: Goal, frame: Frame, p: GoalsParams) -> tuple[float, frozenset[str]]:
     """Ce qui la pousse à raconter ce but : tout, pour ce que quelqu'un attendait d'elle ; pour ce qu'elle a fouillé
     par curiosité, la part que vaut son envie d'aller vers quelqu'un (ADR 0401). Une lecture finie suffisait à la
     faire écrire : depuis Noël, elle ne prenait plus la parole que pour en raconter une."""
-    return p.share_evidence * (frame.get(needs_c.WANTS_COMPANY) if curiosity(g) else 1.0)
+    if curiosity(g):
+        return p.share_evidence * frame.get(needs_c.WANTS_COMPANY), frozenset({needs_c.NEED_SOCIAL})
+    return p.share_evidence, frozenset()
 
 
 @GOALS.propose(kinds=[Kind.INITIATIVE], reasons={c.SHARE: (0.0, 10.0)},
@@ -267,13 +279,16 @@ def _share(s: GoalsState, frame: Frame) -> list[Candidate]:
         if chosen is None:
             continue
         person, address, level = chosen
-        if worry_of(g, person) and not worry_due(g, person, frame, p):
+        worry = worry_of(g, person)
+        if worry and not worry_due(g, person, frame, p):
             continue
-        push = share_push(g, frame, p)
+        push, included = share_push(g, frame, p)
         if push <= 0:
             continue
         told = Candidate(
             Kind.INITIATIVE, address, c.SHARE, round(push, 4), resources=frozenset({floor(address)}),
+            includes_any=included,
+            accompanies=others_c.CHECK_IN if worry else "",
             guards=(_still(g.id, (c.ACHIEVED,)),),
             args=FrozenDict({"brief:goals": share_brief(g, person, address, frame), "subject": goal_target(g.id),
                              "share": level}))

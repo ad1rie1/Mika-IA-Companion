@@ -118,6 +118,8 @@ CONSOLIDATION_BY = "consolidation"
 #: opération) : envers une amie, c'est la première chose qu'on demande après. En dessous (un rendez-vous de
 #: routine, une sortie), on peut en reparler si ça vient — et, quand quelque chose de grave la touche, ça se tait.
 IMPORTANT_MOMENT = 0.7
+#: Le sujet d'une initiative désigne le fil, même après un report.
+MOMENT_SUBJECT = "moment:"
 #: Une date qui revient chaque année sans se fêter, et qui pèse au moins autant (la date d'un deuil), est une **date
 #: lourde** : ce jour-là, chaque année, quelque chose de grave la touche (``HARD_TIMES``) — ni fête, ni « comment ça
 #: s'est passé ? ».
@@ -135,6 +137,16 @@ DEFINING_IMPORTANCE = 0.7
 #: Raison de preuve d'initiative : tenir une promesse datée au moment dit (« je te demanderai jeudi soir comment
 #: ça s'est passé » : jeudi soir, elle le demande). C'est **dû** (``agency.OWED``), jamais une relance.
 KEEP_PROMISE = "keep_promise"
+PROMISE_SUBJECT = "promise:"
+
+
+def promise_of(subject: str | None) -> int | None:
+    """La promesse visée par une initiative."""
+    if subject and subject.startswith(PROMISE_SUBJECT):
+        key = subject[len(PROMISE_SUBJECT):]
+        if key.isdecimal():
+            return int(key)
+    return None
 
 #: un souvenir, ce qu'elle a vécu (à côté d'une croyance et d'une promesse) ; sa valeur, gardée au journal et dans
 #: les bases, reste « souvenir »
@@ -867,6 +879,21 @@ class LifeEvent:
         """La dernière fois qu'il a été question d'une situation qui dure : notée, ou reprise en mots par l'une ou
         l'autre (ADR 0364) ; son début, pour un journal d'avant."""
         return max(self.when, self.noted_at, self.followed_at)
+
+
+def moment_of(subject: str | None) -> int | None:
+    """Le fil choisi pour cette initiative, si elle porte sur un moment."""
+    if subject and subject.startswith(MOMENT_SUBJECT):
+        key = subject[len(MOMENT_SUBJECT):]
+        if key.isdecimal():
+            return int(key)
+    return None
+
+
+def can_raise(ev: LifeEvent, person: str) -> bool:
+    """Peut-elle aborder ce sujet d'elle-même avec la personne qui le lui a confié ?"""
+    return bool(ev.text_ref) and not ev.secret and not ev.ended_at and not ev.followed_at \
+        and not ev.vague and set(ev.told_by) == {person} and ev.outcome not in (HAPPENED, CANCELLED, MOVED)
 
 
 def age_words(then: int, now: int) -> str:

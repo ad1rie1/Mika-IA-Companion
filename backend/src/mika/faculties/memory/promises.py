@@ -40,7 +40,7 @@ from mika.contracts import presence as presence_c
 from mika.contracts import runtime as rt
 from mika.contracts import transcript as transcript_c
 from mika.faculties.memory import tables as tb
-from mika.faculties.memory.faculty import MEMORY, PROMISE_SUBJECT, Keeping, MemoryState, day_of
+from mika.faculties.memory.faculty import MEMORY, Keeping, MemoryState, day_of
 from mika.faculties.memory.life import names_between, same_day, same_task
 from mika.faculties.memory.params import MemoryParams, params
 from mika.faculties.memory.tables import batches
@@ -48,7 +48,7 @@ from mika.kernel.arbitration import Candidate
 from mika.kernel.clock import DAY, instant
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
-from mika.kernel.guards import floor
+from mika.kernel.guards import Guard, floor
 from mika.kernel.language import quoted
 from mika.kernel.state import FrozenDict
 from mika.vocab.episodes import Kind
@@ -107,7 +107,7 @@ def due_today(pr: c.PendingPromise, frame: Frame) -> bool:
 
 @MEMORY.propose(kinds=[Kind.INITIATIVE], reasons={c.KEEP_PROMISE: (0.0, 12.0)},
                 reads=[identity_c.PERSON, identity_c.HANDLES, identity_c.REACHABLE, identity_c.IDENTITY,
-                       presence_c.PRESENT, transcript_c.LAST_FROM])
+                       presence_c.PRESENT, transcript_c.LAST_FROM, c.PROMISES_TO])
 def _keep(s: MemoryState, frame: Frame) -> list[Candidate]:
     """Une promesse datée, au moment dit : elle la tient d'elle-même. Pas si elles se sont parlé depuis le début
     de la fenêtre (la conversation en était l'occasion), ni après trop d'essais."""
@@ -136,9 +136,16 @@ def _keep(s: MemoryState, frame: Frame) -> list[Candidate]:
         when = phrase("memory.keep.today") if pr.all_day else phrase("memory.keep.now")
         brief = phrase("memory.keep.brief", who=who, when=when, id=pr.id)
         out.append(Candidate(Kind.INITIATIVE, address, c.KEEP_PROMISE, round(evidence, 3),
-                             resources=frozenset({floor(address)}), guards=(identity_c.heard_since_guard(frame, to),),
-                             args=FrozenDict({"brief:memory": brief, "subject": f"{PROMISE_SUBJECT}{pr.id}"})))
+                             resources=frozenset({floor(address)}),
+                             guards=(identity_c.heard_since_guard(frame, to), _still_owed(pr, to, end)),
+                             args=FrozenDict({"brief:memory": brief, "subject": f"{c.PROMISE_SUBJECT}{pr.id}"})))
     return out
+
+
+def _still_owed(promise: c.PendingPromise, person: str, until: int) -> Guard:
+    """Une promesse réglée pendant l'attente ou la rédaction n'est plus à tenir."""
+    return Guard("promesse toujours due", predicate=lambda view: view.now <= until
+                 and promise in view.get(c.PROMISES_TO(person)))
 
 
 # ── Laisser filer ─────────────────────────────────────────────────────────

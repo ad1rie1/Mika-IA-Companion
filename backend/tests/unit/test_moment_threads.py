@@ -17,6 +17,8 @@ import asyncio
 from dataclasses import replace
 from types import SimpleNamespace as NS
 
+import pytest
+
 from mika.contracts import memory as memory_c
 from mika.contracts import others as others_c
 from mika.contracts import runtime as rt
@@ -30,9 +32,10 @@ from mika.faculties.memory.life_archive import recall_life
 from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.speakers import People
 from mika.faculties.needs import NeedsParams
-from mika.faculties.others.initiative import _cheer
-from mika.kernel.clock import DAY, US
+from mika.faculties.others.initiative import _cheer, _follow_up
+from mika.kernel.clock import DAY, HOUR, US
 from mika.kernel.events import Content, Origin
+from mika.kernel.guards import check, combine
 from mika.ports.llm import LLMResponse, ToolCall
 from mika.sim.clock import run_virtual
 from tests.fixtures.mika import at_paris, befriend, boot, build, said
@@ -279,6 +282,54 @@ def _offered(kernel):
     return [c for c in _cheer(frame.state("others"), frame) if c.target and c.args.get("subject")]
 
 
+@pytest.mark.parametrize("values", [
+    {"secret": True}, {"told_by": ()}, {"told_by": (SAM, "ext_2")}, {"followed_at": MONDAY},
+    {"ended_at": MONDAY, "ongoing": True}, {"outcome": memory_c.CANCELLED}, {"outcome": memory_c.MOVED},
+    {"outcome": memory_c.HAPPENED},
+])
+def test_she_only_initiates_on_open_first_hand_topics(values):
+    event = memory_c.LifeEvent(1, (SAM,), MONDAY, False, 2, (SAM,), "r")
+    assert memory_c.can_raise(event, SAM)
+    assert not memory_c.can_raise(replace(event, **values), SAM)
+
+
+@pytest.mark.parametrize("change", ["followed", "postponed", memory_c.CANCELLED, memory_c.HAPPENED])
+def test_a_pending_question_tracks_only_the_selected_occurrence(tmp_path, change):
+    async def scenario(kernel):
+        await _meet(kernel)
+        first = await _append(kernel, _note("son rendez-vous au garage", MONDAY + 3 * HOUR, SAM, importance=0.3))
+        when = MONDAY + 2 * HOUR
+        second = await _append(kernel, _note("son entretien chez Ubisoft", when, SAM))
+        now = MONDAY + 7 * HOUR
+        basis = kernel.mind.frame(now=now)
+        question, = _follow_up(basis.state("others"), basis)
+        assert question.args["subject"] == f"moment:{second}"
+        guard = combine(*question.guards)
+
+        def valid(at=now):
+            return check(guard, holder="test", basis_view=basis.view, head_view=kernel.mind.view(now=at)) is None
+
+        assert valid() and not valid(now + 2 * DAY)
+        await kernel.mind.append([memory_c.MOMENT_FOLLOWED.draft(event=first, by=SAM)], emitter="memory",
+                                 correlation="examen", origin=Origin.GENESIS)
+        assert valid(), "les nouvelles du garage ne règlent pas l'entretien"
+        if change == "postponed":
+            await _append(kernel, _note("son entretien chez Ubisoft", when + DAY, SAM, replaces=second))
+        else:
+            draft = memory_c.MOMENT_FOLLOWED.draft(event=second, by=SAM) if change == "followed" else \
+                memory_c.RESOLVED.draft(event=second, outcome=change, by=SAM)
+            await kernel.mind.append([draft], emitter="memory", correlation="entretien", origin=Origin.GENESIS)
+        assert not valid(), "l'initiative déjà préparée est périmée"
+        current = kernel.mind.frame(now=now)
+        assert not _follow_up(current.state("others"), current)
+        if change == "postponed":
+            tomorrow = current.at(now + DAY)
+            moved, = _follow_up(tomorrow.state("others"), tomorrow)
+            assert moved.args["subject"] == question.args["subject"]
+
+    _run(tmp_path, scenario)
+
+
 def test_a_first_hand_restatement_does_not_cheer_twice(tmp_path):
     """Elle l'a encouragé la veille au soir ; il redit lui-même son entretien du lendemain, à la même heure : c'est
     le même moment — pas un second « bonne chance »."""
@@ -357,6 +408,33 @@ class _Linked(Frame):
         if key.name == "transcript.head":
             return 10001
         return super().get(key)
+
+
+@pytest.mark.parametrize("message, expected", [
+    ("Mon rendez-vous s'est terminé.", []),
+    ("Mon rendez-vous au garage est fini.", [2]),
+    ("J'ai fini avec le dentiste et le garage.", [1, 2]),
+])
+async def test_two_appointments_are_followed_separately(message, expected):
+    frame = _Linked()
+    s = MemoryState()
+    db = Store()
+    for i, subject in enumerate(("son rendez-vous chez le dentiste", "son rendez-vous au garage"), 1):
+        s = _noted(s, _event(_note(subject, FRAME.now - i * HOUR), i, FRAME.now - DAY), CX)
+        db.texts[f"{subject}.ref"] = subject
+    told = NS(seq=20, at=FRAME.now, data=NS(handle="user_2", addressed=True, text=Content.of(message)))
+    assert [d.data.event for d in _told_about(s, frame, told, {"store": db})] == expected
+
+    db.execute("INSERT INTO thread(id,at,role,person,text,room) VALUES(?,?,?,?,?,?)",
+               (10001, FRAME.now, "assistant", "user_2", message.replace("Mon", "Ton"), None))
+    emitted = []
+
+    async def emit(*drafts, **_kw):
+        emitted.extend(drafts)
+
+    await Follow().run(NS(frame=frame, state=s, ports={"store": db}, emit=emit))
+    assert sorted(d.data.event for d in emitted) == expected
+    db.conn.close()
 
 
 async def test_a_moment_noted_under_an_address_linked_since_is_taken_up_by_the_person():

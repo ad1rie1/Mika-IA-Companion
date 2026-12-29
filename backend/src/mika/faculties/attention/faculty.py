@@ -547,6 +547,8 @@ class Exchange:
     asked: bool = False
     owed: bool = False
     initiatives: int = 0
+    #: Une actualité non urgente suffit jusqu'au prochain message, sans attente affective.
+    news_sent: bool = False
     last_initiative_at: int = 0
     ignored: int = 0
     unanswered: bool = False
@@ -587,8 +589,6 @@ class AttentionState:
     thoughts: FrozenDict[int, Thought] = field(default_factory=FrozenDict)
     pending: tuple[Pending, ...] = ()
     expectations: FrozenDict[str, Expectation] = field(default_factory=FrozenDict)
-    #: les initiatives en cours (corrélation → raisons) : une salutation n'attend pas de réponse
-    openings: FrozenDict[str, str] = field(default_factory=FrozenDict)
     ignored: int = 0
     #: les personnes dont la réponse n'est pas venue à temps : une réponse tardive compte encore, un temps
     late: FrozenDict[str, Late] = field(default_factory=FrozenDict)
@@ -668,10 +668,11 @@ def derive(t: Temperament, overrides: Any = None) -> AttentionParams:
 # 19 : … et pour qui (``SignalHeard.read_for``, ADR 0374)
 # 20 : un échange marque par ce que la relecture en retient, par personne et par ton ; une pensée née de ce qu'elle
 #      lisait pour quelqu'un le dit ; une simple nouvelle n'attend pas de réponse (ADR 0384)
+#: v23 : motifs lus chez l'agence, annonces ordinaires espacées sans attendre de réponse (ADR 0405).
 ATTENTION = Faculty("attention", state=AttentionState, init=lambda p: AttentionState(), params=AttentionParams,
                     # 21 : ce que lui fait un silence, le modèle le dit (``silence_felt``, ADR 0393)
                     # 22 : une source devenue une confidence laisse la pensée, fermée aux autres (ADR 0401)
-                    derive=derive, state_version=22,
+                    derive=derive, state_version=23,
                     retired_params=("marking_intensity", "marking_valence", "marking_min_intensity",
                                     "unanswered_felt", "unanswered_intensity"))
 #: les manques dont on retient la dernière pensée (les plus récents)
@@ -790,22 +791,16 @@ def _dark(emotion: str) -> bool:
 # ── Réducteurs ────────────────────────────────────────────────────────────
 
 
-def owed(reasons: Any, *, waiting: bool = False) -> bool:
-    """Saluer qui arrive, dire un rappel promis : ce n'est pas prendre la parole pour qu'on lui réponde — sauf s'ils
-    emportent autre chose, ou si saluer, c'est relancer qui ne lui a pas répondu (``agency.spoke_up``, déclaré une
-    fois)."""
-    return not agency_c.spoke_up(reasons, waiting=waiting)
-
-
 def _wrote_to(s: AttentionState, person: str, at: int, *, asked: bool, due: bool, ordinary: bool,
-              reply: bool = False, seq: int = 0) -> AttentionState:
+              reply: bool = False, seq: int = 0, news: bool = False) -> AttentionState:
     """``seq`` : le numéro d'une initiative dont on saura si elle est lue (0 : on ne le saura pas)."""
     ex = s.exchanges.get(person) or Exchange()
     # répondre à « bonne nuit » ne laisse rien en suspens : la conversation s'est close
     closed = reply and ex.closing and ex.last_in > ex.last_out
     ex = replace(ex, last_out=at, asked=asked and not closed, owed=due,
                  initiatives=ex.initiatives + (1 if ordinary else 0),
-                 last_initiative_at=at if ordinary else ex.last_initiative_at, unanswered=not closed,
+                 last_initiative_at=at if ordinary else ex.last_initiative_at, unanswered=not closed and not due,
+                 news_sent=ex.news_sent or news,
                  closed_at=at if closed else 0)
     if ordinary:  # une nouvelle initiative : pas encore lue
         ex = replace(ex, initiative_seq=seq, seen_at=0)
@@ -866,7 +861,8 @@ def _ease(s: AttentionState, person: str, at: int, p: AttentionParams,
     return replace(s, thoughts=thoughts)
 
 
-@ATTENTION.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, others_c.REPLY_DELAY, others_c.HOURS, social_c.CLOSENESS])
+@ATTENTION.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, others_c.REPLY_DELAY, others_c.HOURS, social_c.CLOSENESS,
+                                       agency_c.INTENT, social_c.CONTACT])
 def _uttered(s: AttentionState, e, cx) -> AttentionState:
     d = e.data
     if not d.visible or not d.target or not is_identifiable(d.target):
@@ -875,35 +871,31 @@ def _uttered(s: AttentionState, e, cx) -> AttentionState:
     person = cx.facts.get(identity_c.PERSON(d.target))
     # y revenir avec la personne soulage — pas l'échange même qui l'a fait naître ou raviver ; une inquiétude,
     # un échange qui a marqué, seulement si la personne en a reparlé ou a retrouvé son ton (« ok » n'apaise rien)
-    s = _ease(s, person, e.at, p)
+    intent = cx.facts.get(agency_c.INTENT(e.correlation)) if d.kind == Kind.INITIATIVE else None
+    if not intent or not intent.service:
+        s = _ease(s, person, e.at, p)
     due = False
+    news = False
     tracked = 0
     asked = d.annotation(expression_c.QUESTION_ANNOTATION) is not None
-    if d.kind == Kind.INITIATIVE:
-        reasons = s.openings.get(e.correlation, "").split(",")
-        s = replace(s, openings=s.openings.delete(e.correlation))
-        # dû (saluer, tenir parole) ou un simple encouragement : rien n'est attendu en retour — une salutation qui
-        # apporte une nouvelle, ou qui relance, si (2026-10-19 : un « hello ! » et un récit ne comptaient pour rien)
-        waiting = (s.exchanges.get(person) or Exchange()).initiatives > 0
-        # … ni une simple nouvelle (ADR 0384) : informer n'est pas demander. Celle qui ne presse pas (une app) compte
-        # encore parmi ce qu'elle lui a écrit d'elle-même : des nouvelles sans fin à qui ne répond plus (2026-10-19)
-        told = agency_c.announces(reasons, asked=asked)
-        due = owed(reasons, waiting=waiting) or bool(others_c.WELL_WISHES & set(reasons)) \
-            or (told and not agency_c.WAITS_FOR_AN_ANSWER & set(reasons))
+    if intent is not None:
+        due = not intent.expects_reply(asked)
+        news = bool(intent.reasons & agency_c.WAITS_FOR_AN_ANSWER)
         if not due:
+            if intent.reasons & {social_c.RECONTACT, social_c.REKINDLE}:
+                s = _expect_return(s, person, e.at, cx)
             # par messagerie, en privé, à quelqu'un devant aucun écran qui se tait sur ce qu'on y lit : si son
             # application dit ce qu'elle a lu, on saura quand elle l'aura vue
             if privacy.is_messaging(d.channel) and d.room is None and not watching(s, person):
                 tracked = e.seq
-        if not due and not told:
             deadline = reply_deadline(cx, person, d.channel or "", e.at, p)
             s = replace(s, expectations=s.expectations.set(
                 expectation_key(c.REPLY, person), Expectation(c.REPLY, person, e.at, deadline, channel=d.channel or "",
                                                               seq=tracked)))
     if d.room is None:  # le fil privé avec la personne (un salon n'est pas une conversation à deux)
         s = _wrote_to(s, person, e.at, asked=asked, due=due,
-                      ordinary=d.kind == Kind.INITIATIVE and not due, reply=d.kind == Kind.REPLY, seq=tracked)
-    if s.glad.get(person, (0, e.at))[1] < e.at - p.exchange_spacing_us:
+                      ordinary=d.kind == Kind.INITIATIVE and not due, reply=d.kind == Kind.REPLY, seq=tracked, news=news)
+    if (not intent or not intent.service) and s.glad.get(person, (0, e.at))[1] < e.at - p.exchange_spacing_us:
         s = replace(s, glad=s.glad.delete(person))  # elle lui a reparlé depuis : l'envie s'est dite, ou est passée
     declared = Declared.decode(d.annotation(expression_c.EMOTION_ANNOTATION))
     if d.kind == Kind.REPLY and d.room is None and declared is not None and declared.emotion in HARSH \
@@ -1224,24 +1216,6 @@ def _project_blocked(s: AttentionState, e, cx) -> AttentionState:
     return replace(s, pending=(*s.pending, pending))
 
 
-@ATTENTION.reducer(rt.EPISODE_STARTED, reads=[identity_c.PERSON, social_c.CONTACT])
-def _reaching_out(s: AttentionState, e, cx) -> AttentionState:
-    """Prendre la parole d'elle-même : on retient pourquoi (une salutation
-    n'attend pas de réponse) ; relancer quelqu'un qui manque : on attend son retour.
-    Une simple envie de discuter (``CHAT``) n'attend que sa réponse : une amie
-    à qui l'on a parlé ce matin ne « revient » pas."""
-    d = e.data
-    if d.kind != Kind.INITIATIVE or not d.target:
-        return s
-    openings = s.openings.set(e.correlation, d.reason)
-    if len(openings) > 16:  # des épisodes qui n'ont jamais parlé (abstention, supplantés)
-        openings = FrozenDict(sorted(openings.items())[-16:])  # les identifiants d'épisode sont chronologiques
-    s = replace(s, openings=openings)
-    if not {social_c.RECONTACT, social_c.REKINDLE} & set(d.reason.split(",")):
-        return s
-    return _expect_return(s, cx.facts.get(identity_c.PERSON(d.target)), e.at, cx)
-
-
 @ATTENTION.reducer(c.THOUGHT_BORN, reads=[social_c.CONTACT])
 def _born(s: AttentionState, e, cx) -> AttentionState:
     d = e.data
@@ -1462,7 +1436,7 @@ def awaiting(s: AttentionState, person: str) -> c.AwaitingReading:
     ex = s.exchanges.get(person) or Exchange()
     return c.AwaitingReading(person, ex.last_in, ex.last_out, ex.asked, ex.owed, ex.initiatives,
                              ex.last_initiative_at, ex.ignored, ex.unanswered, ex.closed_at, seen_at=ex.seen_at,
-                             unseen=0 < ex.seen_upto < ex.initiative_seq)
+                             unseen=0 < ex.seen_upto < ex.initiative_seq, news_sent=ex.news_sent)
 
 
 @ATTENTION.fact(c.AWAITING)

@@ -45,7 +45,7 @@ from mika.kernel.state import FrozenDict
 from mika.kernel.translate import localized
 from mika.vocab import causes
 from mika.vocab.affect import Appraisal, Emotion
-from mika.vocab.episodes import Kind, goal_of
+from mika.vocab.episodes import Kind, goal_of, goal_target
 from mika.vocab.lineage import Lineage, admits
 from mika.vocab.privacy import hearable
 from mika.vocab.temperament import Temperament, around, shift
@@ -427,8 +427,9 @@ def kept_before(s: GoalsState, g: Goal) -> tuple[int, str, int] | None:
 #: v3 : un rappel, un récit devancés, interrompus ou dont elle s'est ravisée ne comptent plus comme essais.
 #: v4 : ce qu'elle a retenu de sa dernière exploration d'une même curiosité (``kept_from``).
 #: v5 : un but garde la filiation de la pensée d'où il est né (ADR 0097).
+#: v6 : un rappel dit a sa référence dans l'énoncé visible (ADR 0405).
 GOALS = Faculty("goals", state=GoalsState, init=lambda p: GoalsState(), params=GoalsParams, derive=derive,
-                state_version=5,
+                state_version=6,
                 # les réglages des projets, quand ils étaient des buts (ADR 0031) : d'anciens journaux les portent
                 retired_params=("project_spacing_us", "project_steps", "project_evidence"))
 GOALS.declare(*c.ALL)
@@ -742,7 +743,7 @@ def _uttered(s: GoalsState, e, cx) -> GoalsState:
     if run is None or run.goal not in s.goals:
         return s
     g = s.goals[run.goal]
-    if run.purpose == "remind":
+    if run.purpose == "remind" and e.data.visible and goal_target(g.id) in e.data.provenance:
         return _set(s, replace(g, delivered=True))
     if run.purpose == "share":
         return _set(s, replace(g, shared=True))
@@ -1030,7 +1031,7 @@ def view(g: Goal, now: int) -> c.GoalView:
         last_summary_ref=g.summary_ref, schedule=g.schedule, priority=g.priority, tasks_total=len(g.tasks),
         tasks_done=sum(1 for t in g.tasks if t.status == c.TASK_DONE),
         tasks_blocked=sum(1 for t in g.tasks if t.status == c.TASK_BLOCKED), musing=musing(g), bundles=g.bundles,
-        origin=g.origin, origin_at=g.origin_at,
+        origin=g.origin, origin_at=g.origin_at, delivered=g.delivered,
     )
 
 

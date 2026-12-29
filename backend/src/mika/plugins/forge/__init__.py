@@ -175,7 +175,7 @@ class App:
     #: appel, quota par jour — vide : les défauts) et ce qu'elle doit en faire ; combien sont partis faute de place ;
     #: quand ses lectures ont eu lieu (le quota se compte sur vingt-quatre heures)
     queue: tuple[Queued, ...] = ()
-    rules: tuple[int, int, int] = ()
+    rules: tuple[()] | tuple[int, int, int] = ()
     instructions: str = ""
     dropped: int = 0
     calls_at: tuple[int, ...] = ()

@@ -230,7 +230,7 @@ class MindPort(Protocol):
         ...
 
     async def locate(self, handle: str, *, lat: float, lon: float, accuracy_m: int, label: str,
-                     age_ms: int) -> int | None:
+                     age_ms: int, ahead: bool = False, motion: str = "") -> int | None:
         """Où est la personne qui écrit par ``handle``, d'après son téléphone (ADR 0119) : ses coordonnées, le nom du
         lieu qu'il a trouvé (vide : aucun), sa précision (0 : inconnue), l'âge de la mesure. À l'adaptateur de
         valider, de borner le débit et de taire une position qui n'a pas bougé ; rend le ``seq``."""

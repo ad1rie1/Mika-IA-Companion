@@ -527,6 +527,15 @@ class EpisodeRunner:
                 if policy.delivered and not _attached(ep.req, loop) and repeats_last(text, llm_req):
                     await self._settle(ep, Outcome.ABSTAINED, detail="elle allait redire son dernier message")
                     return
+                if policy.review is not None:
+                    refusal = call(policy.review, frame, text, composed.trace.provenance, mind.store.content,
+                                   label=f"relecture {req.kind}")
+                    if isinstance(refusal, Failed):
+                        await self._settle(ep, Outcome.FAILED, detail="échec de la relecture")
+                        return
+                    if refusal:
+                        await self._settle(ep, Outcome.ABSTAINED, detail=refusal)
+                        return
                 # le prélude (un murmure) : après le départ gardé, la réponse prête, sous la même garde
                 await self._preludes(ep, guard, preludes)
                 if ep.superseded is not None:

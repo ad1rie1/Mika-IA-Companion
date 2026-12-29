@@ -839,6 +839,9 @@ async def _gathered(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> R
             # rdv chez le dentiste », juste après « on l'a endormi ») : ce qui n'est pas dû aujourd'hui attend son
             # jour — la promesse reste due, elle reviendra le jour dit
             pending = [pr for pr in pending if pr.id in out.due_now or due_today(pr, frame)]
+        selected = c.promise_of(ep.attrs.get("subject"))
+        if selected is not None:
+            pending.sort(key=lambda pr: pr.id != selected)
         pending = pending[: p.max_promises]
         texts = {i: it.text for i, it in items_by_id(store, [pr.id for pr in pending]).items()}
         out.promised = [(pr.id, texts[pr.id], pr.due, pr.implicit_due, pr.all_day) for pr in pending
@@ -1293,9 +1296,13 @@ def _moments(frame: Frame, store: Any, person: str, aud: Audience, p: MemoryPara
         if not concerned and canon(frame, ev.told_by, memo) == (person,) and person in canon(frame, ev.about, memo):
             # le moment d'un proche qu'elle a raconté (ADR 0360) : ce qu'il en ressent est ce qu'elle en a dit
             concerned = names_of(frame, {person}).get(person, "")
-        # vécu à travers la personne : à venir, elle le vivra ; passé, elle l'a vécu (ADR 0086)
-        lived = "" if not (ev.shared and concerned) else phrase("memory.ahead.shared_past", who=concerned) \
-            if over(ev) < frame.now else phrase("memory.ahead.shared", who=concerned)
+        # Le partage était prévu. Seule sa confirmation permet de dire qu'elle l'a vécu (ADR 0404).
+        lived = ""
+        if ev.shared and concerned:
+            if ev.outcome == c.HAPPENED:
+                lived = phrase("memory.ahead.shared_past", who=concerned)
+            elif not ev.outcome and over(ev) >= frame.now:
+                lived = phrase("memory.ahead.shared", who=concerned)
         out.append(Moment(ev, text, verdict, text + tag(verdict, names) + feelings(ev.felt, ev.empathy, concerned)
                           + lived))
     return out

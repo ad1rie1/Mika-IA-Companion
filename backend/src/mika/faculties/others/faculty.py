@@ -23,8 +23,8 @@
   lui écrire avant), ou un vrai message d'elle qui va mieux, éteint l'inquiétude.
 - **Ce qu'une amie avait de prévu** : la veille au soir (ou le matin même,
   pour un moment l'après-midi), un mot pour l'encourager, si elle ne lui a pas
-  déjà parlé ce soir-là ; quelques heures après, si elle n'a pas eu de
-  nouvelles d'elle depuis et qu'elles n'en ont pas reparlé, « alors, ça s'est
+  déjà parlé ce soir-là. Quelques heures après, si elles n'ont pas reparlé
+  de ce qui comptait pour elle (ADR 0404), « alors, ça s'est
   passé comment ? ». Une fois chacun (l'initiative qui le dit porte le moment
   pour sujet). Jamais ce qu'un tiers a raconté d'elle — sauf, sans rien en
   dire, une envie de prendre de ses nouvelles le lendemain de ce qu'un tiers
@@ -94,14 +94,6 @@ MISSED_KEPT = 64
 HOURS_KEPT = 96
 #: Les moments dont elle a parlé d'elle-même (encourager, demander comment ça s'est passé), retenus au plus.
 SPOKE_KEPT = 128
-#: le sujet d'une initiative qui porte sur un moment de la vie de quelqu'un : ``moment:<id>``
-MOMENT_SUBJECT = "moment:"
-
-
-def moment_of(subject: str | None) -> int | None:
-    if not subject or not subject.startswith(MOMENT_SUBJECT) or not subject[len(MOMENT_SUBJECT):].isdigit():
-        return None
-    return int(subject[len(MOMENT_SUBJECT):])
 
 
 class OthersParams(BaseModel):
@@ -373,8 +365,6 @@ class Model:
 @dataclass(frozen=True, slots=True)
 class OthersState:
     people: FrozenDict[str, Model] = field(default_factory=FrozenDict)
-    #: les initiatives en cours (corrélation → raisons) : une salutation n'attend pas de réponse
-    openings: FrozenDict[str, str] = field(default_factory=FrozenDict)
     #: personne → (instant de son initiative, classe de canal) : elle attend sa réponse
     awaiting: FrozenDict[str, tuple[int, str]] = field(default_factory=FrozenDict)
     #: « personne|classe » → derniers délais de réponse (µs)
@@ -394,8 +384,8 @@ class OthersState:
     hours: FrozenDict[str, tuple[tuple[int, int], ...]] = field(default_factory=FrozenDict)
     #: les initiatives en cours qui portent sur un moment de la vie de quelqu'un (corrélation → moment)
     moments: FrozenDict[str, int] = field(default_factory=FrozenDict)
-    #: fil du moment → quand elle en a parlé d'elle-même (encourager, demander comment ça s'est passé) : une fois
-    #: chacun — reporté ou redit, le même moment (ADR 0079)
+    #: Fil du moment → dernière initiative visible dédiée à ce fil. Limite les tentatives indépendamment
+    #: des mots vraiment prononcés, que juge la mémoire (ADR 0404).
     spoke: FrozenDict[int, int] = field(default_factory=FrozenDict)
 
 
@@ -406,8 +396,9 @@ class OthersState:
 #: v6 : sa peine en répondant au premier message d'une amie n'inquiète pas plus que lui ; son ton se lit sous toutes
 #: ses adresses (ADR 0094).
 #: v7 : l'envie de prendre des nouvelles de qui un tiers lui a appris quelque chose de dur (``hearsay_done``, ADR 0362).
+#: v8 : les délais appris suivent les réponses réellement attendues (ADR 0405).
 OTHERS = Faculty("others", state=OthersState, init=lambda p: OthersState(), params=OthersParams, derive=derive,
-                 state_version=7)
+                 state_version=8)
 OTHERS.declare(*c.ALL)
 
 
@@ -655,11 +646,7 @@ def _reaching_out(s: OthersState, e, cx) -> OthersState:
     d = e.data
     if d.kind != Kind.INITIATIVE or not d.target:
         return s
-    openings = s.openings.set(e.correlation, d.reason)
-    if len(openings) > OPENINGS_KEPT:  # les identifiants d'épisode sont chronologiques
-        openings = FrozenDict(sorted(openings.items())[-OPENINGS_KEPT:])
-    s = replace(s, openings=openings)
-    moment = moment_of(d.subject)
+    moment = memory_c.moment_of(d.subject)
     if moment is None:
         return s
     # rangé sous le fil du moment : reporté ou redit, c'est le même (un journal d'avant nommait son numéro)
@@ -732,7 +719,8 @@ def _hearsay_met(s: OthersState, person: str, at: int, cx: Any) -> OthersState:
     return replace(s, hearsay_done=s.hearsay_done.set(person, at))
 
 
-@OTHERS.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, identity_c.HANDLES, social_c.CLOSENESS, memory_c.HEARD_OF])
+@OTHERS.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, identity_c.HANDLES, social_c.CLOSENESS, memory_c.HEARD_OF,
+                                    agency_c.INTENT])
 def _wrote(s: OthersState, e, cx) -> OthersState:
     """Elle écrit d'elle-même à quelqu'un : on mesurera le temps qu'il met à
     répondre (pas à une salutation ni à un rappel : ce n'était pas une
@@ -746,20 +734,19 @@ def _wrote(s: OthersState, e, cx) -> OthersState:
     moment = s.moments.get(e.correlation)
     if moment is not None:
         s = replace(s, moments=s.moments.delete(e.correlation))
-        if d.visible:  # elle l'a dit (encourager, demander comment ça s'est passé) : une fois
+        if d.visible:  # une seule initiative dédiée, même si elle finit par parler d'autre chose
             spoke = s.spoke.set(moment, e.at)
             if len(spoke) > SPOKE_KEPT:  # les identifiants de moment sont chronologiques
                 spoke = FrozenDict(sorted(spoke.items())[-SPOKE_KEPT:])
             s = replace(s, spoke=spoke)
     if d.kind != Kind.INITIATIVE or not d.visible or not d.target or not is_identifiable(d.target):
         return s
-    reasons = s.openings.get(e.correlation, "").split(",")
-    s = replace(s, openings=s.openings.delete(e.correlation))
+    intent = cx.facts.get(agency_c.INTENT(e.correlation))
     person = cx.facts.get(identity_c.PERSON(d.target))
-    if REACHED & set(reasons):
+    if REACHED & intent.reasons:
         s = replace(s, concerns=s.concerns.delete(person))  # c'est fait : elle a pris de ses nouvelles
         s = _hearsay_met(s, person, e.at, cx)
-    if (agency_c.NOT_SPEAKING_UP | c.WELL_WISHES) & set(reasons):
+    if not intent.expects_reply(d.annotation(expression_c.QUESTION_ANNOTATION) is not None):
         return s  # rien n'est attendu en retour : pas un délai de réponse à mesurer
     return replace(s, awaiting=s.awaiting.set(person, (e.at, channel_class(d.channel))))
 

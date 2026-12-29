@@ -11,6 +11,7 @@ fait foi dans `app/domains/maps/api.py` ; ce que le moteur fait derrière (les s
 | `GET /api/moi/carte/lieux` | des lieux de l'index, filtrés et rangés |
 | `GET /api/moi/carte/adresses` | une adresse |
 | `GET /api/moi/carte/itineraire` | un trajet entre des points |
+| `POST /api/moi/carte/guidage` | état du guidage partagé volontairement, décrit dans `docs/protocole-moi/carte/guider.md` |
 | `GET /api/moi/carte/itineraire/limitations` | ses limitations de vitesse, par portions |
 | `GET /api/moi/carte/itineraire/devant` | ce qu'on trouve devant soi, avec le détour |
 | `GET /api/moi/carte/regards/<seq>` | ce qu'elle a cherché ou montré pour toi |

@@ -17,6 +17,7 @@ from mika.contracts import memory as memory_c
 from mika.contracts import needs as c
 from mika.contracts import presence as presence_c
 from mika.contracts import projects as projects_c
+from mika.contracts import runtime as rt
 from mika.contracts import self_ as self_c
 from mika.contracts import social as social_c
 from mika.faculties.needs.faculty import (
@@ -32,6 +33,7 @@ from mika.faculties.needs.faculty import (
 from mika.faculties.needs.params import NeedsParams, params
 from mika.kernel.arbitration import Anyone, Candidate, Modulation, RowView
 from mika.kernel.clock import local
+from mika.kernel.events import Draft
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
 from mika.kernel.language import COLON, quoted
@@ -43,7 +45,7 @@ from mika.vocab.lineage import admits
 from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import phrase, phrases
 from mika.vocab.privacy import Sensitivity, hearable
-from mika.vocab.words import elided
+from mika.vocab.words import elided, takes_up
 
 #: les pensées qui se partagent avec n'importe qui (anodines, sur personne) : un titre lu, un but où elle
 #: bloque, une croyance révisée
@@ -60,22 +62,14 @@ def _for(person: str, about: tuple[str, ...], sensitivity: int) -> bool:
     return about == (person,) or (not about and sensitivity <= Sensitivity.ANODYNE)
 
 
-def _their_moment(m: Any, person: str, now: int, p: NeedsParams) -> bool:
+def _their_moment(m: memory_c.LifeEvent, person: str, now: int, p: NeedsParams) -> bool:
     """Un moment de sa vie qu'elle lui a annoncé elle-même (jamais ce qu'un tiers en a dit : le demander
     trahirait le tiers) — le sien, ou celui d'un proche qui est aussi le sien (ADR 0360) —, pas un secret, bientôt ou
     tout juste passé — pas une situation qu'elle a dite finie."""
-    if person not in m.about or m.secret or not m.text_ref or set(m.told_by) - {person}:
+    if person not in m.about or not memory_c.can_raise(m, person):
         return False
-    if getattr(m, "followed_at", 0):
-        return False  # elles en ont déjà reparlé (ce que la personne en raconte le jour même compte : ADR 0052)
-    if getattr(m, "ended_at", 0):
-        return False  # une situation que la personne a dite finie : plus rien à en demander
-    if getattr(m, "vague", False):
-        return False  # une période (« en novembre ») : ni bientôt ni tout juste passé au jour près (ADR 0084)
-    at = m.when
-    if getattr(m, "ongoing", False):
-        # une situation se compte depuis qu'on la lui a dite, pas depuis qu'elle dure (ADR 0364)
-        at = max(at, getattr(m, "noted_at", 0))
+    # Une situation se compte depuis qu'on la lui a dite, pas depuis qu'elle dure (ADR 0364).
+    at = m.spoken_at if m.ongoing else m.when
     return -p.matter_moment_ahead_us <= now - at <= p.matter_told_us
 
 
@@ -108,15 +102,14 @@ def matter(s: NeedsState, person: str, now: int, p: NeedsParams, thoughts: Any, 
                             external=t.foreign, lineage=getattr(t, "lineage", None))
     weighed: list[tuple[tuple[float, int, int, str], c.Matter]] = []
     for m in moments:
-        weight = float(getattr(m, "importance", memory_c.IMPORTANT_MOMENT))
-        if getattr(m, "festive", False) or getattr(m, "yearly", False) \
-                or (hard and weight < memory_c.IMPORTANT_MOMENT):
+        weight = m.importance
+        if m.festive or m.yearly or (hard and weight < memory_c.IMPORTANT_MOMENT):
             continue
-        thread = f"moment:{getattr(m, 'thread', 0) or m.id}"
-        if _their_moment(m, person, now, p) and m.text_ref not in used and thread not in used:
+        occurrence = f"{memory_c.MOMENT_SUBJECT}{m.key}:{m.when}"
+        if _their_moment(m, person, now, p) and m.text_ref not in used and occurrence not in used:
             weighed.append(((-weight, 0, abs(now - m.when), m.text_ref),
                             c.Matter(c.MOMENT_MATTER, m.text_ref, m.when, tuple(m.about), m.sensitivity,
-                                     ongoing=bool(getattr(m, "ongoing", False)), key=thread)))
+                                     ongoing=m.ongoing, key=occurrence)))
     for t in s.told.get(person, ()):
         if now - t.at <= p.matter_told_us and t.ref not in used:
             weighed.append(((-t.importance, 1, now - t.at, t.ref),
@@ -242,6 +235,8 @@ def _wanted(frame: Frame) -> c.Matter | None:
     if ep is None or ep.kind != Kind.INITIATIVE or not ep.target:
         return None
     reasons = set(ep.attrs.get("reasons") or ())
+    if agency_c.has_topic((ep.attrs.get("args") or {}).get("subject"), reasons):
+        return None  # le sujet choisi a sa propre section
     if not (URGES | {social_c.CHAT}) & reasons:
         return None
     if is_identifiable(ep.target) and agency_c.checking_in(
@@ -293,6 +288,26 @@ def _lead(m: c.Matter, frame: Frame, name: str) -> str:
 
 #: la provenance d'un rêve revenu dans ce qu'elle a dit (``dream:<n°>``) : ``self`` l'efface, il ne revient plus
 DREAM_PROVENANCE = "dream:"
+#: Une suggestion sur sa vie reste disponible tant qu'elle n'a pas été abordée.
+SUGGESTED = "suggested:"
+
+
+@NEEDS.interpret(rt.UTTERANCE)
+def _mentioned(s: NeedsState, frame: Frame, ev: Any, ports: Any) -> list[Draft[Any]]:
+    """Vérifier la suggestion réellement montrée, même si une autre l'a remplacée pendant la rédaction."""
+    d = ev.data
+    if d.kind != Kind.INITIATIVE or not d.visible or not d.target or not d.text.text:
+        return []
+    refs = tuple(r[len(SUGGESTED):] for r in d.provenance if r.startswith(SUGGESTED))
+    store = ports.get("store") if ports else None
+    if not refs or store is None:
+        return []
+    topic = store.content([refs[0]]).get(refs[0])
+    person = frame.get(identity_c.PERSON(d.target))
+    names = (frame.get(identity_c.IDENTITY(person)).name, self_c.name_of(frame.get(self_c.PERSONA)))
+    if not topic or not takes_up(topic, d.text.text, names):
+        return []
+    return [c.MATTER_MENTIONED.draft(refs=refs)]
 
 
 @NEEDS.section("matter", zone=Zone.VOLATILE, episodes=[Kind.INITIATIVE], trim_rank=60,
@@ -324,7 +339,8 @@ def _matter_section(s: NeedsState, frame: Frame, enrich: Mapping[str, Any]) -> S
     # une matière ne concerne que la personne en face, ou personne (anodin) : rien d'autrui à dire ici ; sa
     # provenance voyage dans l'énoncé (dite, elle ne resert pas) — un rêve dit ne revient pas non plus sous « CE QUE
     # TU AS RÊVÉ CETTE NUIT »
-    provenance = (f"{MATTER_PROVENANCE}{m.ref}",) + ((f"{MATTER_PROVENANCE}{m.key}",) if m.key else ())
+    prefix = SUGGESTED if m.kind in (c.MOMENT_MATTER, c.TOLD_MATTER) else MATTER_PROVENANCE
+    provenance = (f"{prefix}{m.ref}",) + ((f"{prefix}{m.key}",) if m.key else ())
     dream = frame.get(self_c.DREAM_RESIDUE)
     if m.kind == c.DREAM_MATTER and dream is not None and dream.text_ref == m.ref:
         provenance += (f"{DREAM_PROVENANCE}{dream.id}",)

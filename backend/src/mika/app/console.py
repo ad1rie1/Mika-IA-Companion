@@ -319,6 +319,7 @@ EVENT_LABELS: dict[str, str] = _named("events", {
     "social.bond_shifted": "Un lien qui a changé (elle l'a remarqué)",
     "social.bond_noted": "Un lien relevé sans le vivre (mise en service, proximité fixée, propriétaire)",
     "needs.reunited": "Une amie revenue après un moment creux",
+    "needs.matter_mentioned": "Un sujet personnel abordé",
     "memory.moment_followed": "Un moment de la vie de quelqu'un, repris",
     "memory.situation_ended": "Une situation de la vie de quelqu'un, finie",
     "shares.shared": "Un fichier envoyé", "shares.expired": "Des fichiers envoyés retirés",

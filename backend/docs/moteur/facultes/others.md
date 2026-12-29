@@ -21,6 +21,8 @@ l'inquiétude, et les motifs d'initiative qui en naissent.
 
 ## Ce qu'elle en fait
 
+- Seule une initiative visible qui attend une réponse ouvre une mesure du délai (`agency.intent`, ADR 0405).
+
 - L'inquiétude, née aussi de sa propre réponse, la pousse à prendre des nouvelles (`others.check_in_at`).
 - Ce qu'un tiers lui apprend de dur sur une personne qui lui parle (`memory.HEARD_OF`) lui donne envie de prendre de
   ses nouvelles le lendemain (`check_in_heard`), entière d'une amie liée à la personne, la moitié sinon ; jamais
@@ -30,6 +32,8 @@ l'inquiétude, et les motifs d'initiative qui en naissent.
   gradué par l'importance et se tait les jours durs. Un moment d'un proche que la personne a raconté est un des
   siens (ADR 0360) : « alors, ta mère ? » ; sa consigne dit alors « dans la vie de Sam », pas « pour Sam »
   (`others.initiative.*_close`).
+- Pour un moment important annoncé à l'avance, un message sur un autre sujet diffère le suivi. L'initiative
+  garde son fil et vérifie que le moment reste d'actualité avant l'envoi (ADR 0404).
 - Ses attentions suivent des tables par proximité (`social.ByCloseness`, ADR 0150) : une amie entière, une
   connaissance un peu, une inconnue rien.
 - Un au revoir se reconnaît à sa forme, à l'arrivée du message (`others.farewell`). Trois réponses d'un mot : faire

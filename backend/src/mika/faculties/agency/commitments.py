@@ -1,0 +1,68 @@
+"""Vérifier la parole préparée pour un engagement daté, une fois sa forme définitive connue."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Mapping, Sequence
+
+from mika.contracts import goals as goals_c
+from mika.contracts import identity as identity_c
+from mika.contracts import memory as memory_c
+from mika.kernel.frame import Frame
+from mika.kernel.text import fold
+from mika.vocab.episodes import goal_of, goal_target
+from mika.vocab.words import stems
+
+# Dire « comme promis » ou « ton rappel de demain » ne précise pas de quoi on parle.
+_GENERIC = stems(
+    "rappel rappeler rappelle promis promesse penser pense oublie demander demande comment passé "
+    "faire prendre rendez heure matin soir midi lundi mardi mercredi jeudi vendredi samedi dimanche "
+    "acheter achète appeler appelle envoyer envoie dire demain aujourd'hui "
+    "reminder remind promised promise remember forget tell ask appointment time morning evening "
+    "today tomorrow call buy send monday tuesday wednesday thursday friday saturday sunday",
+    min_len=3)
+
+
+def on_topic(topic: str, said: str, name: str) -> bool:
+    """Un indice du sujet, hors adresse et formules de rappel. Pour un intitulé très court, garder ses mots."""
+    words = stems(topic, min_len=3)
+    anchors = words - _GENERIC - stems(name or "", min_len=3)
+    if not anchors:
+        # Une consigne courte comme « eau » ou « RDV » doit pouvoir se dire telle quelle.
+        short = fold(topic.strip())
+        return bool(short and re.search(rf"(?<!\w){re.escape(short)}(?!\w)", fold(said)))
+    return bool(anchors & stems(said, min_len=3))
+
+
+def review(frame: Frame, text: str, shown: tuple[str, ...],
+           content: Callable[[Sequence[str]], Mapping[str, str]]) -> str:
+    """Seul l'engagement retenu et effectivement montré peut être tenu par ce message.
+
+    La garde de la proposition vérifie en parallèle que l'engagement existe toujours. Une abstention
+    passe par les délais et limites d'essais de la faculté responsable.
+    """
+    ep = frame.episode
+    if not ep or not ep.target:
+        return ""
+    subject = ep.attrs.get("subject")
+    reasons = set(ep.attrs.get("reasons") or str(ep.attrs.get("reason") or "").split(","))
+    if not reasons & {goals_c.REMIND, memory_c.KEEP_PROMISE}:
+        return ""
+    person = frame.get(identity_c.PERSON(ep.target))
+    ref = ""
+    if goals_c.REMIND in reasons:
+        goal = goal_of(subject)
+        if goal is not None and goal_target(goal) in shown:
+            ref = next((g.title_ref for g in frame.get(goals_c.LIVE)
+                        if g.id == goal and g.kind == goals_c.REMINDER and g.status == goals_c.ACTIVE
+                        and g.owner == person and not g.delivered), "")
+    else:
+        pid = memory_c.promise_of(subject)
+        if pid is not None and memory_c.provenance_of(pid) in shown:
+            ref = next((pr.text_ref for pr in frame.get(memory_c.PROMISES_TO(person)) if pr.id == pid), "")
+    topic = content([ref]).get(ref) if ref else ""
+    if not topic:
+        return "engagement non présenté"
+    if not on_topic(topic, text, frame.get(identity_c.IDENTITY(person)).name):
+        return "engagement hors sujet"
+    return ""

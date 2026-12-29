@@ -55,4 +55,4 @@ def _answer(s: ExpressionState, frame: Frame, enrich: Mapping[str, Any]) -> str:
     à chaque réponse (ADR 0154) : rien ne la choisit d'après les mots de la personne ; la mesure et la forme sont à
     l'autrice (« COMMENT TU ÉCRIS ICI », ADR 0140), ses redites à « CE QUE TU TE RÉPÈTES », ses questions à son
     caractère (ADR 0141)."""
-    return phrase("expression.answer.react")
+    return phrase("expression.answer.react") + "\n" + phrase("expression.answer.before_asking")

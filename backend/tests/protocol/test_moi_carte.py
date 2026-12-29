@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import xml.etree.ElementTree as ET
 
+from mika.contracts import location as location_c
 from mika.contracts import trips as c
 from mika.kernel.events import Content
 from mika.ports.maps import PlaceHit, decode_polyline6
@@ -53,6 +54,26 @@ def stop(client, trip: str, name: str, lat: float, lon: float, day: int = 1, **m
 
 
 # ── la carte ──
+
+
+def test_guidance_is_only_a_status_for_the_signed_in_person(world):  # noqa: F811
+    client, live, _ = world
+    path = CARTE + "/guidage"
+    body = {"status": "guiding"}
+    assert client.post(path, json=body).status_code == 401
+    bootstrap(client)
+    assert client.post(path, json=body).status_code == 403
+    for bad in ({}, {"status": "maybe"}, {**body, "handle": "user_2"}, {**body, "lat": 45}):
+        assert post(client, path, bad).status_code == 400
+    assert post(client, path, body, "guidage1").status_code == 200
+    assert post(client, path, body, "guidage1").json()["deduped"]
+    assert post(client, path, body, "guidage2").json()["ok"]
+    assert post(client, path, {"status": "arrived"}).status_code == 200
+    assert post(client, path, {"status": "off"}).status_code == 200
+    events = journal(live, location_c.GUIDANCE)
+    assert [e.data.status for e in events] == ["guiding", "arrived", "off"]
+    assert all(e.data.person == e.data.handle == "user_1" for e in events)
+    assert not journal(live, location_c.LOCATED)
 
 
 def test_what_is_not_plugged_says_so(world):  # noqa: F811

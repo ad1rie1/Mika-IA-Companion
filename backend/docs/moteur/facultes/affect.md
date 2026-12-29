@@ -33,6 +33,9 @@ le moment, le fond de la journée, la relation (une ancre qui guérit, un attach
 
 ## Envers chacun
 
+- Prévenir ou tenir un engagement peut changer son humeur. La seule émotion de ce message ne change ni
+  l'attachement ni l'hostilité envers la personne à qui elle écrit (`agency.intent`, ADR 0405).
+
 - Les impulsions visent un point depuis le repos ; humeur et posture visent le mélange de ses facettes déclarées.
 - Sa seconde facette déclarée, le prompt la dit telle quelle, comme son visage (ADR 0373) : la position mêlée de
   deux facettes contraires ne ressemble à aucune, et lui prêtait une émotion qu'elle n'avait pas déclarée.

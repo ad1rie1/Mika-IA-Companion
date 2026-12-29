@@ -406,6 +406,8 @@ def test_a_period_called_off_is_said_so_neither_still_planned_nor_lived(month, o
     head = f"- {moment_when(move, FRAME)} : Son déménagement"
     assert line(move).startswith(head) and "finalement" not in line(move)
     assert line(replace(move, outcome=outcome)) == f"{head} — {said}"
+    if move.ends < FRAME.now:
+        assert line(replace(move, outcome=mc.HAPPENED)).endswith("ça a bien eu lieu.")
 
 
 def test_a_shared_moment_once_lived_is_said_in_the_past():
@@ -413,16 +415,21 @@ def test_a_shared_moment_once_lived_is_said_in_the_past():
     passé, elle l'a vécu."""
     db = Store()
     concert = moment(db, 5, "Le concert de jazz au Duc des Lombards", NOW - HOUR, all_day=False, shared=True)
+    unknown = moment(db, 7, "Le match de basket", NOW - HOUR, all_day=False, shared=True)
+    cancelled = moment(db, 8, "Le cours de danse", NOW + DAY, shared=True)
     salon = moment(db, 6, "Le salon du jeu vidéo", NOW + 2 * DAY, shared=True)
     alice = Audience(persons=(ALICE,), public=False, level=int(Sensitivity.CONFIDENCE),
                      witness_level=int(Sensitivity.CONFIDENCE), private_ok=True)
 
     class Hers(Frame):
         def get(self, key):
-            return (concert, salon) if key.name == "memory.life_events" else super().get(key)
+            if key.name == "memory.life_events":
+                return replace(concert, outcome=mc.HAPPENED), salon, unknown, replace(cancelled, outcome=mc.CANCELLED)
+            return super().get(key)
 
     labels = {m.event.id: m.label for m in _moments(Hers(alice), db, ALICE, alice, P, {})}
     assert labels[5].endswith("tu l'as vécu à travers Alice") and labels[6].endswith("tu le vivras à travers Alice")
+    assert "à travers" not in labels[7] and "à travers" not in labels[8]
     db.conn.close()
 
 

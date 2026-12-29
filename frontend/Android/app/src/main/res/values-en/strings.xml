@@ -189,7 +189,15 @@
     <string name="settings_reads_summary">Mika knows whether you have seen what she wrote to you: a message you haven\'t read yet doesn\'t make her feel ignored. Only how far you have read, never when you are online.</string>
     <string name="settings_where">Location</string>
     <string name="settings_where_title">Tell her where I am</string>
-    <string name="settings_where_summary">With the app open, your location (the exact coordinates and the name of the place) goes to Mika. She only looks at it during your one-to-one conversations, and a 📍 bubble shows you each time. Never in the background; turning this off deletes your location on her side.</string>
+    <string name="settings_where_summary">With the app open, your coordinates and place name go to Mika. She can check them when replying in private. A 📍 bubble shows this in her message. No background updates. Turning this off removes the last position.</string>
+    <string name="settings_where_ahead">Check before messaging me</string>
+    <string name="settings_where_ahead_summary">Allow Mika to check a location less than 5 minutes old in private before reaching out. While the app is open, it also sends readings when stationary. If you seem to be moving fast, she waits.</string>
+    <string name="settings_guidance_title">Share one trip with Mika</string>
+    <string name="settings_guidance_enabled">Trip sharing enabled</string>
+    <string name="settings_guidance_summary">For the current or next Android Auto navigation session, even after you leave this screen. Sends only “on the way” and “arrived”, without a place or coordinates. Sharing stops when navigation ends. Mika can take your arrival into account for 3 hours.</string>
+    <string name="settings_guidance_arrival">Navigation ended</string>
+    <string name="settings_guidance_expiry">If your phone was able to report your arrival, Mika can take it into account for 3 hours.</string>
+    <string name="settings_guidance_remove">Withdraw arrival</string>
     <string name="settings_where_revoked">The location permission was withdrawn in the phone\'s settings: nothing is sent. Turn this on again to give it back.</string>
     <string name="settings_where_refused_title">Location refused</string>
     <string name="settings_where_refused">Without the location permission, nothing is sent. You can give it in the phone\'s settings: an approximate location is enough.</string>
@@ -642,7 +650,7 @@
     <string name="phone_position_unnamed">Your location</string>
     <string name="phone_position_looked">Mika looked at it %1$s, during your conversation</string>
     <string name="phone_position_looked_before">She hasn\'t looked at this one yet; the last time was %1$s.</string>
-    <string name="phone_position_never">She only looks at it when the two of you are talking one to one, never on her own; each look leaves a 📍 bubble in the chat.</string>
+    <string name="phone_position_never">Mika can check your location when replying in private or, with your permission in Location settings, before reaching out. A 📍 bubble shows this in the chat.</string>
     <string name="phone_where_summary">Only with the app open. Turning it off deletes your location on her side.</string>
     <string name="phone_open_map">Open in Map</string>
     <string name="phone_plan_note">A drawn plan, not a map</string>

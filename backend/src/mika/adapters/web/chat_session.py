@@ -253,14 +253,25 @@ class ChatSession:
             return
         now = self.hub._monotonic()
         last = self.hub.located.get(c.handle)
-        if last is not None and last[0].label == fix.label and now - last[1] < protocol.WHERE_REFRESH_S \
-                and protocol.where_moved(last[0], fix) < protocol.WHERE_STILL_M:
-            return
+        motion = ""
+        if last is not None:
+            previous, received = last
+            age_s = now - received + previous.age_ms / 1000
+            if fix.ahead == previous.ahead and fix.age_ms / 1000 > age_s:
+                return  # une position en cache n'en remplace pas une plus récente
+            motion = protocol.where_motion(previous, fix, now - received)
+            if not motion and fix.ahead == previous.ahead and previous.label == fix.label and age_s < protocol.WHERE_REFRESH_S \
+                    and protocol.where_moved(previous, fix) < protocol.WHERE_STILL_M:
+                return
         if not c.places.allow(now):
+            if last and last[0].ahead and not fix.ahead:
+                # La limite d'écriture ne doit pas prolonger un accord que la personne vient de retirer.
+                self.hub.located.pop(c.handle, None)
+                await self.port.unlocate(c.handle)
             return
         self.hub.located[c.handle] = (fix, now)
         await self.port.locate(c.handle, lat=fix.lat, lon=fix.lon, accuracy_m=fix.accuracy_m, label=fix.label,
-                               age_ms=fix.age_ms)
+                               age_ms=fix.age_ms, ahead=fix.ahead, motion=motion)
 
     # ── un geste sur son avatar (ADR 0369) ──
     async def gesture(self, frame: dict[str, Any]) -> None:

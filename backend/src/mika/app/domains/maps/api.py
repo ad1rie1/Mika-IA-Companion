@@ -45,9 +45,10 @@ from mika.adapters.maps import MapUnavailable, gpx
 from mika.adapters.maps.hours import PARIS
 from mika.app.me.api import PREFIX, Call, Denied, MeApiBase, done, form, missing, spend
 from mika.app.me.common import millis, texts_of
+from mika.contracts import location as location_c
 from mika.contracts import trips as c
-from mika.kernel.clock import local
-from mika.kernel.events import EventType
+from mika.kernel.clock import MINUTE, local
+from mika.kernel.events import EventType, Origin
 from mika.kernel.language import either
 from mika.kernel.words import theirs, words
 from mika.plugins import location as location_p
@@ -1149,10 +1150,32 @@ async def trip_gpx(call: Call) -> Response:
                                                  call.outbound))
 
 
+async def guidance(call: Call) -> dict[str, Any]:
+    """Le téléphone ne déclare que son propre guidage. Ni lieu, ni destination, ni heure fournie par le client."""
+    status = call.data.get("status")
+    if status not in ("guiding", "arrived", "off") or call.data.keys() - {"status", "nonce"}:
+        raise Denied(400, either("État du guidage invalide.", "Invalid guidance status."))
+
+    async def record() -> dict[str, Any]:
+        frame = call.frame
+        last = frame.state(location_c.OWNER).journeys.get(call.me.handle)
+        if status == "off" and not last:
+            return {"ok": True}
+        if last and last.status == status and frame.now - last.updated < MINUTE // 2:
+            return {"ok": True}  # deux envois rapprochés, même si le second a une nouvelle clé
+        draft = location_c.GUIDANCE.draft(handle=call.me.handle, person=call.me.person, status=status)
+        await call.kernel.mind.append([draft], emitter=location_c.OWNER, correlation=f"guidage:{call.me.handle}",
+                                      origin=Origin.EXTERNAL)
+        return {"ok": True}
+
+    return await call.once(record)
+
+
 def routes(api: MeApiBase) -> list[Route]:
     r = api.route
     trip, stop = TRIPS_PATH + "/{trip}", TRIPS_PATH + "/{trip}/arrets/{stop}"
     return [r(MAP_PATH, info), r(MAP_PATH + "/lieux", places), r(MAP_PATH + "/adresses", addresses),
+            r(MAP_PATH + "/guidage", guidance, write=True, body_max=512),
             r(MAP_PATH + "/itineraire", itinerary), r(MAP_PATH + "/itineraire/limitations", itinerary_limits),
             r(MAP_PATH + "/itineraire/devant", itinerary_ahead), r(MAP_PATH + "/regards/{seq:int}", look),
             r(PLACE_PATH + "/{place}", place_read), r(PLACE_PATH + "/{place}/actualiser", place_refresh, write=True),

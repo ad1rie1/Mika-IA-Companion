@@ -112,6 +112,18 @@ NOT_SPEAKING_UP = GREETS | OWED
 FOR_THEM = others_c.WELL_WISHES | frozenset({others_c.CHECK_IN, others_c.CHECK_IN_HEARD, others_c.FOLLOW_UP,
                                              attention_c.THOUGHT, goals_c.SHARE, projects_c.SHARE})
 
+#: Un engagement, une alerte, une attention personnelle ou une nouvelle. Les envies générales peuvent
+#: soutenir le sujet retenu. Les projets et autres sujets explicites sans rang passent à leur tour.
+FOCUS = {**dict.fromkeys(WAITS_FOR_AN_ANSWER, 1),
+         **dict.fromkeys(FOR_THEM, 2),
+         **dict.fromkeys(INFORMS - WAITS_FOR_AN_ANSWER, 3),
+         **dict.fromkeys(OWED, 4)}
+
+
+def has_topic(subject: str | None, reasons: Iterable[str]) -> bool:
+    """Le sujet retenu fournit déjà la matière de la conversation, même sans référence explicite."""
+    return bool(subject) or any(reason in FOCUS for reason in reasons)
+
 
 def spoke_up(reasons: Iterable[str], *, waiting: bool = False) -> bool:
     """Ce qu'une initiative **dite** a été : saluer qui arrive ou tenir parole, seuls, ce n'est pas prendre la
@@ -130,6 +142,26 @@ def announces(reasons: Iterable[str], *, asked: bool) -> bool:
     trouvé), sans rien demander : qui la lit n'a pas à répondre — son silence n'est pas une absence de réponse, elle
     n'a ni à s'en attrister ni à en douter d'elle (ADR 0384). Une question posée au passage, si."""
     return bool(INFORMS & set(reasons)) and not asked
+
+
+@dataclass(frozen=True, slots=True)
+class Intent:
+    """La même initiative vue par la mémoire sociale, l'attention et l'affect, juste avant son énoncé."""
+
+    reasons: frozenset[str] = frozenset()
+    waiting: bool = False
+
+    @property
+    def service(self) -> bool:
+        """L'émotion du bulletin ou du travail rendu ne dit rien du destinataire."""
+        return bool(self.reasons & (INFORMS | OWED))
+
+    def expects_reply(self, asked: bool) -> bool:
+        return (spoke_up(self.reasons, waiting=self.waiting) and not self.reasons & others_c.WELL_WISHES
+                and not announces(self.reasons, asked=asked))
+
+
+INTENT = FactFamily("agency.intent", arg=str, type=Intent)
 
 
 def checking_in(reasons: Iterable[str], unanswered: int) -> bool:

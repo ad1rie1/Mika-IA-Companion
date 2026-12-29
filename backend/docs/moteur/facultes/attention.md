@@ -37,7 +37,9 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
 - Une pensée née d'un échange naît quand il s'est posé, de son moment le plus marquant : une par personne et par ton
   (ce qui pèse, ce qui réjouit). Elle remplace l'inquiétude née sur le moment de la même conversation. Des excuses sincères
   (`self.touched`) allègent celle d'une dispute, qui ne pousse plus à en reparler.
-- Une initiative qui informe sans rien demander n'attend pas de réponse (`agency.announces`, ADR 0384).
+- Une initiative qui informe sans rien demander n'attend pas de réponse (`agency.intent`, ADR 0384 et 0405).
+  Le délai de lecture reste en vigueur. `news_sent` retient la prochaine nouvelle ordinaire jusqu'au prochain
+  message de la personne, sans nourrir les pensées de silence.
 - Une amie silencieuse lui manque encore, de plus en plus rarement.
 - Le moment qui approche le plus, d'une personne qui compte ou du monde, se ressent une fois par jour : espoir ou
   inquiétude (`attention.anticipated`).

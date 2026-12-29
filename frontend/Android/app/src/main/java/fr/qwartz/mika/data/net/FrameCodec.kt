@@ -462,13 +462,14 @@ object FrameCodec {
      * Où est la personne (« Lui dire où je suis », ADR 0119) : ses coordonnées, la précision en mètres (0 :
      * inconnue, omise), le nom du lieu (vide : omis) et l'âge de la mesure au moment où la trame part.
      */
-    fun where(lat: Double, lon: Double, accuracyM: Int, label: String, ageMs: Long): String = buildJsonObject {
+    fun where(lat: Double, lon: Double, accuracyM: Int, label: String, ageMs: Long, ahead: Boolean = false): String = buildJsonObject {
         put("type", MikaProtocol.TYPE_WHERE)
         put("lat", lat)
         put("lon", lon)
         if (accuracyM > 0) put("accuracy", accuracyM)
         if (label.isNotEmpty()) put("label", label.take(MikaProtocol.MAX_WHERE_LABEL_CHARS))
         put("age_ms", ageMs.coerceAtLeast(0))
+        if (ahead) put("ahead", true)
     }.toString()
 
     /** Elle ne partage pas (ou plus) sa position : la dernière s'efface chez Mika. */

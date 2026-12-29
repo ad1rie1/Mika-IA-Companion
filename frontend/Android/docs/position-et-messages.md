@@ -10,7 +10,7 @@ et lui permet de proposer une réponse. Ce que montre l'écran Téléphone : `do
 | Les messages | `app/src/main/java/fr/qwartz/mika/service/PhoneListenerService.kt` (le lecteur) ; `app/src/main/java/fr/qwartz/mika/data/phone/` (`PhoneApp`, `PhoneReading`, `PhoneKeys`, `PhoneQueue`, `PhoneOutbox`, `PhoneDrafts`, `ReplyRegistry`, `PhoneHere`) |
 | Ses réponses proposées | `app/src/main/java/fr/qwartz/mika/service/PhoneDraftNotifier.kt` (la notification, et les gestes d'elle ou de l'écran Téléphone) |
 | Protocole | la trame `where` : `backend/docs/protocole-chat/client.md` ; les messages : `backend/docs/protocole-chat/telephone.md` (§ 5 bis) ; les propositions : `backend/docs/protocole-chat/notifier.md` |
-| Décisions | 0077, 0119, 0120, 0299 |
+| Décisions | 0077, 0119, 0120, 0299, 0403 |
 
 ## Les règles à ne pas casser
 
@@ -18,7 +18,7 @@ et lui permet de proposer une réponse. Ce que montre l'écran Téléphone : `do
   arrière-plan, même si la connexion reste ouverte un moment ou s'ouvre pour une réponse depuis une notification.
   Jamais `ACCESS_BACKGROUND_LOCATION`, ni service, ni notification permanente.
 - **La voiture est à part** (ADR 0383) : sa carte lit la position par un autre chemin (`DriveLocation`), et un guidage la
-  tient par un service visible ; rien n'en part vers Mika, et ce réglage-ci n'y change rien (`docs/voiture.md`).
+  tient par un service visible. L'envoi de son état se règle séparément (`docs/voiture.md`).
 - **Ses messages ne tiennent aucune connexion** : une file sur le téléphone, envoyée quand le serveur répond.
 - **On lit des applis cochées, jamais une liste d'exclusions** : ni la banque, ni les codes. Les groupes seulement
   si « Les groupes aussi » est coché.
@@ -36,12 +36,14 @@ et lui permet de proposer une réponse. Ce que montre l'écran Téléphone : `do
   un lien vers les réglages du téléphone ; retirée plus tard, rien ne part et la position s'efface chez Mika.
 - **Couper le réglage** envoie `where` `off` : sa dernière position s'efface chez Mika. **Se déconnecter** l'efface
   aussi, tant que la connexion l'entend encore (`MikaSocket.withdrawWhere`, appelé par `ConnectionManager.shutdown`).
-- Les mesures sont espacées en temps et en distance (`LocationMonitor`), chacune avec le nom du lieu trouvé par le
+- Les mesures sont espacées en temps et, sauf accord en initiative, en distance (`LocationMonitor`). Cet accord
+  permet de recevoir deux mesures même à l'arrêt, chacune avec le nom du lieu trouvé par le
   téléphone. La trame `where` (coordonnées exactes, précision, lieu, âge compté au départ) est redite à chaque
   ouverture de la connexion.
-- **Elle ne la regarde que quand vous vous parlez**, en tête-à-tête, par un outil : jamais d'elle-même, jamais en
-  salon. Une petite bulle le montre juste avant sa réponse (« 📍 Mika a regardé où tu es · Rue de la République, Lyon
-  · position de 14:10 », l'heure si la position n'était pas fraîche) ; elle vient du champ `notes` de sa réponse.
+- **En tête-à-tête**, elle peut regarder la position pour répondre. Dans Paramètres › Position, « Vérifier avant
+  de m’écrire » permet aussi de vérifier une position récente avant de prendre des nouvelles. Coupé par défaut,
+  ce choix s'efface quand le partage est coupé ou à la déconnexion. Une bulle 📍 apparaît dans les `notes` du
+  message quand elle a regardé le lieu. Aucun regard en salon.
 - Téléphone › Position la montre sur le fond de ton serveur : `docs/carte-maplibre.md`.
 
 ## « Lui montrer mes messages » (ADR 0120)

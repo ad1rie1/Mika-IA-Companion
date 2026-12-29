@@ -101,8 +101,9 @@ class NeedsState:
 #: que l'occupation a comblé, et jamais la solitude (``lonely_since``, ADR 0098)
 #: v8 : plus d'occupation dans sa chambre — le monde est retiré (ADR 0319) : ni ``occupied`` ni ``nourished``,
 #: reconstruite depuis la genèse ; ses trois réglages sont retirés
+#: v9 : les services ne comblent plus la solitude et la pause suspend ses deux repères (ADR 0405).
 NEEDS = Faculty("needs", state=NeedsState, init=lambda p: NeedsState(), params=NeedsParams, derive=derive,
-                state_version=8, retired_params=("occupied_expression", "occupied_curiosity", "occupied_full_us"))
+                state_version=9, retired_params=("occupied_expression", "occupied_curiosity", "occupied_full_us"))
 NEEDS.declare(*c.ALL)
 
 #: Ce qui l'absorbe, sans vide : les séances où elle travaille dans son mode à elle (une exécution impersonnelle
@@ -277,7 +278,22 @@ def _belief_changed(s: NeedsState, e, cx) -> NeedsState:
     return _unlearned(s, d.replaces) if d.replaces is not None else s
 
 
-@NEEDS.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, social_c.CLOSENESS, social_c.WEIGHT, affect_c.HOSTILITY])
+def _used(s: NeedsState, refs: tuple[str, ...], at: int) -> NeedsState:
+    if not refs:
+        return s
+    used = s.used.update({ref: at for ref in refs})
+    if len(used) > USED_KEPT:
+        used = FrozenDict(sorted(used.items(), key=lambda kv: (kv[1], kv[0]))[-USED_KEPT:])
+    return replace(s, used=used)
+
+
+@NEEDS.reducer(c.MATTER_MENTIONED)
+def _mentioned(s: NeedsState, e, cx) -> NeedsState:
+    return _used(s, e.data.refs, e.at)
+
+
+@NEEDS.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, social_c.CLOSENESS, social_c.WEIGHT, affect_c.HOSTILITY,
+                                    agency_c.INTENT])
 def _said(s: NeedsState, e, cx) -> NeedsState:
     d = e.data
     p = params(cx.params)
@@ -287,17 +303,15 @@ def _said(s: NeedsState, e, cx) -> NeedsState:
         return replace(s, idle_since=e.at, lonely_since=e.at)
     if not d.visible or not d.target:
         return s
-    if d.kind == Kind.INITIATIVE:
-        # la matière qu'elle avait sous les yeux en écrivant d'elle-même : dite, elle ne resert pas
-        shown = [ref[len(MATTER_PROVENANCE):] for ref in d.provenance if ref.startswith(MATTER_PROVENANCE)]
-        if shown:
-            used = s.used
-            for ref in shown:
-                used = used.set(ref, e.at)
-            if len(used) > USED_KEPT:
-                used = FrozenDict(sorted(used.items(), key=lambda kv: (kv[1], kv[0]))[-USED_KEPT:])
-            s = replace(s, used=used)
     s = with_anchors(s, e.at, p)
+    if d.kind == Kind.INITIATIVE:
+        if cx.facts.get(agency_c.INTENT(e.correlation)).service:
+            # Écrire l'occupe, la compagnie vient d'un échange. Aucun sujet personnel n'est consommé ici.
+            return replace(relieved(s, c.EXPRESSION, p.initiative_expression, e.at, p),
+                           idle_since=e.at, lonely_since=s.lonely_since or s.idle_since)
+        # Ses propres sujets et les anciens journaux. Les suggestions personnelles attendent MATTER_MENTIONED.
+        s = _used(s, tuple(ref[len(MATTER_PROVENANCE):] for ref in d.provenance if ref.startswith(MATTER_PROVENANCE)),
+                  e.at)
     s = relieved(s, c.SOCIAL, shared_factor(p.said_social, company_share(cx.facts.get, d.target, p)), e.at, p)
     s = relieved(s, c.EXPRESSION, p.initiative_expression if d.kind == Kind.INITIATIVE else p.reply_expression,
                  e.at, p)
@@ -347,8 +361,11 @@ def _back(s: NeedsState, e, cx) -> NeedsState:
     for kind, level in s.levels.items():
         if level.at:
             levels = levels.set(kind, Level(tension(s, kind, last, p), e.at))
-    idle_since = s.idle_since + (e.at - last) if 0 < s.idle_since <= last else s.idle_since
-    return replace(s, levels=levels, idle_since=idle_since)
+
+    def resumed(since: int) -> int:
+        return since + (e.at - last) if 0 < since <= last else since
+
+    return replace(s, levels=levels, idle_since=resumed(s.idle_since), lonely_since=resumed(s.lonely_since))
 
 
 @NEEDS.reducer(c.FELT)

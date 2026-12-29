@@ -88,7 +88,7 @@ def test_a_coming_moment_comes_back_before_and_after(tmp_path, asked):
         assert facts[0].followed_at > 0, "le fait le dit repris"
     else:
         # montré, pas dit : il reste — c'est encore la chose à lui demander
-        assert "Ubisoft" in later and "c'est passé" in later
+        assert "Ubisoft" in later and "Tu ne sais pas si ça a eu lieu" in later
         assert facts[0].followed_at == 0
 
 

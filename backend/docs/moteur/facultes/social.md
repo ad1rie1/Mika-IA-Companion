@@ -11,6 +11,9 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 
 ## Les règles à ne pas casser
 
+- Une annonce sans question ne compte pas comme initiative sans réponse. La limite des nouvelles
+  d'apps reste indépendante du lien (`agency.intent`, ADR 0405).
+
 - **Une amitié se mesure au temps vécu** : l'assiduité seule ne fait pas une proche.
 - **Un profil se nourrit de ce que la personne a dit elle-même** ; une proposition sur sa situation ne tient que si
   une de ses notes la dit (ADR 0055, 0153).

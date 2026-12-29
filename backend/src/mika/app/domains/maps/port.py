@@ -25,7 +25,7 @@ class MapsPort:
 
     # ── où est la personne, d'après son téléphone (ADR 0119) ──
     async def locate(self, handle: str, *, lat: float, lon: float, accuracy_m: int, label: str,
-                     age_ms: int) -> int | None:
+                     age_ms: int, ahead: bool = False, motion: str = "") -> int | None:
         """Une position, à son adresse et à sa personne pour sujets ; coordonnées et lieu sont personnels (l'oubli
         de la personne les efface). Puis les avis de sa case se préchargent (ADR 0259 : le port de la carte met en file
         la case et ses voisines, lues en fond ; seules les cases partent, jamais la position) — sans retenir la
@@ -36,7 +36,7 @@ class MapsPort:
         draft = location_c.LOCATED.draft(
             handle=handle, person=person, coords=Content.of(f"{lat:.6f},{lon:.6f}", level=level),
             label=Content.of(label, level=level) if label else None, accuracy_m=max(0, int(accuracy_m)),
-            fixed_at=mind.clock.now() - max(0, int(age_ms)) * 1000)
+            fixed_at=mind.clock.now() - max(0, int(age_ms)) * 1000, ahead=ahead, motion=motion if ahead else "")
         commit = await mind.append([draft], emitter=location_c.OWNER, correlation=f"lieu:{handle}",
                                    origin=Origin.EXTERNAL)
         maps = self.kernel.ports.get("maps")

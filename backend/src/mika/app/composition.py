@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from mika.app.paths import PERSONA
+from mika.contracts import agency as agency_c
 from mika.contracts import body as body_c
 from mika.contracts import identity as identity_c
 from mika.contracts import presence as presence_c
@@ -20,6 +21,7 @@ from mika.contracts import self_ as self_c
 from mika.faculties.affect import AFFECT
 from mika.faculties.agency import AGENCY, task_brief
 from mika.faculties.agency import brief as initiative_brief
+from mika.faculties.agency.commitments import review as review_initiative
 from mika.faculties.attachments import ATTACHMENTS
 from mika.faculties.attention import ATTENTION
 from mika.faculties.body import BODY
@@ -54,7 +56,7 @@ from mika.plugins.contacts import CONTACTS
 from mika.plugins.email import EMAIL
 from mika.plugins.forge import FORGE
 from mika.plugins.imaging import IMAGING
-from mika.plugins.location import LOCATION
+from mika.plugins.location import LOCATION, initiative_guard
 from mika.plugins.mcp import MCP
 from mika.plugins.phone import PHONE
 from mika.plugins.rss import RSS
@@ -138,7 +140,7 @@ WAKE_TOOLS = frozenset({"wakeup", "memory", "email", "rss", "camera", "forge", "
 # section « TES DESSINS » nomme ``show_drawing`` quand un dessin est prêt, et l'initiative qui le montre a son lot en
 # main (son candidat le choisit).
 REPLY_IN_HAND = frozenset({"memory", "goals"})
-INITIATIVE_IN_HAND = frozenset({"memory"})
+INITIATIVE_IN_HAND = frozenset({"memory", "location"})
 STEP_IN_HAND = frozenset({"goals", "memory"})
 PROJECT_IN_HAND = frozenset({"projects", "workshop", "memory"})
 WAKE_IN_HAND = frozenset({"wakeup"})
@@ -214,7 +216,7 @@ READING = (
     # l'invitation dont elle prépare la réponse (ADR 0309)
     "agenda_invitation",
     # sa parole : ce qu'elle se répète, puis sa réponse
-    "habits", "answer",
+    "journey", "habits", "answer",
 )
 
 
@@ -229,10 +231,11 @@ def policies() -> dict[str, EpisodePolicy]:
                                                           "vault", "bastion", "bench", "browser", EXTERNAL}),
                                   core_bundles=REPLY_IN_HAND),
         Kind.INITIATIVE: EpisodePolicy(kind=Kind.INITIATIVE, role=Role.INITIATIVE, priority=1, lane="conversation",
-                                       brief=initiative_brief, max_tokens=600, deadline_s=180.0,
+                                       brief=initiative_brief, guard=initiative_guard, review=review_initiative,
+                                       max_tokens=600, deadline_s=180.0,
                                        tool_bundles=frozenset({"memory", "identity", "rss", "forge_apps", "self",
                                                                "attention", "social", "shares", "attachments",
-                                                               "imaging", "agenda", "browser", EXTERNAL}),
+                                                               "imaging", "agenda", "location", "browser", EXTERNAL}),
                                        core_bundles=INITIATIVE_IN_HAND),
         # un pas de travail : sa voix (compacte), pour elle seule — ni fil, ni livraison ; le verdict fait l'affect
         Kind.STEP: EpisodePolicy(kind=Kind.STEP, role=Role.STEP, priority=2, lane="background",
@@ -320,6 +323,7 @@ def arbitration() -> ArbitrationPolicy:
         aging_per_hour={Kind.INITIATIVE: 0.0, Kind.STEP: 0.0, Kind.TASK: 0.0, Kind.WORK: 0.0, Kind.JOB: 0.0,
                         Kind.WAKE: 0.0, Kind.WAKE_JOB: 0.0},
         awaited_rate=1.0,
+        focus={Kind.INITIATIVE: agency_c.FOCUS},
     )
 
 

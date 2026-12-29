@@ -388,6 +388,20 @@ def _agency(s: AgencyState, cx) -> c.AgencyReading:
     return reading(s, cx.now, params(cx.params), cx.tz, cx.facts.get(attention_c.IGNORED))
 
 
+@AGENCY.fact(c.INTENT, reads=[identity_c.PERSON, attention_c.AWAITING])
+def _intent(s: AgencyState, cx, correlation: str) -> c.Intent:
+    opening = s.openings.get(correlation)
+    if not opening:
+        return c.Intent()
+    reason, target, _ = opening
+    reasons = frozenset(filter(None, reason.split(",")))
+    waiting = False
+    if reasons & c.GREETS and is_identifiable(target):
+        person = cx.facts.get(identity_c.PERSON(target))
+        waiting = cx.facts.get(attention_c.AWAITING(person)).initiatives > 0
+    return c.Intent(reasons, waiting)
+
+
 @AGENCY.fact(c.RENOUNCED)
 def _renounced(s: AgencyState, cx, handle: str) -> int:
     return s.renounced.get(handle, 0)
@@ -479,6 +493,8 @@ def harassing(frame: Frame, target: str, reasons: Any, p: AgencyParams) -> str |
     person = frame.get(identity_c.PERSON(target))
     mine = frame.get(attention_c.AWAITING(person))
     informs = c.INFORMS & set(reasons)
+    if informs and informs <= c.WAITS_FOR_AN_ANSWER and mine.news_sent:
+        return c.UNANSWERED
     if informs and not (mine.initiatives and informs <= c.WAITS_FOR_AN_ANSWER):
         return None  # prévenir n'est pas relancer — ce qu'une app a trouvé attend, lui, qu'on lui ait répondu
     gives_up = 1 + p.follow_ups
@@ -499,10 +515,12 @@ def harassing(frame: Frame, target: str, reasons: Any, p: AgencyParams) -> str |
         return c.UNANSWERED
     if mine.closed_at and frame.now - mine.closed_at < p.farewell_quiet_us:
         return c.FAREWELL  # on s'est quittées : pas de « t'es encore là ? »
-    if mine.unanswered and frame.now - mine.last_out < p.live_wait_us:
+    # Une annonce ou un salut laisse aussi le temps de lire, sans faire naître une attente de réponse.
+    recent = mine.unanswered or (mine.owed and mine.last_out > mine.last_in)
+    if recent and frame.now - mine.last_out < p.live_wait_us:
         # elle vient de lui répondre : pas un pavé sur autre chose dix secondes après (2026-10-16, sur le PC)
         return c.AWAITING_REPLY
-    if mine.unanswered and not ABOUT_THEM & set(reasons):
+    if recent and not ABOUT_THEM & set(reasons):
         quiet = p.quiet_after_question_us if mine.asked and not mine.owed else p.quiet_after_reply_us
         if frame.now - mine.last_out < quiet:
             return c.AWAITING_REPLY
@@ -684,7 +702,10 @@ def motives(frame: Frame, req: Any) -> list[str]:
             owner = str(key)[len("brief:"):]
             if str(key).startswith("brief:") and value:
                 found.append((owner in firm, weights.get(owner, 0.0), i, str(value)))
-    extras = ((_overflow(frame, reasons), affect_c.OWNER), (_urge(frame, target, reasons), needs_c.OWNER))
+    # La section « matter » s'efface avec l'envie dès que la ligne a déjà son sujet.
+    focused = c.has_topic((args or {}).get("subject"), reasons)
+    urge = None if focused else _urge(frame, target, reasons)
+    extras = ((_overflow(frame, reasons), affect_c.OWNER), (urge, needs_c.OWNER))
     for i, (extra, owner) in enumerate(extras, start=len(found)):
         if extra is not None:
             found.append((False, weights.get(owner, 0.0), i, extra))
@@ -732,7 +753,8 @@ def brief(frame: Frame, req: Any) -> str:
     why = "\n".join(lines)
     opening = phrase("agency.brief.opening_to", who=_name(frame, frame.get(identity_c.PERSON(target)))) \
         if target and is_identifiable(target) else phrase("agency.brief.opening")
-    return f"{opening}\n{phrase('agency.brief.pushing')}\n{why}\n{phrase('agency.brief.silence')}"
+    return (f"{opening}\n{phrase('agency.brief.pushing')}\n{why}\n"
+            f"{phrase('expression.answer.before_asking')}\n{phrase('agency.brief.silence')}")
 
 
 def task_brief(frame: Frame, req: Any) -> str:

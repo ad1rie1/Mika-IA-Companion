@@ -1,11 +1,10 @@
 # Les décisions de Mika
 
-Chaque décision a son fichier, `docs/decisions/NNNN.md` : ce qui a été décidé, et pourquoi. Le code et la doc les citent
-par leur numéro (« ADR 0050 ») : ouvrir ce fichier, sans lire cette page. Elle est leur index par thème, à lire avant de
-toucher un sujet. Les ADR d'avant leur compilation sont dans git, `backendv2/docs/adr/`.
+Index par thème. Ouvrir `docs/decisions/0050.md` pour l'ADR 0050. Les anciens textes sont dans git,
+`backendv2/docs/adr/`.
 
-**Lire.** Ses puces disent la décision au présent. « Révise » nomme celles qu'elle change, « Révisée par » celles qui la
-changent : la plus récente fait foi. « Remplacée », elle ne vaut que par ce qu'en garde son remplaçant.
+**Lire.** Les puces disent la décision au présent. « Révise » et « Révisée par » relient les versions.
+La plus récente fait foi. D'une décision « Remplacée » seul vaut ce que sa remplaçante garde.
 
 **Ajouter.** Un fichier au numéro suivant : un titre `# NNNN — Titre`, cinq puces au plus,
 une phrase *Pourquoi*, la ligne *Révise…* s'il y a lieu ; puis sa ligne ici, sous son thème, au même titre, et son
@@ -88,6 +87,7 @@ numéro dans le « Révisée par » des décisions qu'elle change.
 - 0386 — En relisant un téléphone, elle voit ce qu'elle en a déjà gardé ; la nuit ne fond plus deux souvenirs
 - 0387 — Une croyance pèse ce qu'elle a jugé, et dure en proportion
 - 0388 — La nuit renforce le souvenir d'où vient une pensée ; elle n'en écrit pas une copie
+- 0404 — Le suivi par sujet
 
 ## Identité et divulgation
 
@@ -163,6 +163,7 @@ numéro dans le « Révisée par » des décisions qu'elle change.
 - 0366 — Ce qu'elle lit pour quelqu'un reste une tâche ; sa fierté vient de ce qui compte
 - 0384 — Ce qui nourrit sa tête : ce qu'elle vit avec quelqu'un d'abord
 - 0401 — Elle écrit par envie
+- 0405 — Une intention commune
 
 ## Buts, projets, Forge et atelier
 
@@ -242,6 +243,7 @@ numéro dans le « Révisée par » des décisions qu'elle change.
 - 0194 — Les lieux, les adresses et les itinéraires passent par le serveur
 - 0195 — Les voyages se préparent à deux et restent dans sa vie
 - 0383 — La carte dans la voiture : Mika y guide, par Android Auto
+- 0403 — Avant de demander si la personne est arrivée, tenir compte du trajet partagé
 - 0196 — Elle propose une carte dans la conversation
 - 0198 — Ce qui vient d'ailleurs : une seule neutralisation, la plus forte
 - 0199 — Dans Teams, ta réponse rend la sienne sans objet

@@ -50,7 +50,12 @@ class GuideTest {
         val reached = ArrayList<GuideStop>()
         private val time = scope
         val online = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-        val guide = Guide(server, { fixes }, scope.backgroundScope, { scope.testScheduler.currentTime }, { reached.add(it) }, online)
+        val statuses = mutableListOf<String>()
+        val share = JourneyShare(scope.backgroundScope, { scope.testScheduler.currentTime }) {
+            JourneyShare.Sender { statuses.add(it) }
+        }
+        val guide = Guide(server, { fixes }, scope.backgroundScope, { scope.testScheduler.currentTime },
+            { reached.add(it) }, online, share)
 
         init {
             scope.backgroundScope.launch { guide.spoken.collect { said.add(it) } }
@@ -208,6 +213,91 @@ class GuideTest {
         assertEquals(1, car.said.count { it == "Vous arrivez à votre étape : Arrêt 1." })
         (1..30).forEach { s -> car.at(Drives.fix(Drives.aside(pump, 0.0, -13.0 * s), 13.0, 270.0)) }
         assertEquals(listOf(two.stops[1].at), car.server.asked.first().points.drop(1))
+    }
+
+    @Test fun `sans accord et en simulation aucun état ne part, même avec une arrivée`() = runTest {
+        val car = Car(this)
+        car.guide.start(menthon)
+        car.drive(menthon, 0.0, menthon.lengthM)
+        assertTrue(car.guide.state.value is GuideState.Arrived)
+        car.share.set(true)
+        car.guide.start(menthon, simulated = true)
+        advanceTimeBy(30_000)
+        assertTrue(car.statuses.isEmpty())
+        // Une vraie navigation après l'essai lit bien le téléphone, jamais le flux de simulation.
+        car.guide.start(menthon)
+        runCurrent()
+        assertEquals(1, car.fixes.subscriptionCount.value)
+        car.drive(menthon, 0.0, 100.0)
+        car.guide.stop()
+        runCurrent()
+        assertEquals(listOf("guiding", "off"), car.statuses)
+    }
+
+    @Test fun `un accord ne couvre qu'un trajet, seule la dernière étape signale une arrivée`() = runTest {
+        val car = Car(this)
+        val two = Drives.route(Drives.lake, legs = 2)
+        car.share.set(true)
+        car.guide.start(two)
+        car.drive(two, 0.0, two.legEnds[0] + 200)
+        assertTrue(car.statuses.isNotEmpty() && car.statuses.all { it == "guiding" })
+        assertTrue(car.statuses.size <= testScheduler.currentTime / 60_000L + 1)
+        car.drive(two, two.legEnds[0] + 200, two.lengthM)
+        assertEquals("arrived", car.statuses.last())
+        assertEquals(JourneyShare.State.ARRIVED, car.share.state.value)
+        val before = car.statuses.toList()
+        car.guide.dismiss()
+        car.guide.start(menthon)
+        car.drive(menthon, 0.0, menthon.lengthM)
+        assertEquals(before, car.statuses)
+        car.share.set(false)
+        runCurrent()
+        assertEquals("off", car.statuses.last())
+    }
+
+    @Test fun `mesure périmée ou trop incertaine, retrait en route`() = runTest {
+        val car = Car(this)
+        car.share.set(true)
+        car.guide.start(menthon)
+        advanceTimeBy(60_000)
+        val old = DriveFix(menthon.track.pointAt(0.0))
+        car.share.progress(old)
+        car.share.progress(old.copy(elapsedMs = testScheduler.currentTime, accuracyM = 500.0))
+        assertTrue(car.statuses.isEmpty())
+        car.drive(menthon, 0.0, 100.0)
+        car.share.set(false)
+        car.drive(menthon, 100.0, menthon.lengthM)
+        assertEquals(listOf("guiding", "off"), car.statuses)
+    }
+
+    @Test fun `le retrait annule aussi le nouvel essai après une arrivée hors réseau`() = runTest {
+        val statuses = mutableListOf<String>()
+        val sharing = JourneyShare(backgroundScope, { testScheduler.currentTime }) {
+            JourneyShare.Sender { statuses.add(it); false }
+        }
+        sharing.set(true)
+        runCurrent()
+        sharing.finish(DriveFix(menthon.track.pointAt(menthon.lengthM)))
+        runCurrent()
+        assertEquals(listOf("arrived"), statuses)
+        sharing.withdraw()
+        advanceTimeBy(10_000)
+        assertEquals(listOf("arrived", "off"), statuses)
+        assertEquals(JourneyShare.State.OFF, sharing.state.value)
+    }
+
+    @Test fun `une arrivée incertaine coupe le partage sans signaler de destination atteinte`() = runTest {
+        val car = Car(this)
+        car.share.set(true)
+        runCurrent()
+        val fix = DriveFix(menthon.track.pointAt(0.0))
+        car.share.progress(fix)
+        runCurrent()
+        advanceTimeBy(40_000)
+        car.share.finish(fix)
+        assertEquals(JourneyShare.State.OFF, car.share.state.value)
+        runCurrent()
+        assertEquals(listOf("guiding", "off"), car.statuses)
     }
 
     @Test fun `une étape se dit et se retient, l'arrivée finit le guidage`() = runTest {

@@ -12,6 +12,9 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 
 ## Les règles à ne pas casser
 
+- Un rappel reporté, annulé, déjà dit ou périmé pendant la rédaction ne part plus. `delivered` indique
+  un énoncé visible avec la référence du rappel après relecture, sans garantie de lecture (ADR 0405).
+
 - **« Fini » n'est cru qu'avec une preuve** : un outil qui a réellement produit quelque chose pendant ce but.
 - **Un but garde la filiation de la pensée d'où il est né** (`faculties/goals/faculty.py`, `audible`).
 - **Une rêverie n'est jamais une nouvelle** : elle se vit d'un trait, se dissipe sans affect, naît de ce qu'on lui a

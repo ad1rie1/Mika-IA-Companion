@@ -46,9 +46,12 @@ MAPS = Domain(
     },
     labels={
         "faculties": {"location": "Localisation", "trips": "Carte et voyages"},
+        "sections": {"journey": "Le trajet et la disponibilité de la position partagée"},
+        "vetoes": {"on_the_road": "Guidage en cours ou déplacement rapide probable"},
         "events": {
             "location.located": "Son téléphone a dit où était la personne",
             "location.cleared": "La personne ne partage plus où elle est",
+            "location.guidance": "Le téléphone a actualisé le guidage partagé",
             "trips.created": "Un voyage préparé",
             "trips.changed": "Un voyage modifié",
             "trips.stop_added": "Un arrêt ajouté à un voyage",

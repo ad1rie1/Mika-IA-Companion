@@ -78,6 +78,9 @@ class ArbitrationPolicy:
     aging_per_hour: Mapping[str, float] = field(default_factory=dict)
     top_k: int = 5
     awaited_rate: float = 0.0
+    #: Types dont les sujets concurrents sont départagés avant le cumul, et rang de leurs raisons.
+    #: Une raison classée peut porter son propre sujet implicite, sans identifiant dans les arguments.
+    focus: Mapping[str, Mapping[str, int]] = field(default_factory=dict)
 
 
 class Registry:

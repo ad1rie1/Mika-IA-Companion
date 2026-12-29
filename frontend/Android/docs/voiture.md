@@ -27,7 +27,11 @@ affiche. Le serveur calcule les trajets, le téléphone suit.
 - **Un message tient en deux lignes** quand il a des boutons : le reste est coupé.
 - **La position reste sur le téléphone.** Elle se lit tant que l'écran de la voiture montre Mika, ou qu'elle guide.
   Partent : les points d'un trajet (au départ et à chaque recalcul), et l'endroit autour duquel on cherche. « Lui dire où je
-  suis » garde son réglage : guider ne lui dit rien.
+  suis » garde son propre réglage.
+- **Partager un trajet avec Mika** (0403), dans Paramètres › Position, autorise `JourneyShare` pour un seul
+  guidage réel, en cours ou à venir. L'accord reste en mémoire. Seul l'état du trajet est transmis, y compris
+  si l'écran du téléphone est fermé. Le réglage permet de retirer une arrivée. Les étapes intermédiaires,
+  simulations et interruptions ne déclarent aucune arrivée. Voir `backend/docs/protocole-moi/carte/guider.md`.
 - **La voix lit les consignes, et rien d'autre** ; elle est celle du téléphone, et baisse la musique le temps d'une phrase.
 - **Rien d'inventé** : ni trafic, ni radars, ni voies, ni prix. Une limitation inconnue ne s'affiche pas.
 - **Le téléphone tranche, la voiture suit** : l'état du guidage est dans `AppGraph.guide`, pas dans un écran. La voiture

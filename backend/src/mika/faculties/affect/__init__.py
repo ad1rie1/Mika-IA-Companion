@@ -67,6 +67,7 @@ class AffectState:
 
 #: v2 : une humeur à trois couches (repos jumeau, émotion du moment, fond), des
 #: ancres mesurées depuis le repos moyen, l'attachement (ADR 0032). v3 : des excuses pardonnent (ADR 0047).
+#: v15 : l'émotion d'une annonce ne déplace plus la posture envers son destinataire (ADR 0405).
 AFFECT = Faculty("affect", state=AffectState, init=lambda p: AffectState(), params=AffectParams, derive=derive,
                  # 4 : ses réducteurs lisent la proximité, dont la règle a changé (ADR 0058) — instantané et genèse
                  # ne donnaient plus la même tranche sur une installation existante (audit du lot L2)
@@ -84,7 +85,7 @@ AFFECT = Faculty("affect", state=AffectState, init=lambda p: AffectState(), para
                  # 12 : l'amour se nourrit de jours distincts ; fidèle, un second amour reste sous le seuil (ADR 0363)
                  # 13 : au réveil, ce qu'une relation a installé de sombre reprend sa place dans le fond (ADR 0375)
                  # 14 : un grand événement laisse des jours durant une part de ce qu'il lui a fait (ADR 0393)
-                 state_version=14, retired_params=("declared_window_us",))
+                 state_version=15, retired_params=("declared_window_us",))
 #: Ni une amie ni une proche : une hostilité forte y laisse de la méfiance.
 _DISTANT = frozenset({social_c.STRANGER, social_c.ACQUAINTANCE})
 
@@ -98,7 +99,7 @@ def _clockwork(cx: Any) -> ph.Clockwork:
 
 
 @AFFECT.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, body_c.RHYTHM, social_c.CLOSENESS, social_c.WEIGHT,
-                                     identity_c.IS_OWNER, identity_c.HANDLES])
+                                     identity_c.IS_OWNER, identity_c.HANDLES, agency_c.INTENT])
 def _declared(s: AffectState, e, cx) -> AffectState:
     d = e.data
     if d.visible:
@@ -146,6 +147,8 @@ def _declared(s: AffectState, e, cx) -> AffectState:
         mood = ph.push_mood(mood, ph.mood_target_of(mood, declared, p), gain, p,
                             ph.Mark(e.at, declared.emotion.value, causes.TALK, key))
     s = replace(s, mood=mood)
+    if d.kind == Kind.INITIATIVE and cx.facts.get(agency_c.INTENT(e.correlation)).service:
+        return s  # la mauvaise nouvelle la touche sans la fâcher avec la personne qu'elle prévient
     if not d.target:
         return s  # un monologue : seule l'humeur générale bouge
     if on_their_side:

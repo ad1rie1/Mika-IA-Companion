@@ -8,9 +8,14 @@ se raviser. Elle module les candidats que juge l'arbitre.
 | Faculté | `faculties/agency/` |
 | Contrat | `contracts/agency.py` (les motifs, déclarés une fois) |
 | Garde | `tests/architecture/test_initiative_reasons_are_classed.py` |
-| Décisions | 0033, 0044, 0047, 0048, 0054, 0058, 0094, 0115, 0118, 0150, 0154 |
+| Décisions | 0033, 0044, 0047, 0048, 0054, 0058, 0094, 0115, 0118, 0150, 0154, 0405 |
 
 ## Les règles à ne pas casser
+
+- **Un sujet par initiative.** `FOCUS` départage les sujets avant le cumul. À l'énoncé, l'attention, les besoins,
+  l'affect, le lien et l'apprentissage des délais lisent `INTENT` pour la même corrélation.
+- **Un engagement daté reste dû** si le contexte a perdu sa référence ou si le texte final ne reprend aucun
+  indice du sujet (`commitments.review`). Les délais et le plafond des tentatives restent en vigueur.
 
 - **Ne pas harceler** : après une initiative sans réponse, plus rien vers la personne, sauf des relances qui prennent
   de ses nouvelles, en nombre et délai tirés de son tempérament et de leur lien. « CE DONT TU POURRAIS PARLER » se

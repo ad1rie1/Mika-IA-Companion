@@ -9,7 +9,7 @@ politique choisit *quelles* phases tournent, pas leur ordre.
 from __future__ import annotations
 
 import enum
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -51,6 +51,8 @@ OUTSIDE_CHARS = 24_000
 #: Le message final d'un épisode que personne n'a demandé (initiative, pas,
 #: murmure) : la consigne « c'est toi qui prends la parole, et pourquoi ».
 Brief = Callable[[Frame, Any], str]
+#: Vérification du texte final et de ses sources. Un motif non vide fait renoncer avant tout envoi.
+Review = Callable[[Frame, str, tuple[str, ...], Callable[[Sequence[str]], Mapping[str, str]]], str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +104,7 @@ class EpisodePolicy:
     guard: GuardFactory | None = None
     brief: Brief | None = None
     phases: frozenset[Phase] = ALL_PHASES
+    review: Review | None = None
 
 
 @dataclass(frozen=True, slots=True)

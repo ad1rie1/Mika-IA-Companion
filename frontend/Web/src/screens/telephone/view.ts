@@ -378,7 +378,7 @@ export function positionMarkup(p: PhonePosition, phone: Phone | null, now: numbe
       ${link ? `<div class="row pos-actions">${link}</div>` : ""}
       <div class="pos-switch">${ico("pin")}<div><b>${tr`Lui dire où je suis`}</b>
         <p class="small muted">${tr`Réglé sur le téléphone, coupé par défaut. Il ne donne ta position que quand l'application est ouverte.`}</p></div></div>
-      <p class="small muted">${tr`Elle ne regarde où tu es que quand vous vous parlez en tête-à-tête, jamais d'elle-même ; chaque regard laisse une bulle 📍 dans le chat.`}</p>
+      <p class="small muted">${tr`Mika peut consulter ta position en tête-à-tête pour te répondre ou, avec ton accord dans les paramètres de position du téléphone, avant de t’écrire. Une bulle 📍 le montre dans le chat.`}</p>
     </div></aside></div>`;
 }
 

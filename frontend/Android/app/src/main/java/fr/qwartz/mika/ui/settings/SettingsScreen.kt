@@ -25,6 +25,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.qwartz.mika.R
 import fr.qwartz.mika.core.AppGraph
+import fr.qwartz.mika.data.guide.JourneyShare
 import fr.qwartz.mika.data.moi.LiveSignal
 import fr.qwartz.mika.data.net.Topics
 import fr.qwartz.mika.data.moi.MoiApi
@@ -140,6 +141,7 @@ fun SettingsScreen(graph: AppGraph) {
     // « vu il y a 4 min » (tes téléphones) avance tout seul
     val now = rememberNow(wallMs = graph.clock::wallMs)
     val me by graph.me.me.collectAsStateWithLifecycle()
+    val journey by graph.journeyShare.state.collectAsStateWithLifecycle()
     val settings by graph.settings.settings.collectAsStateWithLifecycle(AppSettings())
     val push by graph.push.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -245,13 +247,21 @@ fun SettingsScreen(graph: AppGraph) {
                 ).joinToString(" · ")
                 SetItem(R.drawable.ic_m_bell, stringResource(R.string.settings_notifications), notifLine, onClick = { go(SettingsPages.NOTIFICATIONS) }, boxed = false)
                 SetDivider()
-                val whereLine = stringResource(R.string.settings_where_title) + " · " + stringResource(
-                    when {
-                        where.revoked -> R.string.settings_sum_revoked
-                        where.checked -> R.string.settings_sum_on
-                        else -> R.string.settings_sum_off
+                val whereLine = listOfNotNull(
+                    stringResource(R.string.settings_where_title) + " · " + stringResource(
+                        when {
+                            where.revoked -> R.string.settings_sum_revoked
+                            where.checked -> R.string.settings_sum_on
+                            else -> R.string.settings_sum_off
+                        },
+                    ),
+                    stringResource(R.string.settings_where_ahead).takeIf { where.checked && settings.whereAhead },
+                    when (journey) {
+                        JourneyShare.State.ENABLED -> stringResource(R.string.settings_guidance_enabled)
+                        JourneyShare.State.ARRIVED -> stringResource(R.string.settings_guidance_arrival)
+                        JourneyShare.State.OFF -> null
                     },
-                )
+                ).joinToString(" · ")
                 SetItem(R.drawable.ic_m_pin, stringResource(R.string.settings_where), whereLine, onClick = { go(SettingsPages.POSITION) }, boxed = false)
                 SetDivider()
                 val apps = listOfNotNull(

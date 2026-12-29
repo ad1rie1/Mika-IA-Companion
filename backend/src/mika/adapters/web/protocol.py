@@ -23,6 +23,7 @@ from typing import Any
 from mika.contracts import affect as affect_c
 from mika.contracts import body as body_c
 from mika.contracts import identity as identity_c
+from mika.contracts import location as location_c
 from mika.contracts import needs as needs_c
 from mika.contracts import presence as presence_c
 from mika.contracts import self_ as self_c
@@ -77,7 +78,7 @@ WHERE_RATE = (6, 60.0)
 #: une position qui n'a pas bougé de plus de tant de mètres, au même lieu, ne se réécrit qu'au bout de
 #: ``WHERE_REFRESH_S`` (le téléphone la redit à chaque ouverture)
 WHERE_STILL_M = 50.0
-WHERE_REFRESH_S = 600.0
+WHERE_REFRESH_S = location_c.FIX_TTL / US
 #: une mesure plus vieille que ça ne dit plus où est la personne : ignorée
 WHERE_MAX_AGE_MS = 24 * 3600 * 1000
 WHERE_LABEL_MAX = 200
@@ -214,6 +215,7 @@ class Where:
     accuracy_m: int
     label: str
     age_ms: int
+    ahead: bool = False
 
 
 def _finite(v: Any) -> bool:
@@ -235,7 +237,7 @@ def where_fix(frame: Mapping[str, Any]) -> Where | None:
     accuracy = int(round(accuracy)) if _finite(accuracy) and 0 <= accuracy <= WHERE_ACCURACY_MAX else 0
     raw = frame.get("label")
     label = " ".join(_CONTROL.sub(" ", raw).split())[:WHERE_LABEL_MAX] if isinstance(raw, str) else ""
-    return Where(float(lat), float(lon), accuracy, label, age)
+    return Where(float(lat), float(lon), accuracy, label, age, frame.get("ahead") is True)
 
 
 def where_moved(before: Where, after: Where) -> float:
@@ -245,6 +247,21 @@ def where_moved(before: Where, after: Where) -> float:
     dp, dl = p2 - p1, math.radians(after.lon - before.lon)
     h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
     return 2 * r * math.asin(min(1.0, math.sqrt(h)))
+
+
+def where_motion(before: Where, after: Where, elapsed_s: float) -> location_c.Motion:
+    """Deux mesures du même partage. Déduire les deux rayons d'incertitude et écarter les sauts de GPS.
+    Pour la stabilité, demander davantage de précision et de temps. Aucune conclusion sur la destination."""
+    dt = elapsed_s + (before.age_ms - after.age_ms) / 1000
+    if not (before.ahead and after.ahead and 0 < before.accuracy_m <= 50 and 0 < after.accuracy_m <= 50
+            and 15 <= dt <= 180 and after.age_ms < 120_000):
+        return ""
+    distance = where_moved(before, after)
+    if dt >= 90 and max(before.accuracy_m, after.accuracy_m) <= 25 and distance <= 30:
+        return "steady"
+    if dt <= 120 and distance <= 70 * dt and distance - before.accuracy_m - after.accuracy_m >= max(150, 5 * dt):
+        return "moving"
+    return ""
 
 
 def sent_ids(raw: str) -> list[str]:

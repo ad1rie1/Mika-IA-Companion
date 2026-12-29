@@ -252,6 +252,8 @@ class GoalView:
     #: naît d'une promesse est demandé par qui l'a reçue (ADR 0161)
     origin: str = ""
     origin_at: int = 0
+    #: Le rappel a déjà été formulé, même si sa clôture n'a pas encore été inscrite.
+    delivered: bool = False
 
 
 #: Les buts vivants (actifs ou en attente), du plus ancien au plus récent.

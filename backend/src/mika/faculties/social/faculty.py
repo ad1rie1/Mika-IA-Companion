@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 
 from mika.contracts import affect as affect_c
 from mika.contracts import agency as agency_c
+from mika.contracts import expression as expression_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import presence as presence_c
@@ -28,8 +29,6 @@ from mika.vocab.temperament import Temperament, around, lerp, shift
 KEEP_DAYS = 64
 #: Les dernières conversations dont on retient qui les a ouvertes.
 STARTS_KEPT = 20
-#: Les initiatives en cours dont on retient la raison (des épisodes qui n'ont jamais parlé s'y oublient).
-OPENINGS_KEPT = 16
 #: Qui a ouvert une conversation.
 HER, THEM = "her", "them"
 #: La section où elle a envie de savoir comment se passe la journée de quelqu'un (ADR 0137) : un énoncé qui l'a eue
@@ -403,8 +402,6 @@ class SocialState:
     declared: FrozenDict[str, str] = field(default_factory=FrozenDict)  # proximité déclarée par un opérateur
     mentions: FrozenDict[str, int] = field(default_factory=FrozenDict)  # éléments de mémoire la concernant
     comforted_at: int = 0  # la dernière fois qu'elle est allée chercher du réconfort
-    #: ses initiatives en cours : corrélation → raisons (une salutation n'ouvre pas une conversation à elle seule)
-    openings: FrozenDict[str, str] = field(default_factory=FrozenDict)
     #: quand elle a remarqué, pour la dernière fois, que c'est toujours elle qui écrit à cette personne
     noticed: FrozenDict[str, int] = field(default_factory=FrozenDict)
     #: les connexions vivantes qu'elle a vues passer (connexion → adresse) : la présence, elle, ne survit pas à un
@@ -467,8 +464,9 @@ def derive(t: Temperament, overrides: Any = None) -> SocialParams:
 #: v13 : … devenu une confidence (un sujet délicat, ``memory.delicate``), aussi (ADR 0099).
 #: v14 : le jour où elle a voulu savoir comment se passait la journée de chacun (``asked_day``, ADR 0137).
 #: v16 : une fiche garde ce qui revient chez la personne, et les éléments qui le montrent (ADR 0377).
+#: v17 : la réciprocité et les initiatives sans réponse suivent l'intention commune (ADR 0405).
 SOCIAL = Faculty("social", state=SocialState, init=lambda p: SocialState(), params=SocialParams, derive=derive,
-                 state_version=16, retired_params=("ignored_shift", "tie_room_max"))
+                 state_version=17, retired_params=("ignored_shift", "tie_room_max"))
 SOCIAL.declare(*c.ALL)
 
 
@@ -485,10 +483,6 @@ def _started(s: SocialState, e, cx) -> SocialState:
     reasons = d.reason.split(",")
     if d.kind != Kind.INITIATIVE or not d.target:
         return s
-    openings = s.openings.set(e.correlation, d.reason)
-    if len(openings) > OPENINGS_KEPT:  # les identifiants d'épisode sont chronologiques
-        openings = FrozenDict(sorted(openings.items())[-OPENINGS_KEPT:])
-    s = replace(s, openings=openings)
     if c.COMFORT in reasons:
         s = replace(s, comforted_at=e.at)  # on va vers une personne, pas vers toutes à la suite
     if c.GREETING in reasons:
@@ -548,20 +542,18 @@ def _received(s: SocialState, e, cx) -> SocialState:
     return replace(s, contacts=s.contacts.set(person, ct))
 
 
-@SOCIAL.reducer(rt.UTTERANCE, reads=[identity_c.PERSON])
+@SOCIAL.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, agency_c.INTENT])
 def _uttered(s: SocialState, e, cx) -> SocialState:
     d = e.data
-    reasons = s.openings.get(e.correlation, "").split(",")
-    if e.correlation in s.openings:
-        s = replace(s, openings=s.openings.delete(e.correlation))
     if not d.visible or not d.target or not is_identifiable(d.target):
         return s
     p = params(cx.params)
     person = cx.facts.get(identity_c.PERSON(d.target))
     ct = s.contacts.get(person) or Contact()
-    # saluer, tenir parole : ni ouvrir une conversation, ni attendre une réponse (ce n'était pas une question)
-    speaking_up = d.kind == Kind.INITIATIVE and not agency_c.NOT_SPEAKING_UP & set(reasons)
     initiative = d.kind == Kind.INITIATIVE
+    intent = cx.facts.get(agency_c.INTENT(e.correlation)) if initiative else None
+    reasons = intent.reasons if intent else frozenset()
+    speaking_up = intent is not None and intent.expects_reply(d.annotation(expression_c.QUESTION_ANNOTATION) is not None)
     ct, opens = _active(ct, e.at, p.conversation_gap_us)
     if speaking_up and opens and not _for_them(reasons):
         # c'est elle qui écrit la première — sauf pour prendre soin de la personne, qui ne se compte pas

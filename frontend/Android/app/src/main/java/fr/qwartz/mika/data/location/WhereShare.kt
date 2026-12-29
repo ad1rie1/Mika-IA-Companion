@@ -24,6 +24,7 @@ sealed interface WhereShare {
         val accuracyM: Int,
         val label: String,
         val fixElapsedMs: Long,
+        val ahead: Boolean = false,
     ) : WhereShare
 
     /** Elle ne la partage pas, ou plus : sa dernière position s'efface chez Mika (rien, s'il n'y en avait pas). */

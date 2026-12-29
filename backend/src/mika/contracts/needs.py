@@ -47,9 +47,16 @@ class Reunited(Payload):
     intensity: float
 
 
+class MatterMentioned(Payload):
+    """Une suggestion personnelle effectivement reprise dans l'initiative. Seules ses références sont gardées."""
+
+    refs: tuple[str, ...]
+
+
 FELT = event_type("needs.felt", OWNER, Felt, public=True)
 REUNITED = event_type("needs.reunited", OWNER, Reunited, public=True, subjects=("person",))
-ALL = (FELT, REUNITED)
+MATTER_MENTIONED = event_type("needs.matter_mentioned", OWNER, MatterMentioned)
+ALL = (FELT, REUNITED, MATTER_MENTIONED)
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,8 +103,7 @@ class Matter:
     ongoing: bool = False
     #: devant qui ses sources permettent de la dire (``None`` : la règle de ses personnes et de sa sensibilité)
     lineage: Lineage | None = None
-    #: ce qui la désigne quand elle est dite (``matter:<clé>``) : un moment, son fil (``moment:<fil>``) — reporté,
-    #: il a un autre texte et reste le même ; sinon son texte (``ref``)
+    #: Le fil et la date du moment. Une redite garde la même clé, un report ouvre une nouvelle occurrence.
     key: str = ""
 
 

@@ -45,20 +45,20 @@ class LocationMonitor(context: Context, private val clock: Clock, private val lo
      * position d'avant s'efface chez Mika). La localisation coupée : rien, jusqu'à ce qu'elle revienne.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun fixes(): Flow<WhereShare> = flow {
+    fun fixes(ahead: Boolean = false): Flow<WhereShare> = flow {
         if (!permitted(context)) {
             emit(WhereShare.Off)
             return@flow
         }
         // une nouvelle mesure abandonne le nom de la précédente, encore en route
-        emitAll(locations().mapLatest { fix(it) })
+        emitAll(locations(ahead).mapLatest { fix(it) })
     }.flowOn(Dispatchers.IO)
 
     /**
      * Les mesures du fournisseur choisi, en commençant par la dernière connue si elle est récente. Un fournisseur
      * éteint (la localisation coupée) reste écouté : ses mesures viennent quand on la rallume.
      */
-    private fun locations(): Flow<Location> = callbackFlow {
+    private fun locations(ahead: Boolean): Flow<Location> = callbackFlow {
         val lm = manager
         val fine = granted(context, Manifest.permission.ACCESS_FINE_LOCATION)
         val coarse = granted(context, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -70,7 +70,7 @@ class LocationMonitor(context: Context, private val clock: Clock, private val lo
         val listener = LocationListenerCompat { trySend(it) }
         try {
             lastKnown(lm, provider, fine)?.let { trySend(it) }
-            LocationManagerCompat.requestLocationUpdates(lm, provider, REQUEST, ContextCompat.getMainExecutor(context), listener)
+            LocationManagerCompat.requestLocationUpdates(lm, provider, request(ahead), ContextCompat.getMainExecutor(context), listener)
         } catch (e: SecurityException) {
             // Autorisation retirée entre la vérification et la demande : rien ne part, la prochaine entrée la revoit.
             logger.w(TAG, "localisation refusée", e)
@@ -183,7 +183,7 @@ class LocationMonitor(context: Context, private val clock: Clock, private val lo
 
     companion object {
         private const val TAG = "Location"
-        /** Une mesure par minute au plus souvent voulu, jamais moins de 30 s entre deux, ni pour moins de 50 m. */
+        /** Même cadence avec l'accord en initiative, mais aussi à l'arrêt pour pouvoir confirmer la stabilité. */
         private const val INTERVAL_MS = 60_000L
         private const val MIN_INTERVAL_MS = 30_000L
         private const val MIN_DISTANCE_M = 50f
@@ -191,10 +191,10 @@ class LocationMonitor(context: Context, private val clock: Clock, private val lo
         private const val LAST_KNOWN_MAX_AGE_MS = 10 * 60_000L
         private const val GEOCODE_TIMEOUT_MS = 10_000L
 
-        private val REQUEST = LocationRequestCompat.Builder(INTERVAL_MS)
+        private fun request(ahead: Boolean) = LocationRequestCompat.Builder(INTERVAL_MS)
             .setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY)
             .setMinUpdateIntervalMillis(MIN_INTERVAL_MS)
-            .setMinUpdateDistanceMeters(MIN_DISTANCE_M)
+            .setMinUpdateDistanceMeters(if (ahead) 0f else MIN_DISTANCE_M)
             .build()
 
         /** La localisation est-elle permise, précise ou approximative (Android 12 et plus peut ne donner que celle-ci) ? */

@@ -5,15 +5,31 @@ ce qu'on trouve devant soi. L'app Android s'en sert dans la voiture. Un trajet, 
 
 | Route | Ce qu'elle fait |
 |---|---|
+| `POST /api/moi/carte/guidage` | signaler ou retirer l'état du guidage en cours |
 | `GET /api/moi/carte/itineraire?points=&mode=&avoid=&heading=` | le trajet, et de quoi guider |
 | `GET /api/moi/carte/itineraire/limitations?points=&avoid=&heading=&leg=&at=` | ses limitations, une portion à la fois |
 | `GET /api/moi/carte/itineraire/devant?points=&mode=&avoid=&heading=&cat=&kinds=&after=&limit=` | ce qu'on trouve devant soi |
+
+## Partager un guidage (0403)
+
+Une écriture authentifiée pour son propre compte. Corps JSON `{"status":"guiding"}`, avec une clé d'envoi
+distincte par mise à jour. Le serveur date la réception. Il inscrit au journal `location.guidance` avec l'adresse
+du compte, sa personne et le seul état. La réponse est `{"ok":true}`. Tout autre champ de contenu est refusé.
+
+| État | Sens |
+|---|---|
+| `guiding` | Mesures récentes pendant un guidage réel. Renouvelé au plus une fois par minute, valable trois minutes. |
+| `arrived` | Dernière étape atteinte. Pris en compte pendant trois heures au maximum. |
+| `off` | Retrait ou interruption. Le guidage cesse de compter dès réception. |
+
+Ce partage est indépendant de la trame `where`. Aucune file de reprise différée. Une perte de réseau laisse
+expirer le dernier état reçu. L'expiration concerne son interprétation, le journal reste un historique.
 
 ## Les règles à ne pas casser
 
 - **Le client suit la position lui-même.** Il ne l'envoie qu'en tête de `points`, au départ et quand il redemande un
   trajet ; rien de tout cela ne va au journal, et « Lui dire où je suis » (ADR 0119) n'en sait rien.
-- **Les trois routes parlent du même trajet** : `limitations` et `devant` se demandent avec les mêmes `points`, `avoid`
+- **Les trois lectures parlent du même trajet** : `limitations` et `devant` se demandent avec les mêmes `points`, `avoid`
   et `heading` que le trajet suivi. Le serveur le garde un jour : il ne le recalcule pas.
 - **Ce qu'on ne sait pas se tait** : un champ absent, une limitation à 0, un détour `null`. Un client n'invente rien à
   la place.

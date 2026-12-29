@@ -588,7 +588,7 @@ def test_what_he_tells_the_same_day_takes_up_an_all_day_moment(tmp_path, told):
         assert len(followed) == 1 and followed[0].data.by == "ext_1"
         assert "véto" not in life, "il le lui a raconté le jour même : rien à redemander"
     else:
-        assert followed == [] and "véto" in life and "c'est passé" in life
+        assert followed == [] and "véto" in life and "Tu ne sais pas si ça a eu lieu" in life
 
 
 # ── De quoi lui parler : ce qui pèse le plus (complément b) ───────────────
@@ -636,9 +636,8 @@ def test_a_situation_told_yesterday_is_something_to_talk_about_however_long_it_h
     now = at_paris(2026, 10, 8, 18, 0)
 
     def moment(**kw):
-        return SimpleNamespace(**{"about": ("ext_1",), "secret": False, "text_ref": "r", "told_by": ("ext_1",),
-                                  "followed_at": 0, "ended_at": 0, "vague": False, "when": now - 60 * DAY,
-                                  "ongoing": True, "noted_at": now - DAY, **kw})
+        return memory_c.LifeEvent(1, ("ext_1",), now - 60 * DAY, False, 2, ("ext_1",), "r",
+                                  **{"ongoing": True, "noted_at": now - DAY, **kw})
 
     p = NeedsParams()
     assert _their_moment(moment(), "ext_1", now, p)
@@ -660,7 +659,7 @@ def test_a_situation_that_lasts_is_spoken_of_in_the_present():
     assert _lead(lasting, frame, "« Sam »").startswith("Ce que « Sam » vit en ce moment, depuis 3 jours")
     last_night = needs_c.Matter(needs_c.MOMENT_MATTER, "r", at_paris(2026, 10, 7, 3, 0), ("ext_1",), ongoing=True)
     assert _lead(last_night, frame, "« Sam »").startswith("Ce que « Sam » vit en ce moment, depuis la nuit d'hier —")
-    assert _lead(done, frame, "« Sam »").startswith("Ce qui lui est arrivé, ")
+    assert _lead(done, frame, "« Sam »").startswith("Ce que « Sam » avait prévu pour ")
     assert not any(x in _lead(m, frame, "« Sam »") for m in (lasting, done)
                    for x in ("(", "nouvelles", "comment ça s'est passé"))
 

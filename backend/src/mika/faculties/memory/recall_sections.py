@@ -214,8 +214,14 @@ def _life(s: MemoryState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBod
     if hard and not heavy:
         # le jour d'une date lourde, sa ligne le dit
         lines.append(phrase("memory.life.distress") if recall.distressed else phrase("memory.life.hard"))
+    ep = frame.episode
+    args = ep.attrs.get("args") if ep and ep.kind == Kind.INITIATIVE else None
+    chosen = c.moment_of((args or {}).get("subject"))
     for m in recall.moments:
-        lines.append(_moment_line(m, frame, recall.close))
+        line = _moment_line(m, frame, recall.close)
+        if m.event.key == chosen:
+            line += phrase("memory.life.chosen")
+        lines.append(line)
     return SectionBody("\n".join(lines), level=max((m.verdict.level for m in recall.moments), default=0),
                        provenance=tuple(c.provenance_of(m.event.id) for m in recall.moments),
                        tied=any(m.verdict.tied for m in recall.moments))
@@ -266,6 +272,8 @@ def _moment_line(m: Moment, frame: Frame, close: bool) -> str:
         outcome = phrase("memory.life.outcome.cancelled") if ev.outcome == c.CANCELLED else \
             phrase("memory.life.outcome.moved")
         return f"- {when}{COLON}{m.label}" + outcome
+    if ev.outcome == c.HAPPENED and not ev.followed_at and not ev.festive:
+        return f"- {when}{COLON}{m.label}" + phrase("memory.life.outcome.happened")
     if ev.vague:
         # « en novembre » : ni « jeudi », ni « comment ça s'est passé » tant que la période dure (ADR 0084)
         if ev.ends >= frame.now:
@@ -274,8 +282,6 @@ def _moment_line(m: Moment, frame: Frame, close: bool) -> str:
                                            c.IMPORTANT_MOMENT else phrase("memory.life.past"))
     if ev.festive:
         return _festive_line(m, frame, when)
-    if ev.outcome == c.HAPPENED and not ev.followed_at:
-        return f"- {when}{COLON}{m.label}" + phrase("memory.life.outcome.happened")
     if ev.followed_at:
         return f"- {when}{COLON}{m.label}" + (phrase("memory.life.talked_again") if ev.when > frame.now
                                            else phrase("memory.life.past_talked"))

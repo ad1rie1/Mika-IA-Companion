@@ -98,6 +98,7 @@ class Guide(
     private val onReached: suspend (GuideStop) -> Unit = {},
     /** Le réseau revient : un trajet qui l'attendait se redemande aussitôt. */
     private val online: Flow<Unit> = emptyFlow(),
+    private val sharing: JourneyShare? = null,
 ) {
     private val _state = MutableStateFlow<GuideState>(GuideState.Idle)
     val state: StateFlow<GuideState> = _state.asStateFlow()
@@ -166,6 +167,7 @@ class Guide(
 
     /** Guider sur ce trajet. [simulated] : le jouer sans rouler (ce qu'Android Auto demande pour essayer un GPS). */
     fun start(route: GuideRoute, simulated: Boolean = false) = act {
+        if (drive?.simulated == false) sharing?.finish(null)
         broken = null
         muted = false
         last = null
@@ -241,10 +243,11 @@ class Guide(
     }
 
     private fun begin(route: GuideRoute, simulated: Boolean, startM: Double = 0.0) {
+        val switchSource = drive?.simulated != simulated
         drive?.drop()
         val d = Drive(route, simulated, startM)
         drive = d
-        if (simulated || feed?.isActive != true) {
+        if (switchSource || simulated || feed?.isActive != true) {
             feed?.cancel()
             feed = scope.launch { (if (simulated) Simulation.along(route) else fixes()).collect { onFix(it) } }
         }
@@ -256,6 +259,7 @@ class Guide(
     }
 
     private fun end(next: GuideState) {
+        if (drive?.simulated == false) sharing?.finish(last.takeIf { next is GuideState.Arrived })
         drive?.drop()
         drive = null
         feed?.cancel()
@@ -269,6 +273,7 @@ class Guide(
         last = fix
         val now = elapsedMs()
         val p = d.follower.advance(fix)
+        if (!d.simulated && p.reached != d.route.stops.lastIndex) sharing?.progress(fix)
         d.progress = p
         if (p.on) pace.now()
         if (p.off) {

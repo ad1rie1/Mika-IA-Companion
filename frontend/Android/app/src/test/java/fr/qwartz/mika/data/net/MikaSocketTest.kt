@@ -610,6 +610,11 @@ class MikaSocketTest {
         assertEquals(2, wheres().size)
         assertEquals("Place Bellecour, Lyon", wheres().last()["label"]!!.jsonPrimitive.content)
         assertEquals(0L, wheres().last()["age_ms"]!!.jsonPrimitive.long)
+        // À position inchangée, accorder ou retirer la consultation en initiative repart aussi.
+        socket.setWhere(fix.copy(ahead = true))
+        assertEquals("true", wheres().last()["ahead"]!!.jsonPrimitive.content)
+        socket.setWhere(fix)
+        assertFalse("ahead" in wheres().last())
     }
 
     @Test fun `où elle est - redit à chaque socket, l'âge de la mesure compté au moment où elle part`() = test {
