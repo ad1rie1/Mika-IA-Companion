@@ -41,6 +41,7 @@ from mika.vocab import causes
 from mika.vocab.affect import Appraisal, Declared, Emotion, emotion_of, facets_valence, valence
 from mika.vocab.episodes import Kind
 from mika.vocab.people import is_identifiable, is_known_only
+from mika.vocab.privacy import Sensitivity
 from mika.vocab.reading import DISTRESS
 
 PENDING_CAP = 500
@@ -52,6 +53,8 @@ KEEPING_KEPT = 16
 HARD_KEPT = 64
 #: au plus tant de choses apprises d'un tiers gardées à la fois (``hearsay``, ADR 0362)
 HEARSAY_KEPT = 64
+#: les effets de ses réponses accompagnant encore un souvenir (ADR 0409)
+FEEDBACK_KEPT = 64
 #: au plus tant de retours sur elle-même en attente d'être notés (ADR 0391)
 RECONSIDERED_KEPT = 8
 
@@ -76,6 +79,14 @@ class Reconsideration:
     sensitivity: int = 0
     secret: bool = False
     told_by: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Feedback:
+    item: int
+    person: str
+    reaction: int
+    ref: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +126,8 @@ class MemoryState:
     hearsay: FrozenDict[int, tuple[int, tuple[str, ...], tuple[str, ...]]] = field(default_factory=FrozenDict)
     #: les pensées restées fortes à la dernière digestion, dont le souvenir n'est pas encore renforcé (ADR 0388)
     reflections: tuple[int, ...] = ()
+    #: Les retours récents, uniquement leurs références. Ils ne peuvent déclencher un rappel.
+    feedback: tuple[Feedback, ...] = ()
     #: ce qu'elle a revu d'elle-même et que sa mémoire n'a pas encore noté (``self.reconsidered``, ADR 0391)
     reconsidered: tuple[Reconsideration, ...] = ()
     #: ses mensonges pas encore retenus (le ``seq`` de l'énoncé) : chacun devient un souvenir (``memory.lies``)
@@ -158,7 +171,8 @@ class MemoryState:
 #: v24 : ce qu'elle a revu d'elle-même, à noter (``reconsidered``, ADR 0391).
 #: v25 : une promesse datée tenue d'initiative garde sa référence dans l'énoncé (ADR 0405).
 #: ``night_merge_similarity``, ``night_max_merges`` : la nuit ne fond plus un souvenir dans un autre (ADR 0386)
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=25,
+#: v26 : les retours attachés aux souvenirs (ADR 0409).
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=26,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -462,7 +476,8 @@ def _forget_life(s: MemoryState, e, cx) -> MemoryState:
     qu'elle a appris de dur par lui ou sur lui (ADR 0362)."""
     person = e.data.subject
     gone = {i for i, pr in s.promises.items() if pr.to == person}
-    return replace(s, events=FrozenDict((i, item) for i, item in s.events.items()
+    return replace(s, feedback=tuple(f for f in s.feedback if f.person != person),
+                   events=FrozenDict((i, item) for i, item in s.events.items()
                                         if person not in (*item.about, *item.told_by)),
                    track=s.track.delete(person) if person in s.track else s.track,
                    promises=FrozenDict((i, pr) for i, pr in s.promises.items() if i not in gone),
@@ -482,6 +497,29 @@ def _life_recalled(s: MemoryState, e, cx) -> MemoryState:
         if item.thread and item.thread != item.id:
             s = replace(s, threads=s.threads.set(item.id, item.thread), heads=s.heads.set(item.thread, item.id))
     return replace(s, events=life_cache(events, frozenset(item.id for item in e.data.items)), life_refreshed_at=e.at if e.data.daily else s.life_refreshed_at)
+
+
+@MEMORY.reducer(c.REMEMBERED)
+def _feedback(s: MemoryState, e, cx) -> MemoryState:
+    d = e.data
+    if (not d.lesson or not d.lesson.ref or not d.exchange or not d.lived or d.secret or d.lie or d.pieces
+            or d.constraints or d.internal_only or d.sensitivity >= Sensitivity.CONFIDENCE
+            or len(d.about) != 1 or d.about != d.told_by or d.about != d.heard_by or not is_identifiable(d.about[0])):
+        return s
+    action, reaction = d.exchange
+    if (not 0 < action < reaction < e.seq or not set(d.exchange) <= set(d.sources)
+            or any(f.reaction == reaction for f in s.feedback)):
+        return s
+    note = Feedback(e.seq, d.about[0], reaction, d.lesson.ref)
+    return replace(s, feedback=(*s.feedback, note)[-FEEDBACK_KEPT:])
+
+
+@MEMORY.reducer(*c.WITHDRAWING)
+def _feedback_withdrawn(s: MemoryState, e, cx) -> MemoryState:
+    if not s.feedback:
+        return s
+    gone = {w.item for w in c.withdrawals(e.type.name, e.data, e.seq)}
+    return replace(s, feedback=tuple(f for f in s.feedback if f.item not in gone)) if gone else s
 
 
 @MEMORY.reducer(c.REMEMBERED, c.BELIEVED)

@@ -54,11 +54,13 @@ from mika.faculties.memory.testimonies import (
 from mika.kernel.clock import DAY, MINUTE, instant
 from mika.kernel.events import Content, Draft
 from mika.kernel.frame import Frame
+from mika.kernel.prompt import visible
 from mika.ports.sql import json_has
 from mika.vocab.affect import Emotion, dominant, facets, facets_valence
-from mika.vocab.people import fold
+from mika.vocab.people import clean_tokens, fold
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
+from mika.vocab.reading import untagged
 from mika.vocab.words import banal, same_words, stems
 
 log = logging.getLogger(__name__)
@@ -307,6 +309,30 @@ async def _drafts(ex: x.Extraction, frame: Frame, state: MemoryState, store: Any
     return floored(drafts, conv)
 
 
+def _feedback(k: KeepContext, s: x.XSouvenir, sources: tuple[int, ...], about: tuple[str, ...],
+              sensitivity: int) -> dict[str, Any]:
+    """La relecture juge le lien. On vérifie les deux voix, leur ordre et la réaction entière (ADR 0409)."""
+    note, conv = s.retour, k.conv
+    if (not note or conv.room or conv.relayed or len(conv.persons) != 1 or about != conv.persons
+            or s.secret or s.sur_elle or s.pieces or sensitivity >= Sensitivity.CONFIDENCE):
+        return {}
+    pair = note.action, note.reaction
+    if (note.action >= note.reaction or not set(pair) <= set(s.messages) <= set(sources)
+            or any(ln.work or ln.unkept or ln.floor or ln.lie or ln.veiled or ln.aside or ln.pieces
+                   for ln in conv.lines if ln.seq in sources)):
+        return {}
+    action, reaction = k.lines[note.action], k.lines[note.reaction]
+    if (action.person is not None or reaction.person != about[0] or not action.text.strip()
+            or conv.seqs.index(note.reaction) != conv.seqs.index(note.action) + 1
+            or not reaction.text.strip() or reaction.text.split() != note.extrait.split()):
+        return {}
+    text = " ".join(untagged(visible(note.piste)).split())
+    if (not text or k.people.names_someone(text) or clean_tokens(text) != text or k.echoes_secret(text)
+            or same_words(text, reaction.text) or same_words(text, action.text)):
+        return {}
+    return {"exchange": pair, "lesson": Content.of(text, level=max(sensitivity, int(Sensitivity.PERSONAL)))}
+
+
 def _memories(k: KeepContext, known_ids: set[int], p: MemoryParams, call_id: str) -> list[Draft[Any]]:
     """Ses souvenirs de la conversation : renforcés quand elle les a déjà (les mêmes mots, confiés et entendus par
     les mêmes), sinon retenus — avec une version sans nom quand le filet la garde (ADR 0091). Ce qu'elle raconte
@@ -362,7 +388,8 @@ def _memories(k: KeepContext, known_ids: set[int], p: MemoryParams, call_id: str
             emotion=dominant(empathy), felt=felt, empathy=empathy, sources=sources, call_id=call_id,
             told_by=told_by, heard_by=k.heard, constraints=closed,
             **c.sealed(secret), veiled=Content.of(veiled, level=sens) if veiled else None, pieces=pieces,
-            lived=not conv.relayed))
+            lived=not conv.relayed,
+            **(_feedback(k, s, sources, about, sens) if not secret and not judged else {})))
     return drafts
 
 

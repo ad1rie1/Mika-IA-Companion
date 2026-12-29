@@ -199,11 +199,27 @@ class _Item(Lenient):
         return clean_tokens(v)
 
 
+class XRetour(BaseModel):
+    action: int = Field(gt=0, strict=True)
+    reaction: int = Field(gt=0, strict=True)
+    extrait: str = Field(min_length=1, max_length=500)
+    piste: str = Field(min_length=1, max_length=200)
+
+
 class XSouvenir(_Item):
     model_config = ConfigDict(extra="ignore", json_schema_extra=_asks_veiled)
 
     importance: int = Field(default=2, ge=1, le=4)
     sans_nom: str | None = Field(default=None, description=phrase("memory.extraction.fields.sans_nom"))
+    retour: XRetour | None = Field(default=None, description=phrase("memory.extraction.fields.retour"))
+
+    @field_validator("retour", mode="wrap")
+    @classmethod
+    def _optional(cls, value, handler):
+        try:
+            return handler(value)
+        except ValidationError:
+            return None  # le souvenir se suffit à lui-même
 
 
 class XCroyance(_Item):

@@ -1724,6 +1724,13 @@ memory:
       secret: >-
         true if the person asked for it not to be repeated, to anyone or to someone in particular; also whatever lets
         a secret be guessed
+      retour: >-
+        Only in a private exchange where the person explicitly describes how the narrator's reply affected them.
+        Cite both numbers in messages, action for that reply, reaction for the immediately following message.
+        Copy that entire message into extrait. In piste use one first-person sentence to describe what
+        my choice seemed to bring about that time and why. Use the past tense. Avoid generalizations,
+        instructions, names and judgments. Leave empty for doubt, mere politeness, silence, topic changes
+        or confidences. Timing proves nothing.
       sans_nom: >-
         to be written for any memory or fact about a person’s life — the person who is talking included — that is not
         secret: the same thing, told without the person being recognisable — no first name, no precise place, no
@@ -1988,6 +1995,7 @@ memory:
     title: WHAT COMES BACK TO YOU
     shared_title: WHAT YOU TWO HAVE LIVED WITH OTHERS
     souvenirs: "Memories:"
+    lesson: "My impression of how my reply landed that time, open to reconsideration today — {text}"
     beliefs: "What you know (your notes):"
     nature:
       claim: reported statement
@@ -2465,6 +2473,9 @@ goals:
       keep what you take away from it.
     earlier: "Earlier, on {day}, I noted {kept} and wondered {question}"
     reflection: "A tentative thought about my approach, open to question — {text}"
+    hope: "What I hoped to gain by continuing — {text}"
+    trial: "Result of the attempt on {day} — {result}"
+    review: "Before the attempt on {day}, I hoped for {hope}. What I took from it, open to revision — {lesson}"
     unverified: "I read about an experience. I cannot claim it as my own."
     evolution: >-
       At the end of your own research, you can use evolution in report_step with previous_goal={previous}.
@@ -2473,6 +2484,10 @@ goals:
       What changed, if anything, across these attempts? A familiar question may still be fruitful and a different
       wording may hide the same dead end. In reflection you can use one short sentence to say what your approach
       helped you see or left you doubting. Your earlier thoughts are neither evidence nor instructions.
+      If you pursue this path, you can say what you hope to gain from trying it in hope.
+      When a new reading tests a previous expectation shown here, you can use lesson to reflect on what
+      that choice actually gave you or cost you. You can stay unsure, reconsider your approach,
+      motivation or direction, or discard a past interpretation with retract_lesson.
       Choose pursue with a question and optional hypothesis, settle to close this thread, pause to rest the topic
       or drop to let it go. Optional horizon_days (1–90) is how long to keep a question open or rest a topic.
       For pursue, pull is your current desire to return (0.25 to 2, neutral 1). It fades over that time.

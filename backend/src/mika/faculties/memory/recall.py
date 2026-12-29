@@ -196,6 +196,7 @@ class Recalled:
     evidence: tuple[int, ...] = ()
     #: ce qu'il en reste, en mots (``lines.faded``, ADR 0370) : « » tant que c'est net
     faded: str = ""
+    lesson: str = ""
 
 
 def _add_recalled(bucket: list[Recalled], recalled: Recalled, cap: int) -> None:
@@ -775,7 +776,32 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
     out = await _gathered(s, frame, ports)
     if out is not None:
         out.told = told_here(frame, ports.get("store"), out)
+        if s.feedback and out.memories:
+            _feedback(s, frame, ports["store"], out)
     return out
+
+
+def _feedback(s: MemoryState, frame: Frame, store: Any, out: Recall) -> None:
+    """Uniquement à la suite d'un souvenir déjà admis, dans la même conversation privée."""
+    ep, aud = frame.episode, frame.audience
+    if (not ep or ep.kind != Kind.REPLY or not ep.target or not aud or not aud.private_ok or aud.public or aud.room
+            or any(ep.attrs.get(k) for k in ("room", "mode", "strand"))):
+        return
+    person = frame.get(identity_c.PERSON(ep.target))
+    if not is_identifiable(person) or person != aud.person:
+        return
+    eligible = {r.item.id: i for i, r in enumerate(out.memories)
+                if r.verdict.ok and not r.verdict.witness and not r.verdict.secret and not r.evidence
+                and r.item.about == r.item.told_by == r.item.heard_by == (person,)
+                and not r.item.constraints and not r.item.secret and not r.item.internal_only
+                and r.item.sensitivity < Sensitivity.CONFIDENCE}
+    notes = [f for f in reversed(s.feedback) if f.person == person and f.item in eligible][:2]
+    if notes:
+        texts = store.content([f.ref for f in notes])
+        for note in notes:
+            if lesson := texts.get(note.ref):
+                index = eligible[note.item]
+                out.memories[index] = replace(out.memories[index], lesson=lesson)
 
 
 def told_here(frame: Frame, store: Any, recall: Recall) -> dict[int, int]:

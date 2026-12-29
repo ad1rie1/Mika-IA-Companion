@@ -8,7 +8,7 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 | Faculté | `faculties/goals/` |
 | Contrat | `contracts/goals.py` (les sortes, les autorités) |
 | Outils | `report_step` (clôt la boucle), `goal_*` |
-| Décisions | 0020, 0030, 0043, 0047, 0053, 0054, 0089, 0094, 0096, 0097, 0150, 0160, 0366, 0384, 0401, 0405, 0406, 0407, 0408 |
+| Décisions | 0020, 0030, 0043, 0047, 0053, 0054, 0089, 0094, 0096, 0097, 0150, 0160, 0366, 0384, 0401, 0405, 0406, 0407, 0408, 0409 |
 
 ## Les règles à ne pas casser
 
@@ -37,6 +37,9 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
   sa dernière impression sur sa démarche (ADR 0408). Elle choisit la suite et peut préciser pour combien de
   temps. Son envie de reprendre une piste infléchit le tirage des sujets puis s'estompe. Le bilan distingue
   ce qu'elle a lu de ce qu'elle a fait (ADR 0407).
+  Dans le même bilan, elle peut préciser ce qu'elle attend de la suite (`hope`). Une nouvelle source
+  peut l'amener à évaluer son choix précédent (`lesson`). À la recherche suivante, elle peut tenir compte
+  de cette expérience, la nuancer ou la retirer (`retract_lesson`). Ces notes restent hors du chat (ADR 0409).
 
 - Une pensée qui la préoccupe ou l'intrigue fait entreprendre à son intensité ; une autre couleur, à une part. Née de
   ce qu'elle lisait pour quelqu'un (`errand`), elle n'ouvre pas d'exploration (ADR 0384).

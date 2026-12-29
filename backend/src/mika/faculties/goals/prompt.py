@@ -97,8 +97,11 @@ async def _texts(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[
         refs.append(view.previous[1])
         if last := view.latest:
             refs.extend(r for r in (last.taste_ref, last.reflection_ref) if r)
+            if view.review:
+                prior, trial = view.review
+                refs.extend((prior.hope_ref, prior.result_ref, trial.result_ref, trial.lesson_ref))
             if last.open_question(frame.now):
-                refs.extend(r for r in (last.question_ref, last.hypothesis_ref) if r)
+                refs.extend(r for r in (last.question_ref, last.hypothesis_ref, last.hope_ref) if r)
                 for step in view.earlier:
                     refs.extend((step.result_ref, step.question_ref))
     texts = store.content(refs) if refs else {}
@@ -160,22 +163,35 @@ def _continuation(view: InterestView, frame: Frame, texts: Mapping[str, str]) ->
     """Elle peut comparer ses essais, sans reprendre les anciennes hypothèses comme des faits."""
     last, before = view.latest, view.previous
     lines = [phrase("goals.step.evolution", previous=last.goal if last else 0)]
+    shown = set()
     if last and last.open_question(frame.now):
         for step in view.earlier:
             if (result := texts.get(step.result_ref)) and (question := texts.get(step.question_ref)):
+                shown.add(step.result_ref)
                 lines.append(phrase("goals.step.earlier", day=step.day, kept=quoted(neutral(clipped(result, 160))),
                                     question=quoted(neutral(question))))
     if before and (text := texts.get(before[1])):
+        shown.add(before[1])
         lines.append(phrase("goals.step.last_time", when=when_words(before[0], frame.now, frame),
                             kept=clipped(text, KEPT_SHOWN)))
     if last is None:
         return lines
     if last.open_question(frame.now) and texts.get(last.question_ref):
         lines.append(phrase("goals.step.question", text=quoted(texts[last.question_ref])))
+        if texts.get(last.result_ref) and (hope := texts.get(last.hope_ref)):
+            lines.append(phrase("goals.step.hope", text=quoted(neutral(hope))))
         if texts.get(last.hypothesis_ref):
             lines.append(phrase("goals.step.hypothesis", text=quoted(texts[last.hypothesis_ref])))
     if (reflection := texts.get(last.reflection_ref)) and texts.get(last.result_ref):
         lines.append(phrase("goals.step.reflection", text=quoted(neutral(reflection))))
+    if view.review:
+        prior, trial = view.review
+        if (texts.get(prior.result_ref) and (hope := texts.get(prior.hope_ref))
+                and (result := texts.get(trial.result_ref)) and (lesson := texts.get(trial.lesson_ref))):
+            if trial.result_ref not in shown:
+                lines.append(phrase("goals.step.trial", day=trial.day, result=quoted(neutral(clipped(result, 160)))))
+            lines.append(phrase("goals.step.review", day=trial.day, hope=quoted(neutral(hope)),
+                                lesson=quoted(neutral(lesson))))
     if taste := texts.get(last.taste_ref):
         lines.append(phrase("goals.step.preference", text=quoted(taste)) if last.confirmed
                      else phrase("goals.step.leaning", day=last.taste_day, text=quoted(taste)))

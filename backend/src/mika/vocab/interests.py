@@ -77,6 +77,9 @@ class Exploration:
     taste_documents: tuple[int, ...] = ()
 
     reflection_ref: str = ""
+    hope_ref: str = ""
+    lesson_ref: str = ""
+    retract_lesson: bool = False
     horizon_days: int | None = None
     pull: float | None = None
 
@@ -95,6 +98,11 @@ class Exploration:
         if self.pull is None:  # rejouer les anciens bilans à l'identique
             return 1.0 if self.repeated_question else 2.0
         return 1.0 + (self.pull - 1.0) * (1.0 - age / self.horizon)
+
+    def tested_by(self, now: int, readings: tuple[tuple[int, int], ...], known: tuple[int, ...]) -> bool:
+        """L'attente peut être confrontée à une source nouvelle dans ce parcours."""
+        return (bool(self.hope_ref) and self.open_question(now)
+                and any(key and key not in known for _, key in readings))
 
     def open_question(self, now: int) -> bool:
         return self.direction == "pursue" and bool(self.question_ref) and 0 <= now - self.at < self.horizon
@@ -121,6 +129,9 @@ class InterestView:
     follow: float = 1.0
     born_seq: int = 0
     earlier: tuple[Exploration, ...] = ()
+    #: L'attente et l'essai qui l'a mise à l'épreuve, tant que les deux restent dans le parcours.
+    review: tuple[Exploration, Exploration] | None = None
+    documents: tuple[int, ...] = ()
 
     @property
     def source(self) -> str:

@@ -228,6 +228,9 @@ class Remembered(Payload):
     #: retenu en relisant une conversation qu'elle a eue — ni ce qu'elle a lu ailleurs (ADR 0120), ni ce qu'elle a
     #: repensé : s'il compte, il lui reste aussi en tête (ADR 0384). Faux dans un journal d'avant : rien n'y renaît
     lived: bool = False
+    #: Une réponse et la réaction citée en retour. La piste reste dans le contenu effaçable du souvenir.
+    exchange: tuple[int, int] | None = None
+    lesson: Content | None = None
 
     @model_validator(mode="after")
     def _inherited_subjects(self):
@@ -760,7 +763,7 @@ class NightSorted(Payload):
 #: un élément retenu se soumet à l'oubli de ceux qu'il concerne et de ceux qui l'ont confié
 _SUBJECTS = ("about", "told_by")
 
-REMEMBERED = event_type("memory.remembered", OWNER, Remembered, public=True, content=("text", "gist", "veiled"),
+REMEMBERED = event_type("memory.remembered", OWNER, Remembered, public=True, content=("text", "gist", "veiled", "lesson"),
                         subjects=_SUBJECTS)
 BELIEVED = event_type("memory.believed", OWNER, Believed, public=True, content=("text", "veiled"),
                       subjects=(*_SUBJECTS, "holder"))

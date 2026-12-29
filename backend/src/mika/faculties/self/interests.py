@@ -103,6 +103,10 @@ def _persona_interests(s: SelfState, e, cx) -> SelfState:
     return replace(s, interests=interests)
 
 
+def _documents(path: tuple[v.Exploration, ...]) -> tuple[int, ...]:
+    return tuple(key for step in path for _, key in step.readings)
+
+
 def _advance(i: Interest, e: Any, cx: Any) -> Interest:
     """Un résultat, une étape. Seul un second jour peut confirmer un penchant, jamais une rêverie."""
     d = e.data
@@ -126,19 +130,24 @@ def _advance(i: Interest, e: Any, cx: Any) -> Interest:
         taste, since, confirmed = d.preference.ref, day, False
         documents = tuple(key for _, key in d.readings)
     elif d.taste_change == "confirm" and taste and day > since and not confirmed:
-        already_read = {key for step in i.path for _, key in step.readings}
+        already_read = set(_documents(i.path))
         already_read.update(documents)
         if any(key not in already_read for _, key in d.readings):
             confirmed, change = True, "confirm"
     elif d.taste_change == "withdraw" and taste:
         taste, since, confirmed, change = "", "", False, "withdraw"
         documents = ()
+    lesson = ""
+    if d.lesson and not d.retract_lesson and last and last.tested_by(e.at, d.readings, _documents(i.path)):
+        lesson = d.lesson.ref or ""
     step = v.Exploration(goal=d.goal, at=e.at, day=day, result_ref=d.result.ref, direction=d.direction,
                          readings=d.readings,
                          question_ref=question, hypothesis_ref=d.hypothesis.ref if question and d.hypothesis else "",
                          taste_ref=taste, taste_day=since, confirmed=confirmed, change=change,
                          repeated_question=bool(question and d.repeated_question), taste_documents=documents,
                          reflection_ref=d.reflection.ref if d.reflection else "",
+                         hope_ref=d.hope.ref if question and d.hope else "",
+                         lesson_ref=lesson, retract_lesson=d.retract_lesson,
                          horizon_days=d.horizon_days, pull=d.pull)
     return replace(i, initial=None, path=(*i.path, step)[-6:])
 
@@ -270,12 +279,23 @@ def _earlier(path: tuple[v.Exploration, ...]) -> tuple[v.Exploration, ...]:
     return path[start:-1]
 
 
+def _review(path: tuple[v.Exploration, ...]) -> tuple[v.Exploration, v.Exploration] | None:
+    """Une rétractation efface la piste entière, même si une version plus ancienne est encore là."""
+    for index in range(len(path) - 1, 0, -1):
+        if path[index].retract_lesson:
+            break
+        if path[index].lesson_ref:
+            return path[index - 1], path[index]
+    return None
+
+
 @SELF.fact(c.INTERESTS)
 def _interests(s: SelfState, cx) -> tuple[v.InterestView, ...]:
     p = params(cx.params)
     live = [(glow(i, cx.now, p), i) for i in s.interests.values() if alive(i, cx.now, p)]
     return tuple(v.InterestView(i.key, i.origin, level(g, p), i.line, i.label_ref, i.detail_ref, i.about, i.born_at,
                                 latest=i.path[-1] if i.path else None, initial=i.initial, earlier=_earlier(i.path),
+                                review=_review(i.path), documents=_documents(i.path),
                                 follow=i.path[-1].weight(cx.now) if i.path else 1.0, born_seq=i.born_seq)
                  for g, i in sorted(live, key=lambda gi: (-gi[0], gi[1].key)))
 

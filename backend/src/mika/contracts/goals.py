@@ -217,6 +217,10 @@ class GoalClosed(Payload):
     previous_goal: int = 0
     repeated_question: bool = False  # anciens bilans (ADR 0407)
     reflection: Content | None = None
+    #: Ce qu'elle attend de la prochaine étape et ce qu'elle retire du choix précédent (ADR 0409).
+    hope: Content | None = None
+    lesson: Content | None = None
+    retract_lesson: bool = False
     horizon_days: int | None = Field(default=None, ge=1, le=90, strict=True)
     pull: float | None = Field(default=None, ge=0.25, le=2, strict=True, allow_inf_nan=False)
     #: Absent dans un ancien journal. Une liste vide signifie que la reprise de cette recherche a été écartée.
@@ -232,7 +236,7 @@ GOAL_OPENED = event_type("goals.opened", OWNER, GoalOpened, public=True, content
 STEP_REPORTED = event_type("goals.step_reported", OWNER, StepReported, public=True, content=("summary",),
                            subjects=("owner", "about"))
 GOAL_CLOSED = event_type("goals.closed", OWNER, GoalClosed, public=True,
-                         content=("title", "result", "question", "hypothesis", "preference", "reflection"),
+                         content=("title", "result", "question", "hypothesis", "preference", "reflection", "hope", "lesson"),
                          subjects=("owner", "about"))
 ALL = (GOAL_OPENED, STEP_REPORTED, GOAL_CLOSED)
 

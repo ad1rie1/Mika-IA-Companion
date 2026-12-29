@@ -2,8 +2,7 @@
 
 Index par thème. L'ADR 0050 se lit dans `docs/decisions/0050.md`. Archives git dans `backendv2/docs/adr/`.
 
-**Lire.** Les puces disent la décision au présent. « Révise » et « Révisée par » relient les versions.
-La plus récente fait foi. D'une décision remplacée, seul vaut ce que la suivante garde.
+**Lire.** « Révise » et « Révisée par » relient les versions. La plus récente fait foi.
 
 **Ajouter.** Au numéro suivant, écrire `# NNNN — Titre`, cinq puces au plus, une phrase *Pourquoi* et, si
 nécessaire, la ligne *Révise…*. Reporter le titre sous son thème ici et compléter les renvois « Révisée par ».
@@ -165,6 +164,7 @@ nécessaire, la ligne *Révise…*. Reporter le titre sous son thème ici et com
 - 0406 — Comment ses goûts évoluent
 - 0407 — Du souvenir d’une impression à un goût confirmé
 - 0408 — Mika peut réexaminer sa démarche et sa façon de réagir
+- 0409 — Apprendre des effets de ses choix
 
 ## Buts, projets, Forge et atelier
 

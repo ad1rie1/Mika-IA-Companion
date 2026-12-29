@@ -51,6 +51,8 @@ QUESTION = "Quelle encre garde un trait fin sur papier recyclé ?"
 GUESS = "Le papier lisse devrait moins absorber."
 TASTE = "Je préfère le trait fin à la plume."
 SOURCE = f"interest:{DRAWING}"
+HOPE = "Distinguer ce qui vient du support de ce qui vient de la plume."
+LESSON = "Comparer deux papiers m’a fait remarquer une autre variable, la fluidité."
 REFLECTION = "Je compare surtout des plumes. Est-ce le support qui me trompe ?"
 
 
@@ -504,6 +506,49 @@ def test_a_contradictory_confirmation_or_repeated_preference_cannot_change_her_t
     assert not outcome(replace(goal, id=1), ctx, repeat, notes.summary)
 
 
+def test_learning_requires_an_open_expectation_and_a_new_source_and_can_be_retracted():
+    state = _read(persona(DRAWING), 10, 0, hope=Content(ref="hope"), horizon_days=3)
+    lesson = Content(ref="lesson")
+    for start, day, key in [(state, 3, 11), (state, 1, 10), (persona(DRAWING), 1, 11)]:
+        ignored = _read(start, 11, day, lesson=lesson, readings=((12, key),))
+        assert not _interests(ignored, cx(T0 + day * DAY))[0].review
+    state = _read(state, 11, 1, lesson=lesson)
+    state = _read(state, 12, 2, hope=Content(ref="next"))
+    now = T0 + 2 * DAY
+    view, = _interests(state, cx(now))
+    assert view.review == state.interests[DRAWING].path[:2]
+    data = {"hope": HOPE, "10.result": "Premier essai", "11.result": "Autre essai", "lesson": LESSON}
+    assert LESSON in str(_continuation(view, NS(now=now), data))
+    for ref in data:
+        assert LESSON not in str(_continuation(view, NS(now=now), {**data, ref: ""}))
+    revised = _read(state, 13, 3, lesson=Content(ref="new"))
+    assert _interests(revised, cx(now + DAY))[0].review[-1].lesson_ref == "new"
+    withdrawn = _read(revised, 14, 4, retract_lesson=True)
+    assert not _interests(_read(withdrawn, 15, 5), cx(now + 3 * DAY))[0].review
+    for goal in range(13, 17):
+        state = _read(state, goal, goal - 10)
+    assert not _interests(state, cx(T0 + 6 * DAY))[0].review
+
+
+def test_a_malformed_or_ungrounded_lesson_keeps_the_rest_of_the_decision():
+    now = T0 + DAY
+    state = _read(persona(DRAWING), 10, 0, hope=Content(ref="hope"))
+    facts = {"social.circle": (), "self.interests": _interests(state, cx(now))}
+    contents = {"10.result": "Le premier essai.", "10.question": QUESTION, "hope": HOPE}
+    ctx = NS(frame=NS(now=now, get=lambda k: facts[k.name]), ports={"store": NS(content=lambda refs: contents)})
+    g = Goal(20, goals_c.EXPLORATION, goals_c.SELF, "t", now, source=SOURCE, bundles=("rss",),
+             origin=goals_c.FROM_INTEREST, sensitivity=0, readings=((20, 20),))
+    for note in (None, "x" * 201, "J'ai peint une aquarelle.", LESSON):
+        choice = ReportArgs(verdict="done", summary="Une nouvelle source.", evolution=dict(previous_goal=10,
+            direction="pause", shareable=True, lesson=note, hope=HOPE, retract_lesson="true"))
+        saved = outcome(g, ctx, choice.evolution, choice.summary)
+        assert saved["direction"] == "pause" and not saved["hope"] and not saved["retract_lesson"]
+        assert bool(saved["lesson"]) == (note == LESSON)
+    assert not outcome(replace(g, readings=((20, 10),)), ctx, choice.evolution, choice.summary)["lesson"]
+    del contents["hope"]
+    assert not outcome(g, ctx, choice.evolution, choice.summary)["lesson"]
+
+
 def test_a_proven_reading_survives_the_journal_and_guides_the_next_exploration(tmp_path):
     async def scenario(kernel, llm):
         doc = DOC.model_copy(update={"interests": (DRAWING,)})
@@ -549,7 +594,7 @@ def test_a_proven_reading_survives_the_journal_and_guides_the_next_exploration(t
         args = ReportArgs(verdict="done", summary="Le grain laisse fuser les traits.",
                           evolution=dict(shareable=True, direction="pursue", question=QUESTION,
                                          hypothesis=GUESS, taste_change="try", preference=TASTE,
-                                         reflection=REFLECTION, horizon_days=17, pull=1.5))
+                                         reflection=REFLECTION, hope=HOPE, horizon_days=17, pull=1.5))
         attempt = await open_goal()
         loaded = await _texts(attempt.frame.state("goals"), attempt.frame, kernel.ports)
         assert "Note réservée" not in str(loaded) and "Bilan invalide" not in str(loaded)
@@ -577,7 +622,7 @@ def test_a_proven_reading_survives_the_journal_and_guides_the_next_exploration(t
         assert first.pull == 1.5 and first.horizon_days == 17 and first.reflection_ref
         assert "Autre lecture" not in prompt and "premier dessin" not in prompt
         assert QUESTION in prompt and GUESS in prompt and TASTE in prompt
-        assert first.taste_day in prompt
+        assert first.taste_day in prompt and HOPE in prompt
         assert f"previous_goal={first.goal}" in prompt
         table = _passions(frame.state("self"), frame, NS(store=kernel.mind.store))[1]
         assert table.rows[0][5].text == QUESTION and TASTE in table.rows[0][-1].text
@@ -586,14 +631,26 @@ def test_a_proven_reading_survives_the_journal_and_guides_the_next_exploration(t
         await report_step(args.model_copy(update={"evolution": duplicate}), following)
         live = kernel.mind.frame().state("self").interests[DRAWING]
         assert live.path == (first,)
+        trial = await open_goal()
+        trial.calls = (("rss_read", True),)
+        finding = "Sur papier satiné l'encre fluide garde un trait fin."
+        await report_step(ReportArgs(verdict="done", summary=finding,
+            evolution=dict(previous_goal=first.goal, shareable=True, direction="settle", lesson=LESSON)), trial)
+        live = kernel.mind.frame().state("self").interests[DRAWING]
+        assert live.path[-1].lesson_ref and not live.path[-1].confirmed
         await kernel.mind.rebuild(["self", "goals"])
+        later = (await open_goal()).frame
+        lines = (await _texts(later.state("goals"), later, kernel.ports))["evolution"]
+        assert any(HOPE in line and LESSON in line for line in lines)
+        assert "\n".join(lines).count(finding) == 1
+        assert QUESTION not in str(lines)
         assert kernel.mind.frame().state("self").interests[DRAWING] == live
         await kernel.mind.append([c.PERSONA_REVISED.draft(persona=doc.model_copy(update={"interests": ()})),
                                   c.PERSONA_REVISED.draft(persona=doc)], emitter="self", correlation="reset",
                                  origin=Origin.GENESIS)
         reintroduced = (await open_goal()).frame
         loaded = await _texts(reintroduced.state("goals"), reintroduced, kernel.ports)
-        assert all(text not in str(loaded) for text in (args.summary, TASTE, QUESTION, GUESS, REFLECTION))
+        assert all(text not in str(loaded) for text in (args.summary, TASTE, QUESTION, GUESS, REFLECTION, HOPE, LESSON))
         assert "previous_goal=0" in "\n".join(loaded["evolution"])
 
     run(tmp_path, scenario, start=T0)
@@ -633,14 +690,16 @@ def test_cold_restart_keeps_taste_and_erasure_survives_a_second_restart(tmp_path
                     await report_step(ReportArgs(verdict="done", summary="Le grain absorbe l'encre.",
                         evolution=dict(shareable=True, direction="pursue", question=QUESTION,
                                        hypothesis=GUESS, taste_change="try", preference=TASTE,
-                                       reflection=REFLECTION, horizon_days=9, pull=0.4)), ctx)
+                                       reflection=REFLECTION, hope=HOPE, horizon_days=9, pull=0.4)), ctx)
                     last, = mind.frame().state("self").interests[key].path
-                    refs.extend([last.result_ref, last.question_ref, last.hypothesis_ref, last.taste_ref, last.reflection_ref])
+                    refs.extend([last.result_ref, last.question_ref, last.hypothesis_ref, last.taste_ref,
+                                 last.reflection_ref, last.hope_ref])
                     assert all(refs)
                 elif n == 1:
                     last, = mind.frame().state("self").interests[key].path
                     assert mind.store.content(refs)[last.taste_ref] == TASTE
                     assert mind.store.content(refs)[last.reflection_ref] == REFLECTION
+                    assert mind.store.content(refs)[last.hope_ref] == HOPE
                     assert last.horizon_days == 9 and last.pull == 0.4
                     await kernel.forget("user_2")
                 else:
@@ -679,7 +738,9 @@ def test_from_two_real_feed_reads_to_one_relevant_private_answer(tmp_path):
             evolution = dict(direction="settle", previous_goal=previous, taste_change="confirm", shareable=True)
             if not previous:
                 evolution.update(direction="pursue", question=QUESTION, hypothesis=GUESS, taste_change="try",
-                                 preference=TASTE)
+                                 preference=TASTE, hope=HOPE)
+            else:
+                evolution.update(lesson=LESSON)
             return llm_call(req, ("report_step", {"verdict": "done", "summary": finding, "evolution": evolution}))
 
         llm._step = step
@@ -716,5 +777,6 @@ def test_from_two_real_feed_reads_to_one_relevant_private_answer(tmp_path):
     assert r.feeds.read == ["e1", "e2"]
     assert r.prompts("pro") and all(TASTE not in m.content for req in r.prompts("pro") for m in req.messages)
     assert QUESTION not in prompts[0] and QUESTION in prompts[1] and GUESS in prompts[1]
+    assert HOPE in prompts[1] and all(HOPE not in reply and LESSON not in reply for reply in r.result)
     assert TASTE not in r.result[-2] and TASTE in r.result[-1]
     assert QUESTION not in r.result[-1] and GUESS not in r.result[-1]

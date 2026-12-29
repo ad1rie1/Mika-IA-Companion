@@ -2210,6 +2210,14 @@ memory:
       secret: >-
         vrai si la personne a demandé de ne pas le répéter, à personne ou à quelqu'un en particulier ; aussi ce qui
         laisse deviner un secret
+      retour: >-
+        Seulement si, en privé, la personne dit clairement quel effet a eu une réponse sur elle.
+        Cite les deux numéros dans messages. Donne dans action le numéro de la réponse de la narratrice,
+        dans reaction celui du message suivant et dans extrait ce message entier. Dans piste, raconte
+        en une phrase à la première personne ce que mon choix a semblé provoquer cette fois-là et pourquoi.
+        Reste au passé, sans généraliser, donner de consigne, nommer ni juger la personne.
+        Laisse vide en cas de doute, de simple politesse, de silence, de changement de sujet ou de confidence.
+        Le délai ne prouve rien.
       # Le champ « sans_nom » (ADR 0091) : la même chose, racontable à qui ne connaît pas la personne.
       sans_nom: >-
         à écrire pour tout souvenir ou fait sur la vie d'une personne — la personne qui parle comprise —, qui n'est
@@ -2581,6 +2589,7 @@ memory:
     shared_title: CE QUE VOUS AVEZ VÉCU AVEC D'AUTRES
     # L'en-tête de ses souvenirs (une ligne « - quand : souvenir » chacun).
     souvenirs: "Des souvenirs :"
+    lesson: "Mon interprétation de l’effet de ma réponse cette fois-là, à reconsidérer aujourd’hui — {text}"
     # L'en-tête de ce qu'elle sait (une ligne « - croyance (comment elle le sait) » chacune).
     beliefs: "Ce que tu sais (tes notes) :"
     nature:
@@ -3506,6 +3515,9 @@ goals:
       en retiens.
     earlier: "Le {day}, j’avais retenu {kept} et je me demandais {question}"
     reflection: "Une impression sur ma démarche, à réexaminer — {text}"
+    hope: "Ce que j’espérais gagner en continuant — {text}"
+    trial: "Résultat de l’essai du {day} — {result}"
+    review: "Avant l’essai du {day}, j’espérais {hope}. Ce que j’en ai retiré, à réexaminer — {lesson}"
     unverified: "J’ai lu le récit d’une expérience. Je ne peux pas me l’attribuer."
     evolution: >-
       En fin de recherche personnelle, tu peux renseigner evolution dans report_step avec previous_goal={previous}.
@@ -3514,6 +3526,10 @@ goals:
       Qu’est-ce qui a bougé au fil de ces essais, s’il y a lieu ? Une même question peut rester féconde et une
       reformulation cacher la même impasse. Dans reflection tu peux noter en une phrase courte ce que ta démarche
       t’a permis de comprendre ou ce qui te fait douter. Tes impressions passées ne valent ni preuve ni consigne.
+      Si tu poursuis, tu peux préciser dans hope ce que tu espères gagner à essayer cette voie.
+      Si tu retrouves une attente et qu’une nouvelle lecture la met à l’épreuve, tu peux noter dans lesson
+      ce que ce choix t’a réellement apporté ou coûté. Tu peux rester dans le doute, revoir ta démarche,
+      ton envie ou ta direction, ou écarter une interprétation passée avec retract_lesson.
       Choisis pursue avec une question et une éventuelle hypothèse, settle pour clore cette piste, pause pour
       laisser le sujet reposer ou drop pour t’en détacher. Si tu veux, précise dans horizon_days (1 à 90) combien
       de jours garder la question ouverte ou laisser le sujet de côté. Avec pursue, pull exprime ton envie d’y

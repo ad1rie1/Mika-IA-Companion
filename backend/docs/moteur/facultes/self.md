@@ -10,7 +10,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 | Tempérament | `vocab/temperament.py` (la matrice, `PROFILES`) |
 | Persona | `persona/mika.yaml` ; ses phrases dans `persona/voix.yaml` |
 | Outil | `self_journal` |
-| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407, 0408 |
+| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407, 0408, 0409 |
 
 ## Les règles à ne pas casser
 
@@ -72,7 +72,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   rêve lui laisse (`[RÊVE: …]`) ; la couleur se pose au réveil (`self.woke_with`). Un moment déjà rêvé ne revient pas
   de sitôt (ADR 0390).
 
-## Où le code influence encore son jugement (ADR 0408)
+## Où le code influence encore son jugement (ADR 0408, 0409)
 
 | Mécanisme | Ce qu'il règle | Limite à surveiller |
 |---|---|---|
@@ -80,6 +80,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 | Rappel de ses propos dans `faculties/memory/recall.py` | Le vocabulaire de la demande et les plongements servent à retrouver ses mots. | Mesurer sur des paraphrases les oublis et les rappels hors sujet. Une déclaration rappelée reste une impression. |
 | Expérience personnelle dans `faculties/goals/evolution.py` | Écarte certaines formulations qui lui attribuent l'expérience physique d'un auteur. | Des formulations inédites peuvent passer. Distinguer une source lue d'une action effectuée reste indispensable. |
 | Naissance et tirage des intérêts dans `faculties/self/interests.py` et `faculties/goals/tend.py` | La fréquence, le repos et les budgets bornent les occasions d'explorer. | Une envie courte peut s'estomper avant la prochaine occasion. Une lecture fréquente ne mesure pas sa satisfaction. |
+| Effet de ses choix | La recherche associe une attente à un essai ultérieur du même parcours. En conversation, la relecture peut relier une réponse au retour explicite qui suit. | Ces indices permettent de revisiter une décision. Le modèle peut se tromper sur le lien de cause à effet. |
 | Récit intime dans `faculties/self/inner.py` | Le vécu récent permet de remettre un doute en perspective. | Les numéros attestent la présence des souvenirs. La pertinence de leur lien et les conséquences de la réaction restent à apprécier. |
 | Suivi dans `faculties/memory/life.py` et `faculties/others/initiative.py` | Des délais et l'ancienneté du dernier échange déterminent quelles prises de nouvelles peuvent concourir. | L'écoulement du temps ne dit ni comment une situation s'est terminée ni si une relance serait bienvenue. |
 | Silence et répétitions dans `faculties/attention/silence.py` et `faculties/expression/habits.py` | Le code constate une attente sans réponse ou relève une habitude de formulation. | Le sens d'un silence et l'intérêt de poser une nouvelle question relèvent du modèle. |

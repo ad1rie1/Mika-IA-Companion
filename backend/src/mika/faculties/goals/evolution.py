@@ -29,17 +29,22 @@ class Evolution(BaseModel):
     preference: str = Field(default="", max_length=160)
     shareable: bool = Field(default=False, strict=True)
     reflection: str = Field(default="", max_length=240)
+    hope: str = Field(default="", max_length=160)
+    lesson: str = Field(default="", max_length=200)
+    retract_lesson: bool = Field(default=False, strict=True)
     horizon_days: int | None = Field(default=None, ge=1, le=90, strict=True)
     pull: float | None = Field(default=None, ge=0.25, le=2, strict=True, allow_inf_nan=False)
 
-    @field_validator("reflection", "horizon_days", "pull", mode="wrap")
+    @field_validator("reflection", "hope", "lesson", "retract_lesson", "horizon_days", "pull", mode="wrap")
     @classmethod
     def _optional(cls, value, handler, info):
         """Une estimation illisible ne change ni la direction choisie ni le sort du goût."""
         try:
             return handler(value)
         except ValidationError:
-            return "" if info.field_name == "reflection" else None
+            if info.field_name == "retract_lesson":
+                return False
+            return None if info.field_name in {"horizon_days", "pull"} else ""
 
 
 def interest(g: Goal, frame: Frame) -> InterestView | None:
@@ -100,12 +105,24 @@ def outcome(g: Goal, ctx: Any, update: Evolution | None, result: str) -> dict[st
     if change == "try" and not preference:
         change = ""
     direction = update.direction
+
+    def personal_note(raw: str) -> Content | None:
+        text = _clean(raw)
+        return Content.of(text) if text and not mentions(text, names) and not claims_experience(text) else None
+
+    hope = personal_note(update.hope) if question else None
+    lesson = None
     if last:
         store = ctx.ports.get("store")
         refs = [last.result_ref]
+        review = update.lesson and not update.retract_lesson and last.tested_by(frame.now, g.readings, view.documents)
+        if review:
+            refs.extend((last.hope_ref, last.question_ref))
         if last.taste_ref and change in {"try", "confirm"}:
             refs.append(last.taste_ref)
         previous = store.content(refs) if store else {}
+        if review and previous.get(last.hope_ref) and previous.get(last.question_ref):
+            lesson = personal_note(update.lesson)
         if not previous.get(last.result_ref) or same_words(previous[last.result_ref], result):
             return {}  # un bilan répété ne constitue pas un second essai
         if last.taste_ref and change in {"try", "confirm"}:
@@ -117,6 +134,7 @@ def outcome(g: Goal, ctx: Any, update: Evolution | None, result: str) -> dict[st
             if change == "try" and same_words(saved, preference):
                 change, preference = "", ""  # redire le même goût ne le fait pas redevenir provisoire
     return dict(direction=direction, previous_goal=update.previous_goal, readings=g.readings,
+                hope=hope, lesson=lesson, retract_lesson=update.retract_lesson,
                 reflection=Content.of(reflection) if reflection else None,
                 horizon_days=update.horizon_days if direction != "settle" else None,
                 pull=(update.pull or 1.0) if direction == "pursue" else None,

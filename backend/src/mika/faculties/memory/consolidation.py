@@ -107,7 +107,7 @@ class Consolidate:
         self.queue_seq = state.deferred_seq
         thread = transcript_c.thread_table()
         said = (thread.c.id, thread.c.at, thread.c.role, thread.c.person, thread.c.text, thread.c.reply_to,
-                thread.c.room, thread.c.attachments)
+                thread.c.room, thread.c.attachments, thread.c.mode, thread.c.strand)
         rows = store.query_mind(select(*said).where(thread.c.id > state.checkpoint).order_by(thread.c.id)
                                 .limit(p.max_window)) if state.pending else []
         rows = window(rows, set(frame.get(rt.AWAITING)))
@@ -352,14 +352,15 @@ def _conversations(frame: Frame, rows: list[tuple[Any, ...]], state: MemoryState
             person = person_of[handle]
             if person not in tokens:
                 tokens[person] = Speaker(f"P{len(tokens) + 1}", person, name_of[handle])
+            work = any(r[8:10])
             if role == "assistant":
-                lines.append(Line(int(seq), int(at), her, text))
+                lines.append(Line(int(seq), int(at), her, text, work=work))
                 continue
             side = bool(room) and int(seq) in aside
             if side and not set(WORD.findall(fold(text))) & known_names:
                 continue  # on parle entre soi, de rien ni de personne qu'elle connaisse
             lines.append(Line(int(seq), int(at), tokens[person].label, text, person, side,
-                              pieces=_pieces(int(seq), r[7] if len(r) > 7 else None)))
+                              pieces=_pieces(int(seq), r[7] if len(r) > 7 else None), work=work))
         if not any(ln.person for ln in lines):
             continue  # personne ne lui a rien dit : rien à apprendre
         out.append(Conversation(key, tuple(tokens.values()), tuple(lines), room or None))

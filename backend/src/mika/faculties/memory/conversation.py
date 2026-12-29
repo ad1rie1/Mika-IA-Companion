@@ -69,6 +69,7 @@ class Line:
     #: une de ses répliques : ce qu'elle a déclaré ressentir en l'écrivant (sa balise, ses facettes) — la relecture en
     #: part pour juger ce qu'elle-même ressent de ce qui s'est dit (ADR 0107)
     felt: tuple[tuple[str, float], ...] = ()
+    work: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -29,8 +29,8 @@ from mika.faculties.memory.salience import Item
 from mika.kernel.clock import DAY
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
-from mika.kernel.language import COLON
-from mika.kernel.prompt import Fragment, SectionBody
+from mika.kernel.language import COLON, quoted
+from mika.kernel.prompt import Fragment, SectionBody, neutral
 from mika.vocab.episodes import CONVERSATIONAL, Kind
 from mika.vocab.people import clean_tokens, read_source
 from mika.vocab.phrasebook import family, phrase
@@ -87,6 +87,8 @@ def _plain_lines(recalled: list[Recalled], now: int, *, beliefs: bool,
             # un souvenir qui date le dit : le texte, lui, est celui du premier jour (ADR 0370)
             lines.append(f"- {c.age_words(r.item.born_at, now)}{COLON}{clean_tokens(r.label)}"
                          + (f" ({r.faded})" if r.faded else ""))
+            if r.lesson:
+                lines[-1] += " " + phrase("memory.recall.lesson", text=quoted(neutral(r.lesson)))
     return lines
 
 
