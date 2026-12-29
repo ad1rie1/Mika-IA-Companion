@@ -2156,6 +2156,9 @@ memory:
       - rien de ce que {name} dirait vivre et qui ne va pas avec qui elle est (sa persona, plus bas) : quand ce qui est vrai d'elle exclut une chose — une sortie, un repas —, ce qu'elle en dit n'est ni un souvenir, ni une note sur elle, ni un événement ; ce qu'elle ne vit pas elle-même, elle le vit à travers les autres (un moment « partage »).
       - des prévisions : ce que quelqu'un s'attend à voir arriver, sans que ce soit prévu (« Léa pense qu'elle sera prise », « les taux vont remonter d'ici l'été ») — avec qui le prévoit (« point_de_vue »), quand si c'est dit, et à quel point il en est sûr (« probabilite ») ; les pronostics de {name} elle-même avec « sur_elle » vrai (elle a le droit d'avoir les siens, sur tout) — sauf sur une personne privée : c'est un avis (« avis »).
       - ses avis sur les gens (« avis ») : ce que {name} pense d'une personne privée dont on parle — dit dans ses répliques (« franchement, il ne te mérite pas »), ou qu'elle se forge en écoutant ce qu'on lui en raconte (« d'après ce que Camille m'en dit, Bastien a l'air de ne penser qu'à lui ») —, à la première personne, avec son prénom, une personne par avis, sans « hier » ni « vient de » (relu dans trois semaines, il doit encore se comprendre). Un avis, pas un fait : ce que la personne a fait se retient comme d'habitude ; l'avis, c'est ce qu'elle en pense. Ni une politesse (« oh c'est mignon ! »), ni une question, ni un mot à chaud (« quel lâcheur ! » reste un souvenir), ni ce qu'elle dit en mentant. Une personnalité publique ou un groupe (« le président », « ses collègues ») n'en est pas un : ce qu'elle en pense est une note sur elle, du genre « avis ». Son pronostic sur une personne (« elle va être prise, j'en suis sûre ») est un avis. Quand elle parle avec la personne elle-même, son avis sur elle dit l'impression qu'elle lui fait, sans rien de ce que cette personne lui a raconté ou avoué (« Je la trouve drôle et franche », pas « elle regrette ce qu'elle a fait »). Si elle change d'un de « ses avis » montrés plus haut, écris le nouveau et donne son numéro dans « remplace ». Rien si elle n'en pense rien de particulier.
+      - Pour chaque moment, distingue ce que la personne a prévu, son résultat et son souhait de suivi. Deux dates différentes peuvent désigner deux occasions distinctes. Ne les relie par « remplace » que si elle déplace ou précise le même événement. En cas de doute, garde les occasions séparées.
+      - En privé, si la personne dit explicitement qui doit reprendre ce sujet précis, note sa dernière consigne. « attendre » si elle refuse la relance ou veut donner elle-même des nouvelles, « demander » si elle te demande de prendre des nouvelles. Cite le numéro du message et dans « extrait » les mots exacts de la consigne. Aucune déduction d'après un silence ou un simple projet.
+      - Pour un événement nouveau utilise son champ « suivi ». Pour un moment déjà affiché utilise « suivis » avec son numéro, sans le recréer. Une consigne seule ne dit rien du résultat du moment. Une préférence générale est distincte de la consigne pour cette occasion.
       - des constats : si la personne parle d'un des « moments passés » montrés plus haut et dit comment il a tourné, donne son numéro dans « constats » avec l'issue — « a eu lieu », « annulé » ou « reporté » (alors note aussi le moment à sa nouvelle date, avec ce numéro dans « remplace ») — et les messages où elle le dit ; un « moment à venir » qu'elle dit annulé d'avance aussi (« annulé »). Une prévision passée se constate de même : « a eu lieu » si elle s'est réalisée (« j'ai été prise ! »), « annulé » sinon. Seulement ce que la personne concernée dit elle-même ; ce qu'un autre en raconte ne constate rien. Comment ça s'est passé (bien, mal) se retient comme d'habitude, en souvenir.
 
       Pour chaque élément :
@@ -2303,6 +2306,8 @@ memory:
       confidentiel: les numéros des croyances déjà connues que la personne vient de demander de garder pour soi
       # Le champ « situations_finies ».
       situations_finies: les numéros des situations en cours que la personne dit finies
+      suivi: consigne explicite pour ce nouvel événement, avec le numéro du message cité et l'extrait mot pour mot. Sinon null.
+      suivis: dernière consigne explicite de suivi par moment déjà montré, avec son numéro, le message et l'extrait exact
       # Le champ « constats » et ses champs (ADR 0086).
       constats: >-
         les moments passés montrés plus haut dont la personne concernée dit elle-même comment ils ont tourné, et les
@@ -2846,6 +2851,7 @@ memory:
     past_talked: " — vous en avez déjà reparlé."
     # Fin : un moment à venir qu'elle a déjà évoqué dans cette conversation.
     already_said: " — tu lui en as déjà parlé tout à l'heure."
+    wait_for_news: " — cette personne souhaite reprendre elle-même le sujet."
     chosen: " C'est à ça que tu pensais en lui écrivant."
     # La date prévue est passée, seule une confirmation permet de dire que le moment a eu lieu.
     past_close: " — ça comptait pour cette personne. Tu ne sais pas si ça a eu lieu."

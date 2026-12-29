@@ -167,6 +167,7 @@ si révision. Reporter le titre sous son thème ici.
 - 0409 — Apprendre des effets de ses choix
 - 0410 — Réexaminer un choix avant de le refaire
 - 0411 — Reprendre sans réapprendre
+- 0412 — Retrouver la bonne occasion
 
 ## Buts, projets, Forge et atelier
 

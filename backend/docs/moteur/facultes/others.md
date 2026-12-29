@@ -34,6 +34,8 @@ l'inquiétude, et les motifs d'initiative qui en naissent.
   (`others.initiative.*_close`).
 - Pour un moment important annoncé à l'avance, un message sur un autre sujet diffère le suivi. L'initiative
   garde son fil et vérifie que le moment reste d'actualité avant l'envoi (ADR 0404).
+  Une personne qui veut reprendre elle-même le sujet peut le préciser après l'annonce, puis changer d'avis.
+  La mémoire porte la consigne sur cette seule occurrence (ADR 0412).
 - Ses attentions suivent des tables par proximité (`social.ByCloseness`, ADR 0150) : une amie entière, une
   connaissance un peu, une inconnue rien.
 - Un au revoir se reconnaît à sa forme, à l'arrivée du message (`others.farewell`). Trois réponses d'un mot : faire

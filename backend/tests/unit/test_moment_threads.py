@@ -26,9 +26,16 @@ from mika.contracts import social as social_c
 from mika.faculties.memory import kept, shown
 from mika.faculties.memory.conversation import Conversation, render
 from mika.faculties.memory.extraction import Extraction, XEvenement
-from mika.faculties.memory.faculty import MemoryState, _followed, _life_recalled, _noted, moment_thread
+from mika.faculties.memory.faculty import (
+    MemoryState,
+    _followed,
+    _guided,
+    _life_recalled,
+    _noted,
+    moment_thread,
+)
 from mika.faculties.memory.life import Follow, _told_about, open_moment, still_followed
-from mika.faculties.memory.life_archive import recall_life
+from mika.faculties.memory.life_archive import for_people, recall_life
 from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.speakers import People
 from mika.faculties.needs import NeedsParams
@@ -285,7 +292,7 @@ def _offered(kernel):
 @pytest.mark.parametrize("values", [
     {"secret": True}, {"told_by": ()}, {"told_by": (SAM, "ext_2")}, {"followed_at": MONDAY},
     {"ended_at": MONDAY, "ongoing": True}, {"outcome": memory_c.CANCELLED}, {"outcome": memory_c.MOVED},
-    {"outcome": memory_c.HAPPENED},
+    {"outcome": memory_c.HAPPENED}, {"wait_for_news": True},
 ])
 def test_she_only_initiates_on_open_first_hand_topics(values):
     event = memory_c.LifeEvent(1, (SAM,), MONDAY, False, 2, (SAM,), "r")
@@ -435,6 +442,170 @@ async def test_two_appointments_are_followed_separately(message, expected):
     await Follow().run(NS(frame=frame, state=s, ports={"store": db}, emit=emit))
     assert sorted(d.data.event for d in emitted) == expected
     db.conn.close()
+
+
+@pytest.mark.parametrize("message, expected", [
+    ("Je prends le train ce matin, j’arrive à Lyon à 10 h.", [2]),
+    ("Demain, je reprends le train pour Lyon à 10 h.", []),
+    ("Demain mon train. Hier mon train était à l'heure.", [1]),
+    ("Ce matin, c'est un autre train pour Lyon, rien à voir avec celui d'hier.", []),
+    ("Hier, je suis bien arrivée en train à Lyon.", [1]),
+    ("Mon train du 2026-10-07 est arrivé.", [1]),
+    ("My train to Lyon arrived yesterday.", [1]),
+    ("How was the train today?", [2]),
+    ("Mon train pour Lyon.", []),
+])
+async def test_repeated_trips_need_the_right_day_for_both_speakers(message, expected):
+    frame, db, state = _Linked(), Store(), MemoryState()
+    topic = "Son arrivée en train à Lyon"
+    db.texts[f"{topic}.ref"] = topic
+    for i, ago in enumerate((DAY + 2 * HOUR, 2 * HOUR), 1):
+        state = _noted(state, _event(_note(topic, frame.now - ago, all_day=False), i, frame.now - 2 * DAY), CX)
+    told = NS(seq=20, at=frame.now, data=NS(handle="user_2", addressed=True, text=Content.of(message)))
+    assert [d.data.event for d in _told_about(state, frame, told, {"store": db})] == expected
+    db.execute("INSERT INTO thread(id,at,role,person,text) VALUES(?,?,?,?,?)",
+               (10001, frame.now, "assistant", "user_2", message))
+    emitted = []
+
+    async def emit(*records, **kw):
+        emitted.extend(d.data.event for d in records)
+
+    await Follow().run(NS(frame=frame, state=state, ports={"store": db}, emit=emit))
+    assert sorted(emitted) == expected
+    db.conn.close()
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Tu es bien arrivée à Lyon ?", [2]),
+    ("Ton arrivée à Lyon hier, ça s'est bien passé ?", [1]),
+    ("Ton entretien, ça s'est bien passé ?", []),
+])
+async def test_a_spoken_checkin_answers_the_requested_occurrence_only(text, expected):
+    frame, db, state = _Linked(), Store(), MemoryState()
+    topic = "Son arrivée à Lyon en train"
+    for i, ago in enumerate((DAY + 2 * HOUR, 2 * HOUR), 1):
+        state = _noted(state, db.put(_note(topic, frame.now - ago, guidance_source=9 if i == 2 else 0),
+                                     i, frame.now - ago - HOUR), CX)
+    db.execute("INSERT INTO thread(id,at,role,person,text) VALUES(?,?,?,?,?)",
+               (10001, frame.now, "assistant", "user_2", text))
+    emitted = []
+
+    async def emit(*records, **kw):
+        emitted.extend(d.data.event for d in records)
+
+    await Follow().run(NS(frame=frame, state=state, ports={"store": db}, emit=emit))
+    assert emitted == expected
+    db.conn.close()
+
+
+async def test_the_requested_followup_does_not_replace_the_event_it_is_about():
+    db = Store()
+    text = "Demande-moi après mon arrivée à Lyon."
+    event = XEvenement(texte="Son arrivée à Lyon en train", quand="2026-10-09T10:00", personnes=["P1"],
+                       messages=[10000], suivi=dict(initiative="demander", message=10000, extrait=text))
+    ex = Extraction(evenements=[event], promesses=[dict(texte="Demander si elle est arrivée à Lyon", envers="P1",
+                                                       messages=[10000], echeance="2026-10-09")])
+    records = await drafts(db, ex, (alice_says(text),))
+    noted, = [d.data for d in records if d.type == memory_c.EVENT_NOTED]
+    assert noted.guidance_source == 10000 and not noted.wait_for_news
+    assert any(d.type == memory_c.PROMISE_NOTICED for d in records)
+    db.conn.close()
+
+
+async def test_consolidation_keeps_yesterday_unless_a_postponement_was_identified():
+    db = Store()
+    topic = "Son arrivée en train à Lyon"
+    first = _note(topic, FRAME.now - DAY)
+    db.put(first, 1)
+    state = _noted(MemoryState(), _event(first, 1, FRAME.now - 2 * DAY), CX)
+    visible = shown.Shown([], [], [], [], [], [(1, "Alice", topic)], {}, {}, {1: state.events[1]}, {})
+    conv = Conversation("private:user_2", ALICE, (alice_says("Mon train sera là demain."),))
+    for old in (None, 1):
+        event = XEvenement(texte=topic, quand="2026-10-09", personnes=["P1"], messages=[10000], remplace=old)
+        records = await kept.kept_from(Extraction(evenements=[event]), FRAME, state, db, conv,
+                                       People.of(ALICE, {}, "Mika"), visible, None, MemoryParams(), "check")
+        noted, = [d.data for d in records if d.type == memory_c.EVENT_NOTED]
+        assert noted.replaces == old
+        assert [d.data.outcome for d in records if d.type == memory_c.RESOLVED] == ([memory_c.MOVED] if old else [])
+    db.conn.close()
+
+
+async def test_later_guidance_survives_replay_but_not_a_move():
+    db = Store()
+    at = FRAME.now + HOUR
+    first = _note("Son arrivée à Lyon", at)
+    state = _noted(MemoryState(), db.put(first, 1, FRAME.now), CX)
+    visible = shown.Shown([], [], [], [(1, "Alice", "Arrivée")], [], [], {1: state.events[1]}, {}, {}, {})
+    who = People.of(ALICE, {}, "Mika")
+
+    async def read(seq, text, wish, **kw):
+        line = alice_says(text, seq)
+        conv = Conversation("private:user_2", ALICE, (line,))
+        note = dict(initiative=wish, message=seq, extrait=text, numero=1)
+        ex = Extraction(suivis=[{**note, **kw}])
+        return [d for d in await kept.kept_from(ex, FRAME, state, db, conv, who, visible, None, MemoryParams(), "id")
+                if d.type == memory_c.MOMENT_GUIDED]
+
+    assert not await read(10, "Je te dirai.", "attendre", numero=2)
+    assert not await read(10, "Je te dirai.", "attendre", extrait="N'insiste pas.")
+    assert not await read(10, "Je te dirai.", "attendre", message=9)
+    wait, = await read(10, "Je te dirai.", "attendre")
+    ask, = await read(12, "Demande-moi finalement.", "demander")
+    for n, (record, blocked) in enumerate(((wait, True), (ask, False), (wait, False)), 20):
+        state = _guided(state, _event(record, n, FRAME.now), CX)
+        db.put(record, n, FRAME.now)
+        archived, = for_people(db, ("user_2",))
+        assert archived == state.events[1]
+        assert archived.wait_for_news == blocked and memory_c.can_raise(archived, "user_2") != blocked
+        assert not archived.followed_at and not archived.outcome
+    assert state.events[1].guidance_source == 12
+    for n, when in enumerate((at, at + DAY), 2):
+        update = _note("Son arrivée à Lyon", when, replaces=n - 1)
+        state = _noted(state, db.put(update, n, FRAME.now), CX)
+        archived, = for_people(db, ("user_2",))
+        assert archived == state.events[n]
+        assert archived.guidance_source == (12 if n == 2 else 0)
+    assert _guided(state, _event(wait, 24, FRAME.now), CX) == state
+    db.conn.close()
+
+
+async def test_a_first_hand_instruction_requires_an_actual_private_message():
+    db = Store()
+    text = "Je te donnerai des nouvelles moi-même."
+    for message, room, relayed, expected in [(10000, None, "", True), (9999, None, "", False),
+                                            (10000, "café", "", False), (10000, None, "user_2", False)]:
+        event = XEvenement(texte="Son arrivée en train à Lyon", quand="2026-10-09", personnes=["P1"],
+                            messages=[10000], suivi=dict(initiative="attendre", message=message, extrait=text))
+        conv = Conversation("private:user_2", ALICE, (alice_says(text),), room=room, relayed=relayed)
+        result = await kept._drafts(Extraction(evenements=[event]), FRAME, MemoryState(), db, conv,
+                                    People.of(ALICE, {}, "Mika"), [], [], None, MemoryParams(), "id")
+        noted, = [d.data for d in result if d.type == memory_c.EVENT_NOTED]
+        assert noted.wait_for_news == expected
+    db.conn.close()
+
+
+async def test_an_instruction_on_an_open_situation_can_change_without_ending_it():
+    db = Store()
+    state = _noted(MemoryState(), db.put(_note("Son déménagement", FRAME.now - DAY, ongoing=True),
+                                          1, FRAME.now - DAY), CX)
+    visible = shown.Shown([], [], [(1, "Alice", "Son déménagement")], [], [], [], {}, {}, {}, {})
+    text = "Laisse-moi revenir vers toi pour le déménagement."
+    conv = Conversation("private:user_2", ALICE, (alice_says(text),))
+    ex = Extraction(suivis=[dict(numero=1, message=10000, extrait=text, initiative="attendre")])
+    for seen, expected in ((replace(visible, situations=[]), False), (visible, True)):
+        records = await kept.kept_from(ex, FRAME, state, db, conv, People.of(ALICE, {}, "Mika"), seen,
+                                       None, MemoryParams(), "id")
+        instructions = [r for r in records if r.type == memory_c.MOMENT_GUIDED]
+        assert bool(instructions) == expected
+        assert all(r.type != memory_c.SITUATION_ENDED for r in records)
+    event = _guided(state, _event(instructions[0], 10001, FRAME.now), CX).events[1]
+    assert event.wait_for_news and event.ongoing and not event.ended_at
+    db.conn.close()
+
+
+def test_a_malformed_instruction_does_not_destroy_a_valid_event():
+    event = XEvenement(texte="Son entretien à la librairie", quand="2026-10-12", suivi={"initiative": "peut-être"})
+    assert event.suivi is None
 
 
 async def test_a_moment_noted_under_an_address_linked_since_is_taken_up_by_the_person():

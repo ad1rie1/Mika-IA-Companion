@@ -82,15 +82,15 @@ class LifeArchive:
                     continue
                 item = c.life_event_of(e.seq, d, followed_at=old.followed_at if old and old.when == d.when else 0,
                                        ended_at=old.ended_at if old and old.ongoing and d.ongoing else 0,
-                                       thread=thread, noted_at=e.at)
+                                       thread=thread, noted_at=e.at, previous=old)
             else:
                 previous = payload(d.event)
-                if not previous and e.type.name in (c.MOMENT_FOLLOWED.name, c.RESOLVED.name) and d.thread:
+                if not previous and e.type.name in (c.MOMENT_FOLLOWED.name, c.MOMENT_GUIDED.name, c.RESOLVED.name) and d.thread:
                     # repris sous un numéro remplacé depuis : le moment tel qu'il est noté maintenant, s'il est à la
                     # même date (ADR 0079). Une issue (``resolved``) ne dit pas d'occurrence : le numéro remplacé
                     # l'a été le même jour (précisé, redit de première main) — un moment déplacé à un autre jour a
                     # déjà reçu la sienne (``moved``, même clé de dédoublonnage), comme dans la tranche
-                    occurrence = d.occurrence if e.type.name == c.MOMENT_FOLLOWED.name else 0
+                    occurrence = d.occurrence if e.type.name != c.RESOLVED.name else 0
                     previous = [r for r in sql.query(select(t.c.payload).where(t.c.thread == d.thread).order_by(t.c.id))
                                 if not occurrence or decode(r[0]).when == occurrence or decode(r[0]).yearly]
                 if not previous:
@@ -102,6 +102,8 @@ class LifeArchive:
                     item = replace(item, outcome=d.outcome, resolved_at=e.at)
                 elif e.type.name == c.MOMENT_FOLLOWED.name:
                     item = replace(item, followed_at=e.at)
+                elif e.type.name == c.MOMENT_GUIDED.name:
+                    item = item.guided(d)
                 else:
                     item = replace(item, ended_at=item.ended_at or e.at)
             upsert(sql, t, dict(zip(LIFE_COLUMNS, (
@@ -119,9 +121,10 @@ class LifeArchive:
 # période (``when_at`` : sa fin, pour que le calendrier la recharge tant qu'elle dure), le monde, le partage, la
 # vraisemblance (ADR 0084). v5 : comment il a tourné (``outcome``, ADR 0086). v6 : la table déclarée pour les deux
 # moteurs (ADR 0101) ; le jour de l'année calculé ici, en UTC. v7 : quand il a été noté (``noted_at``, ADR 0364). v8 :
-# un secret levé (ADR 0385)
-MEMORY.projector(c.LIFE_TABLE, version=8, tier=Tier.T0,
-                 types=[c.EVENT_NOTED, c.MOMENT_FOLLOWED, c.SITUATION_ENDED, c.RESOLVED, c.UNSEALED])(LifeArchive)
+# un secret levé (ADR 0385). v9 : consigne de suivi de cette occurrence (ADR 0412).
+MEMORY.projector(c.LIFE_TABLE, version=9, tier=Tier.T0,
+                 types=[c.EVENT_NOTED, c.MOMENT_FOLLOWED, c.MOMENT_GUIDED, c.SITUATION_ENDED, c.RESOLVED,
+                        c.UNSEALED])(LifeArchive)
 
 
 def for_people(store, people, limit=256):

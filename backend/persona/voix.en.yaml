@@ -1645,6 +1645,9 @@ memory:
       her funny and straightforward”, not “she regrets what she did”). If she changes one of “her opinions” shown
       above, write the new one and give its number in “remplace”. Nothing if she thinks nothing in particular of them.
 
+      - Distinguish the plan, the outcome and the person's wishes about a follow-up. Different dates can be separate occasions. Only use “remplace” when the same event is rescheduled or clarified. If unsure, keep the occasions separate.
+      - In private, record only the person's latest explicit instruction for this specific occasion. Use “attendre” if they decline a follow-up or want to give news themselves, “demander” if they ask you to check in. Cite the message number and quote their exact words in “extrait”. Never infer this from silence or a plan alone.
+      - Put this in “suivi” on a new event or in “suivis” with the number of an event already shown, without recreating it. An instruction alone says nothing about the outcome. A general preference is separate.
       - outcomes (constats): if the person talks about one of the “past moments” shown above and says how it turned
       out, give its number in “constats” with the outcome (issue) — “a eu lieu” (it took place), “annulé” (cancelled)
       or “reporté” (postponed) (then also note the moment at its new date, with that number in “remplace”) — and the
@@ -1792,6 +1795,8 @@ memory:
         its next occurrence, even if it has only just gone by
       confidentiel: the numbers of the beliefs already known that the person has just asked to be kept private
       situations_finies: the numbers of the situations in progress that the person says are over
+      suivi: explicit instruction for this new event with the cited message number and exact quote, otherwise null
+      suivis: latest explicit follow-up instruction per moment already shown, with its number, message and exact quote
       constats: >-
         the past moments shown above for which the person concerned says themselves how they turned out, and the
         upcoming moments they say are cancelled
@@ -2116,6 +2121,7 @@ memory:
     ongoing_ask: " — it is still going on."
     past_talked: " — you two have already talked about it again."
     already_said: " — you already mentioned it to them a little while ago."
+    wait_for_news: " — this person wants to bring it up themselves."
     chosen: " This is what you had in mind when writing to them."
     past_close: " — this mattered to them. You don't know whether it happened."
     past: " — it was planned. You don't know whether it happened."

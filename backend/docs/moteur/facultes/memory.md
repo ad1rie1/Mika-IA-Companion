@@ -101,6 +101,10 @@ peut entendre.
   être finie, et revient dès que la personne en reparle (ADR 0364).
   Les initiatives de `needs` et d'`others` consultent le même fil. Le rappel indique lequel a motivé l'initiative
   parmi les moments admissibles pour son audience (ADR 0404).
+  Une date explicite restreint la reprise en mots aux occurrences compatibles de la phrase. La relecture
+  distingue le report d'un événement de sa répétition. Une consigne privée pour ce moment est inscrite avec lui ou
+  par `memory.moment_guided`, avec la référence du message. La personne peut la modifier sans changer le résultat
+  ni l'état de la conversation sur le sujet. L'archive et la tranche comparent les mêmes sources (ADR 0412).
 - Une date garde sa précision (`timespan.py`), la vraisemblance dépend d'où ça vient (`likelihood.py`).
 - Un élément porte ce que la personne en ressent et ce qu'elle-même en ressent, jugé par la relecture, jamais deviné ;
   cela ne se dit que là où le témoignage qui l'a dit s'entend.

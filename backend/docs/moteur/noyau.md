@@ -49,6 +49,8 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
   références opaques, comme `ToolResult.attach`) — une carte du coffre qu'elle fait passer (ADR 0329) — si elle parle.
 - `Candidate.includes_any` précise les soutiens déjà comptés dans la preuve. L'arbitre partage entre les cibles
   la seule hausse d'intensité apportée par les soutiens effectivement ajoutés à chacune.
+- Après ajout des soutiens, la politique `carriers` écarte les lignes qui ne portent que des gardes ou des
+  ressources. Une présence seule ne donne aucune probabilité de prise de parole (ADR 0412).
 - `Candidate.accompanies` relie explicitement un sujet à un motif sans sujet. Une réflexion sur une confidence
   peut ainsi accompagner la prise de nouvelles correspondante. Une seule réflexion est retenue.
 - Une ligne **attendue** (`Candidate.awaited` : quelqu'un a demandé ce travail) part au premier plan, même endormie,

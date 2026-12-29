@@ -57,12 +57,13 @@ from mika.faculties.memory import timespan
 from mika.faculties.memory.faculty import MEMORY, MemoryState, day_of, events_at
 from mika.faculties.memory.lines import when_words
 from mika.faculties.memory.params import MemoryParams, params
-from mika.kernel.clock import DAY, HOUR
+from mika.kernel.clock import DAY, HOUR, local
 from mika.kernel.events import Draft
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
 from mika.kernel.language import english
 from mika.vocab.affect import facets_valence
+from mika.vocab.days import mentioned_days
 from mika.vocab.people import is_identifiable
 from mika.vocab.words import fold, stems, takes_up
 
@@ -95,15 +96,37 @@ def takes_up_moment(ev: c.LifeEvent, moment: str, said: str, names: Iterable[str
 
 
 def _taken_up(moments: Sequence[c.LifeEvent], texts: Mapping[str, str], said: str,
-              names: Iterable[str]) -> list[c.LifeEvent]:
+              names: Iterable[str], at: int, frame: Frame, *, hers: bool = False) -> list[c.LifeEvent]:
     """Un mot commun à deux fils ne suffit à reprendre ni l'un ni l'autre. Avec deux rendez-vous, « le
     rendez-vous chez le dentiste » laisse celui du garage ouvert. On peut aussi nommer les deux."""
     if not moments:
         return []
-    heard = stems(said) - {st for name in names if name for st in stems(name)}
-    hits = {m.id: heard & stems(texts.get(m.text_ref) or "") for m in moments}
-    count = Counter(st for match in hits.values() for st in match)
-    return [m for m in moments if any(count[st] == 1 for st in hits[m.id]) or (m.festive and wishes(said))]
+    tz = frame.env.tz_of(frame.root)
+    ignore = {st for name in names if name for st in stems(name)}
+    topics = {m.id: stems(texts.get(m.text_ref) or "") - ignore for m in moments}
+    found = set()
+    # La date qualifie sa phrase, à l'heure où elle a été dite, même lors d'une relecture tardive.
+    # Plusieurs dates dans une seule phrase restent à départager par la consolidation.
+    for sentence in re.split(r"[.!?;\n]+", said):
+        heard = stems(sentence)
+        if not heard and not wishes(sentence):
+            continue
+        days = mentioned_days(sentence, at, tz)
+        hits = {m.id: heard & topics[m.id] for m in moments
+                if m.ongoing or not days or days == {local(m.when, tz).date()}}
+        count = Counter(st for match in hits.values() for st in match)
+        unique = {m.id for m in moments if m.id in hits and (
+            any(count[st] == 1 for st in hits[m.id]) or (m.festive and wishes(sentence)))}
+        if hers and not unique and not days:
+            # Deux occurrences du même sujet se disputent les mêmes mots. Sa question peut répondre à
+            # l'unique demande du jour, même si elle tenait une promesse plutôt que de suivre le moment.
+            tied = [m for m in moments if hits.get(m.id)]
+            asked = [m for m in tied if m.guidance_source and not m.wait_for_news and not m.ongoing
+                     and local(m.when, tz).date() == local(at, tz).date()]
+            if len(asked) == 1 and all(topics[m.id] == topics[asked[0].id] for m in tied):
+                unique.add(asked[0].id)
+        found.update(unique)
+    return [m for m in moments if m.id in found]
 
 
 def same_task(a: str, b: str, names: Iterable[str] = ()) -> bool:
@@ -216,7 +239,7 @@ def _told_about(s: MemoryState, frame: Frame, ev: Any, ports: Any) -> list[Draft
     names = names_between(frame, person)
     return [c.MOMENT_FOLLOWED.draft(event=e.id, by=person, thread=e.key, occurrence=e.when,
                                     dedupe_key=f"repris:{e.id}:{ev.seq}")
-            for e in sorted(_taken_up(mine, texts, text, names), key=lambda e: e.id)]
+            for e in sorted(_taken_up(mine, texts, text, names, ev.at, frame), key=lambda e: e.id)]
 
 
 # ── Ce qu'elle en a dit : relu après coup ─────────────────────────────────
@@ -264,7 +287,7 @@ class Follow:
             person = resolve(handle)
             names = names_between(frame, person)
             mine = [e for e in moments if _concerns(frame, e, person) and int(seq) >= e.id and int(at) >= opens[e.id]]
-            for e in _taken_up(mine, texts, str(said or ""), names):
+            for e in _taken_up(mine, texts, str(said or ""), names, int(at), frame, hers=True):
                 if e.id in done:
                     continue
                 done.add(e.id)

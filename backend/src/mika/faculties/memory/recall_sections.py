@@ -259,6 +259,8 @@ def _moment_line(m: Moment, frame: Frame, close: bool) -> str:
     ev = m.event
     if ev.ongoing and ev.ended_at:
         return phrase("memory.life.ended", label=m.label)
+    if ev.wait_for_news and not ev.outcome:
+        return f"- {moment_when(ev, frame)}{COLON}{m.label}" + phrase("memory.life.wait_for_news")
     if ev.ongoing:
         since = when_words(ev.when, frame)
         head = phrase("memory.life.ongoing", label=m.label) if since == phrase("memory.when.today") else \

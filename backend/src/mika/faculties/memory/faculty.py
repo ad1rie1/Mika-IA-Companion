@@ -188,7 +188,8 @@ class MemoryState:
 #: ``night_merge_similarity``, ``night_max_merges`` : la nuit ne fond plus un souvenir dans un autre (ADR 0386)
 #: v27 : date et motif des retours, y compris les renforcements (ADR 0410).
 #: v28 : dernier retrait d'une source, pour les reprises et les récits en cours (ADR 0411).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=28,
+#: v29 : dernière consigne de suivi par occurrence (ADR 0412).
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=29,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -310,6 +311,15 @@ def _ended(s: MemoryState, e, cx) -> MemoryState:
     else:
         t = replace(t, retry_at=e.at + p.keep_retry_us)
     return replace(s, tries=s.tries.set(promise, t))
+
+
+@MEMORY.reducer(c.MOMENT_GUIDED)
+def _guided(s: MemoryState, e, cx) -> MemoryState:
+    d = e.data
+    ev = s.events.get(d.event) or s.events.get(s.heads.get(d.thread, 0))
+    if ev is None:
+        return s
+    return replace(s, events=s.events.set(ev.id, ev.guided(d)))
 
 
 @MEMORY.reducer(c.MOMENT_FOLLOWED)
@@ -437,7 +447,7 @@ def _noted(s: MemoryState, e, cx) -> MemoryState:
     origin = d.replaces if d.replaces is not None else d.recurs
     thread = thread_of(s, origin) if origin is not None else e.seq
     events = events.set(e.seq, c.life_event_of(e.seq, d, followed_at=followed, ended_at=ended, thread=thread,
-                                               noted_at=e.at))
+                                               noted_at=e.at, previous=old))
     if d.recurs is not None:
         events = events.delete(d.recurs)  # la situation finie laisse la place à celle qui recommence
     threads = s.threads.set(e.seq, thread) if thread != e.seq else s.threads
@@ -719,7 +729,8 @@ def occurrence(ev: c.LifeEvent, now: int, tz: ZoneInfo, p: MemoryParams) -> c.Li
             moment = first.replace(year=year, day=28)
         at = instant(moment)
         if at > ev.when and now <= at + keep:
-            return replace(ev, when=at, followed_at=ev.followed_at if ev.followed_at >= day_of(at, tz) else 0)
+            return replace(ev, when=at, followed_at=ev.followed_at if ev.followed_at >= day_of(at, tz) else 0,
+                           wait_for_news=False, guidance_source=0)
     return ev
 
 

@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import date, datetime, time
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -301,7 +301,18 @@ class XTenue(Lenient):
     statut: str
 
 
+class XConsigne(Lenient):
+    message: int = Field(gt=0, strict=True)
+    extrait: str = Field(min_length=1, max_length=500)
+    initiative: Literal["attendre", "demander"]
+
+
+class XSuivi(XConsigne):
+    numero: int = Field(gt=0, strict=True)
+
+
 class XEvenement(_Item):
+    suivi: XConsigne | None = Field(default=None, description=phrase("memory.extraction.fields.suivi"))
     texte: str = prose(MOMENT_LENGTH, description=phrase("memory.extraction.fields.event_text"))
     quand: str = Field(min_length=4, max_length=40, description=phrase("memory.extraction.fields.date"))
     en_cours: bool = Field(default=False, description=phrase("memory.extraction.fields.en_cours"))
@@ -322,6 +333,14 @@ class XEvenement(_Item):
     probabilite: str | float | None = Field(default=None, validation_alias=AliasChoices("probabilite", "probabilité"),
                                             description=phrase("memory.extraction.fields.probabilite"))
     date_officielle: bool = Field(default=False, description=phrase("memory.extraction.fields.date_officielle"))
+
+    @field_validator("suivi", mode="wrap")
+    @classmethod
+    def _optional(cls, value, handler):
+        try:
+            return handler(value)
+        except ValidationError:
+            return None  # le moment peut être valide même si la consigne est inutilisable
 
 
 class XPrevision(_Item):
@@ -381,6 +400,7 @@ class Extraction(Lenient):
     confidentiel: list[int] = Field(default_factory=list, description=phrase("memory.extraction.fields.confidentiel"))
     situations_finies: list[int] = Field(default_factory=list,
                                          description=phrase("memory.extraction.fields.situations_finies"))
+    suivis: list[XSuivi] = Field(default_factory=list, description=phrase("memory.extraction.fields.suivis"))
     #: comment des moments passés ont tourné, de la bouche de la personne concernée (ADR 0086)
     constats: list[XConstat] = Field(default_factory=list, description=phrase("memory.extraction.fields.constats"))
     #: ce qu'elle pense des personnes privées dont on parle (ADR 0361)
@@ -432,14 +452,14 @@ def parse(resp: LLMResponse) -> Extraction | None:
         return None
     raw = {fold(str(k)): v for k, v in raw.items()}
     expected = {"souvenirs", "croyances", "promesses", "promesses_tenues", "evenements", "confidentiel",
-                "situations_finies", "previsions", "constats", "avis"}
+                "situations_finies", "previsions", "constats", "avis", "suivis"}
     if ((not expected.intersection(raw) and not (structured and not raw))
             or resp.stop == "max_tokens" or resp.truncated_tool_call):
         return None
     out = Extraction()
     for key, model in (("souvenirs", XSouvenir), ("croyances", XCroyance), ("promesses", XPromesse),
                        ("promesses_tenues", XTenue), ("evenements", XEvenement), ("previsions", XPrevision),
-                       ("constats", XConstat), ("avis", XAvisPersonne)):
+                       ("constats", XConstat), ("avis", XAvisPersonne), ("suivis", XSuivi)):
         items = raw.get(key, [])
         if items is None:
             items = []

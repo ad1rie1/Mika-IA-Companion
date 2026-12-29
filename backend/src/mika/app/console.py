@@ -321,6 +321,7 @@ EVENT_LABELS: dict[str, str] = _named("events", {
     "needs.reunited": "Une amie revenue après un moment creux",
     "needs.matter_mentioned": "Un sujet personnel abordé",
     "memory.moment_followed": "Un moment de la vie de quelqu'un, repris",
+    "memory.moment_guided": "La personne a précisé qui reprendrait le sujet",
     "memory.situation_ended": "Une situation de la vie de quelqu'un, finie",
     "shares.shared": "Un fichier envoyé", "shares.expired": "Des fichiers envoyés retirés",
     "attachments.kept": "Une pièce reçue, lue de près",

@@ -324,6 +324,7 @@ def arbitration() -> ArbitrationPolicy:
                         Kind.WAKE: 0.0, Kind.WAKE_JOB: 0.0},
         awaited_rate=1.0,
         focus={Kind.INITIATIVE: agency_c.FOCUS},
+        carriers={Kind.INITIATIVE: agency_c.CARRIERS},
     )
 
 

@@ -56,7 +56,7 @@ se réécrit ni ne s'efface : une correction n'est pas un moment de sa vie.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from typing import Annotated, Any, Literal
 
@@ -635,6 +635,20 @@ class EventNoted(Payload):
     #: sa vraisemblance (0 à 1), d'après d'où elle vient et ce qui en a été dit (``faculties.memory.likelihood``) ;
     #: ``None`` dans un journal plus ancien : la règle de sa nature
     likelihood: float | None = None
+    #: Consigne explicite pour cette occurrence seulement. Le numéro du message ordonne les corrections tardives.
+    wait_for_news: bool = False
+    guidance_source: int = 0
+
+
+class MomentGuided(Payload):
+    """La personne précise qui reprendra le sujet. Ce n'est ni une nouvelle du résultat ni une annulation."""
+
+    event: int
+    thread: int
+    occurrence: int
+    by: str
+    source: int
+    wait_for_news: bool
 
 
 class MomentFollowed(Payload):
@@ -781,6 +795,7 @@ PROMISE_NOTICED = event_type("memory.promise_noticed", OWNER, PromiseNoticed, pu
 PROMISE_RESOLVED = event_type("memory.promise_resolved", OWNER, PromiseResolved, public=True)
 EVENT_NOTED = event_type("memory.event_noted", OWNER, EventNoted, public=True, content=("text",), subjects=_SUBJECTS)
 MOMENT_FOLLOWED = event_type("memory.moment_followed", OWNER, MomentFollowed, public=True, subjects=("by",))
+MOMENT_GUIDED = event_type("memory.moment_guided", OWNER, MomentGuided, public=True, subjects=("by",))
 SITUATION_ENDED = event_type("memory.situation_ended", OWNER, SituationEnded, public=True)
 RESOLVED = event_type("memory.resolved", OWNER, Resolved, public=True, subjects=("about", "by", "teller"))
 EXTRACTION_DEFERRED = event_type("memory.extraction_deferred", OWNER, ExtractionDeferred, public=True,
@@ -809,7 +824,7 @@ class Delicate(Payload):
 DELICATE = event_type("memory.delicate", OWNER, Delicate, public=True, subjects=("person",))
 ALL = (REMEMBERED, BELIEVED, REINFORCED, PROMISE_NOTICED, PROMISE_RESOLVED, EVENT_NOTED, MOMENT_FOLLOWED, SITUATION_ENDED,
        CONSOLIDATED, NIGHT_SORTED, EXTRACTION_DEFERRED, ATTESTED, JOINED, CONFRONTED, REREAD, RESOLVED, DELICATE,
-       RELAYED_READ, RETRACTED, UNSEALED)
+       RELAYED_READ, RETRACTED, UNSEALED, MOMENT_GUIDED)
 
 
 @dataclass(frozen=True, slots=True)
@@ -879,6 +894,15 @@ class LifeEvent:
     #: quand elle l'a noté (0 : un journal d'avant) — une situation commencée il y a deux mois peut n'être dite
     #: qu'aujourd'hui (ADR 0364)
     noted_at: int = 0
+    wait_for_news: bool = False
+    guidance_source: int = 0
+
+    def guided(self, d: MomentGuided) -> LifeEvent:
+        """Même décision dans la tranche et l'archive, y compris si un ancien passage est consolidé en retard."""
+        if (d.thread != self.key or d.occurrence != self.when or d.source <= self.guidance_source
+                or self.told_by != (d.by,) or d.by not in self.about):
+            return self
+        return replace(self, wait_for_news=d.wait_for_news, guidance_source=d.source)
 
     @property
     def key(self) -> int:
@@ -913,7 +937,7 @@ def moment_of(subject: str | None) -> int | None:
 
 def can_raise(ev: LifeEvent, person: str) -> bool:
     """Peut-elle aborder ce sujet d'elle-même avec la personne qui le lui a confié ?"""
-    return bool(ev.text_ref) and not ev.secret and not ev.ended_at and not ev.followed_at \
+    return bool(ev.text_ref) and not ev.secret and not ev.ended_at and not ev.followed_at and not ev.wait_for_news \
         and not ev.vague and set(ev.told_by) == {person} and ev.outcome not in (HAPPENED, CANCELLED, MOVED)
 
 
@@ -943,11 +967,15 @@ def age_words(then: int, now: int) -> str:
 
 
 def life_event_of(seq: int, d: EventNoted, *, followed_at: int = 0, ended_at: int = 0, thread: int = 0,
-                  noted_at: int = 0) -> LifeEvent:
+                  noted_at: int = 0, previous: LifeEvent | None = None) -> LifeEvent:
     """Le moment tel qu'il est gardé, d'après ce qui l'a noté (``noted_at`` : l'instant de l'événement) — une seule
     façon, pour la tranche et l'archive."""
+    keep = (previous is not None and previous.when == d.when and previous.told_by == tuple(d.told_by)
+            and previous.guidance_source >= d.guidance_source)
     return LifeEvent(seq, tuple(d.about), d.when, d.all_day, d.sensitivity, tuple(d.told_by), d.text.ref or "",
-                     d.secret, followed_at=followed_at, ongoing=d.ongoing, importance=d.importance,
+                     wait_for_news=previous.wait_for_news if keep else d.wait_for_news,
+                     guidance_source=previous.guidance_source if keep else d.guidance_source,
+                     secret=d.secret, followed_at=followed_at, ongoing=d.ongoing, importance=d.importance,
                      festive=d.festive, ended_at=ended_at, yearly=d.yearly and not d.ongoing, thread=thread,
                      recurs=d.recurs or 0, felt=tuple(d.felt), empathy=tuple(d.empathy), until=d.until or 0,
                      precision=d.precision, scope=d.scope, shared=d.shared, official=d.official,

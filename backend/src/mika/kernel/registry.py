@@ -81,6 +81,8 @@ class ArbitrationPolicy:
     #: Types dont les sujets concurrents sont départagés avant le cumul, et rang de leurs raisons.
     #: Une raison classée peut porter son propre sujet implicite, sans identifiant dans les arguments.
     focus: Mapping[str, Mapping[str, int]] = field(default_factory=dict)
+    #: Raisons portant une ressource ou une garde, qui à elles seules ne motivent aucun épisode.
+    carriers: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
 
 class Registry:

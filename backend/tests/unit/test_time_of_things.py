@@ -76,7 +76,8 @@ def test_old_moments_replay_unchanged():
         ("", 0, "person", False, None, False, NOW)
     # une ligne de l'archive d'avant, sans les champs nouveaux, se relit à l'identique
     raw = json.dumps({k: v for k, v in asdict(ev).items()
-                      if k not in ("until", "precision", "scope", "shared", "official", "likelihood")})
+                      if k not in ("until", "precision", "scope", "shared", "official", "likelihood",
+                                   "wait_for_news", "guidance_source")})
     assert decode(raw) == ev
 
 
@@ -91,7 +92,7 @@ async def test_a_world_moment_is_nobodys_life():
     s = _noted(MemoryState(), _event(ev), CX)
     assert _life_events(s, CX, ALICE) == ()  # ni la vie d'Alice, qui en parlait
     assert [m.id for m in _ahead(s, CX)] == [5]  # mais elle le voit venir
-    gone = _forget_life(s, NS(data=NS(subject=ALICE)), CX)
+    gone = _forget_life(s, NS(seq=6, data=NS(subject=ALICE)), CX)
     assert _ahead(gone, CX) == ()  # oublier qui le lui a dit l'emporte
 
 

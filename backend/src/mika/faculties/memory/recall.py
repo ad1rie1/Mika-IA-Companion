@@ -1431,6 +1431,8 @@ def _moments(frame: Frame, store: Any, person: str, aud: Audience, p: MemoryPara
     now = frame.now
     shown: list[tuple[c.LifeEvent, Verdict]] = []
     for ev in frame.get(c.LIFE_EVENTS(person)):
+        if ev.wait_for_news and frame.episode and frame.episode.kind == Kind.INITIATIVE:
+            continue
         if ev.ongoing and ev.ended_at:
             keep = ended_lately(ev, now)  # finie : ni redemandée, ni « en ce moment »
         elif ev.ongoing:

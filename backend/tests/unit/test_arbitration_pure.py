@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 
 from mika.app.composition import arbitration
-from mika.contracts import forge, goals, needs, others
+from mika.contracts import agency, forge, goals, needs, others, social
 from mika.kernel.arbitration import Anyone, Candidate, Modulation, pool, sigmoid, thin
 from mika.kernel.guards import Guard
 from mika.kernel.registry import ArbitrationPolicy
@@ -16,6 +16,18 @@ POLICY = ArbitrationPolicy(thresholds={"INITIATIVE": 1.0}, max_rates={"INITIATIV
 
 def no_mod(view):
     return []
+
+
+def test_guards_alone_never_trigger_an_initiative_but_still_carry_a_general_desire():
+    guard = Guard("se raviser", predicate=lambda _: True)
+    carriers = [("agency", Candidate("INITIATIVE", "alice", agency.SECOND_THOUGHTS, 0, guards=(guard,))),
+                ("social", Candidate("INITIATIVE", "alice", social.PRESENT_PERSON, 0, resources=frozenset({"floor"})))]
+    for parts in (carriers, carriers[:1], carriers[1:]):
+        assert not pool(parts, arbitration(), no_mod)
+    for owner, motive in (("needs", Candidate("INITIATIVE", Anyone.ANY, needs.NEED_SOCIAL, 1)),
+                          ("others", Candidate("INITIATIVE", "alice", others.FOLLOW_UP, 4))):
+        row, = pool([*carriers, (owner, motive)], arbitration(), no_mod)
+        assert row.hazard > 0 and row.guards == (guard,) and row.resources == {"floor"}
 
 
 def test_only_the_selected_subject_contributes_to_the_initiative():

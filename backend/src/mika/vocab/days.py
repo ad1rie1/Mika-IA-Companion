@@ -199,6 +199,10 @@ def _period(text: str, now: int, tz: Any, *, named: bool) -> tuple[int, int] | N
     return _month(int(m.group(2)) if m.group(2) else today.year - (month > today.month), month, now, tz)
 
 
+def _previous_evening(hour: int, part: str | None) -> bool:
+    return hour < _PARTS["matin"][0] or (part == "nuit" and hour < _PARTS["nuit"][0])
+
+
 def _moment(word: str, part: str | None, now: int, tz: Any) -> tuple[int, int] | None:
     """Ce jour-là (``hier``, ``lundi``, ``ce``…), à ce moment de la journée, sans dépasser maintenant. ``None`` : il
     n'a pas commencé (« on se voit ce soir ? », dit le matin). Avant cinq heures, la journée d'hier dure encore :
@@ -206,7 +210,7 @@ def _moment(word: str, part: str | None, now: int, tz: Any) -> tuple[int, int] |
     here = local(now, tz)
     today = here.date()
     if word in _THIS:
-        day = today - timedelta(days=here.hour < _PARTS["matin"][0] or (part == "nuit" and here.hour < _PARTS["nuit"][0]))
+        day = today - timedelta(days=_previous_evening(here.hour, part))
     elif word == "hier":
         day = today - timedelta(days=1)
     elif word == "avant-hier":
@@ -220,15 +224,46 @@ def _moment(word: str, part: str | None, now: int, tz: Any) -> tuple[int, int] |
     return (start, min(end, now)) if start < now else None
 
 
+_DAY_OFFSETS = {"avant-hier": -2, "hier": -1, "aujourd'hui": 0, "today": 0, "tonight": 0,
+                "demain": 1, "tomorrow": 1, "apres-demain": 2, "the day after tomorrow": 2}
+_RELATIVE_DAY = re.compile(r"\b(?:" + "|".join(sorted(_DAY_OFFSETS, key=len, reverse=True)) + r")\b")
+
+
+def _calendar_text(text: str) -> str:
+    folded = fold(text)
+    for pattern, said in _ENGLISH:
+        folded = pattern.sub(said, folded)
+    return folded
+
+
+def mentioned_days(text: str, now: int, tz: Any) -> set[date]:
+    """Repères de jour explicites, futurs compris. Plusieurs jours ne désignent pas une occurrence unique.
+
+    Un jour de semaine isolé peut être à venir ou passé. Contrairement à une demande de souvenir, on ne le
+    ramène pas d'office à la semaine précédente.
+    """
+    here = local(now, tz)
+    today = here.date()
+    folded = _calendar_text(text).replace("’", "'")
+    days = {today + timedelta(days=_DAY_OFFSETS[word]) for word in _RELATIVE_DAY.findall(folded)}
+    for match in _WHEN.finditer(folded):
+        if match[1] in _THIS and match[2]:
+            days.add(today - timedelta(days=_previous_evening(here.hour, match[2])))
+    for raw in re.findall(r"\b\d{4}-\d\d-\d\d\b", folded):
+        try:
+            days.add(date.fromisoformat(raw))
+        except ValueError:
+            continue
+    return days
+
+
 def window_of(text: str, now: int, tz: Any, *, named: bool = False) -> tuple[int, int] | None:
     """Le moment passé qu'une phrase désigne, en instants [début, fin) : « lundi matin » (le dernier lundi passé),
     « hier soir », « avant-hier », « ce matin » ; ou une période (ADR 0371) : « la semaine dernière », « le mois
     dernier », « octobre dernier », « il y a deux mois » — ou en anglais (« last week », « two months ago »). ``None`` si elle n'en désigne aucun. Sert à se souvenir
     par le temps — « tu te souviens de ce que je t'ai dit lundi matin ? » ne contient aucun mot du souvenir.
     ``named`` : on lui demande une période (« octobre », « 2025 ») — un mois ou une année nommés seuls comptent."""
-    folded = fold(text)
-    for pattern, said in _ENGLISH:
-        folded = pattern.sub(said, folded)
+    folded = _calendar_text(text)
     for m in _WHEN.finditer(folded):
         if m.group(1) in _THIS and not m.group(2):  # « ce que », « ce truc » : non
             continue

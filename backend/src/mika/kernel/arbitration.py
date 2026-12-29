@@ -176,6 +176,11 @@ def pool(
             added = [part for part in any_parts[kind] if part[1] not in included or part[2] < 0]
             ps.extend(added)
             support[kind, target] = sum(part[2] for part in added)
+        # Après les soutiens ANY : une envie sans cible peut emprunter les gardes d'une adresse présente.
+        # Sans motif, la sigmoïde donnerait encore une chance de partir à une garde seule.
+        carriers = policy.carriers.get(kind)
+        if carriers and all(reason in carriers for _, reason, _ in ps):
+            continue
         cands = [c for _, c in offers]
         evidence = sum(p[2] for p in ps)
         strongest = max((c.evidence for c in cands), default=0.0)

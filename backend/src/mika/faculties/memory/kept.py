@@ -87,7 +87,7 @@ async def kept_from(ex: x.Extraction, frame: Frame, state: MemoryState, store: A
     drafts = await _drafts(ex, frame, state, store, conv, people, shown.known, shown.promises, vectors, p, call_id,
                            moments=designable, passed={i: ev for i, ev in shown.past.items() if i in ids},
                            foreseen={i: f for i, f in shown.foreseen.items() if i in ids}, views=shown.views,
-                           judged=shown.judged)
+                           judged=shown.judged, situations=[i for i, _, _ in shown.situations])
     return drafts + _ended(ex, shown.situations, call_id)
 
 
@@ -283,7 +283,7 @@ async def _drafts(ex: x.Extraction, frame: Frame, state: MemoryState, store: Any
                   moments: dict[int, c.LifeEvent] | None = None,
                   passed: dict[int, c.LifeEvent] | None = None,
                   foreseen: dict[int, Forecast] | None = None, views: Sequence[tuple[int, str, str]] = (),
-                  judged: Mapping[int, tuple[str, bool]] | None = None) -> list[Draft[Any]]:
+                  judged: Mapping[int, tuple[str, bool]] | None = None, situations: Sequence[int] = ()) -> list[Draft[Any]]:
     """Ce qu'elle garde d'une conversation relue, étape par étape et dans cet ordre : ses souvenirs, ses croyances,
     les prévisions, ses avis sur les gens, comment la personne l'appelle (``_called``), les discrétions demandées, ses promesses, les
     moments de leur vie, comment ses moments passés ont tourné, les prévisions passées constatées — puis le plancher
@@ -322,6 +322,10 @@ async def _drafts(ex: x.Extraction, frame: Frame, state: MemoryState, store: Any
     drafts += _asked_discretions(k, known_ids, call_id)
     if not conv.relayed:  # ce qu'on se promet entre soi n'est pas une promesse d'elle (ADR 0120)
         drafts += await _promised(k, state, promises, vectors, p, call_id)
+    if ex.suivis:
+        # Une situation qui dure peut recevoir une consigne, sans devenir un report possible.
+        eligible = {i: state.events[i] for i in situations if i in state.events and state.events[i].ongoing}
+        drafts += _guidance(k, {**(moments or {}), **eligible})
     drafts += await _events(k, state, vectors, p, call_id, moments or {})
     drafts += _outcomes(ex, frame, store, conv, people, passed or {}, p, k.provenance, call_id,
                         upcoming={i: ev for i, ev in (moments or {}).items() if not ev.ongoing})
@@ -916,6 +920,39 @@ async def _already_promised(store: Any, vectors: Any, frame: Frame, to: str, tex
                for (said,) in store.query_mind(select(t.c.text).where(t.c.id.in_(chunk)).order_by(t.c.id)))
 
 
+def _instruction(k: KeepContext, note: x.XConsigne | None, about: tuple[str, ...],
+                 told_by: tuple[str, ...]) -> dict[str, Any]:
+    """Le sens vient de la relecture. La preuve vient de la personne, en privé et dans le passage traité."""
+    if not note or k.conv.room or k.conv.relayed or len(told_by) != 1 or told_by != k.conv.persons:
+        return {}
+    line = k.lines.get(note.message)
+    if (not line or not line.person or line.person != told_by[0] or line.person not in about
+            or line.unkept or line.aside or line.lie or line.work or line.floor or line.veiled
+            or not note.extrait.strip() or " ".join(note.extrait.split()) not in " ".join(line.text.split())):
+        return {}
+    return {"wait_for_news": note.initiative == "attendre", "guidance_source": line.seq}
+
+
+def _guidance(k: KeepContext, moments: dict[int, c.LifeEvent]) -> list[Draft[Any]]:
+    """Seul un numéro montré à la relecture peut être précisé. Une ancienne source ne défait pas la suivante."""
+    latest: dict[int, x.XSuivi] = {}
+    for note in k.ex.suivis:
+        ev = moments.get(note.numero)
+        if not ev or ev.ended_at or ev.outcome or ev.yearly:
+            continue
+        if not _instruction(k, note, ev.about, ev.told_by) or note.message <= ev.guidance_source:
+            continue
+        prior = latest.get(ev.id)
+        if prior is None or note.message > prior.message:
+            latest[ev.id] = note
+    return [_guide(moments[i], note.message, note.initiative == "attendre") for i, note in sorted(latest.items())]
+
+
+def _guide(ev: c.LifeEvent, source: int, wait: bool) -> Draft[Any]:
+    return c.MOMENT_GUIDED.draft(event=ev.id, thread=ev.key, occurrence=ev.when, by=ev.told_by[0],
+                                 source=source, wait_for_news=wait, dedupe_key=f"suivi:{ev.key}:{ev.when}:{source}")
+
+
 async def _events(k: KeepContext, state: MemoryState, vectors: Any, p: MemoryParams, call_id: str,
                   moments: dict[int, c.LifeEvent] | None = None) -> list[Draft[Any]]:
     """Ce qui va arriver dans la vie de quelqu'un : daté, à venir ; ou une
@@ -956,24 +993,26 @@ async def _events(k: KeepContext, state: MemoryState, vectors: Any, p: MemoryPar
             # un moment est celui de quelqu'un, qu'elle vit à travers lui (un moment partagé, ADR 0084) : ce qu'elle
             # dit vivre seule n'en est pas un — sa propre vie, ce sont ses buts, ses projets et son journal
             continue
-        if not ev.en_cours and (cues.task_words(ev.texte) or any(
+        sources, told_by, cited = k.provenance(ev.messages)
+        world = bool(ev.monde)
+        about = () if world else k.concerned(ev.personnes)
+        guidance = _instruction(k, ev.suivi, about, told_by) if ev.suivi and ev.suivi.message in ev.messages else {}
+        # La demande de nouvelles et le moment lui-même peuvent partager une source. Une promesse de la
+        # tenir ne doit pas faire disparaître le moment sur lequel la personne peut encore changer d'avis.
+        if not ev.en_cours and (cues.task_words(ev.texte) or not guidance and any(
                 (not seqs or not ev.messages or set(seqs) & set(ev.messages)) and same_task(ev.texte, text, k.names)
                 and same_day(frame, at, due) for text, seqs, due in tasks)):
             continue  # une chose à faire (une promesse, un rappel), pas un moment de sa vie
-        sources, told_by, cited = k.provenance(ev.messages)
         pieces = pieces_of(ev.pieces, ev.messages, k.lines)
-        world = bool(ev.monde)
         if world and not told_by:
             continue  # un moment du monde est toujours dit par quelqu'un (on peut l'oublier avec lui)
-        # le monde n'est la vie de personne : un nom qu'on y lit ne devient pas une mention
-        about = () if world else k.concerned(ev.personnes)
         sens = max(x.sensitivity(ev.sensibilite, has_person=not world), int(Sensitivity.ANODYNE))
         why = k.secret_of(ev.secret, cited, sens, ev.texte)
         nature = (lk.OFFICIAL if ev.date_officielle else
                   lk.FIRST_HAND if told_by and about and set(told_by) <= set(about) else lk.REPORTED)
         # ce qu'elle a vu de qui l'annonce : reporté, annulé trop souvent, moins sûr (ADR 0086)
         track = state.track.get(told_by[0]) if len(told_by) == 1 else None
-        extra = dict(until=until, precision=precision, scope=c.WORLD if world else c.PERSON_SCOPE,
+        extra = dict(**guidance, until=until, precision=precision, scope=c.WORLD if world else c.PERSON_SCOPE,
                      shared=bool(ev.partage or ev.sur_elle) and not world, official=bool(ev.date_officielle),
                      likelihood=lk.likelihood(nature, ev.probabilite, p, track))
         if any(set(a) & set(about) and same_day(frame, t, at) and cues.same_moment(ev.texte, n, names)
@@ -1016,6 +1055,11 @@ async def _events(k: KeepContext, state: MemoryState, vectors: Any, p: MemoryPar
                 felt=facets(ev.ressenti) or again.felt,
                 empathy=facets(ev.mon_ressenti) or again.empathy, **extra))
             continue
+        # Une nouvelle occurrence ne déplace pas rétroactivement celle d'un jour passé. Un report explicite
+        # reste possible par le numéro montré à la relecture (branche « moved » ci-dessus).
+        if (twin is not None and not ev.en_cours and not twin.ongoing and not twin.vague
+                and frame.local(twin.when).date() < min(frame.local().date(), frame.local(at).date())):
+            twin = None
         if twin is not None and not ev.en_cours and abs(twin.when - at) >= DAY // 2 and not cues.same_moment(
                 ev.texte, store.content([twin.text_ref]).get(twin.text_ref) or "", names):
             # à une autre date, une ressemblance ne suffit pas à dire « reporté » : il faut les mêmes mots (« son
@@ -1030,6 +1074,11 @@ async def _events(k: KeepContext, state: MemoryState, vectors: Any, p: MemoryPar
             twin = None
         if twin is not None and (ev.en_cours or abs(twin.when - at) < DAY // 2):
             if not (told_by and set(told_by) <= set(about) and not set(twin.told_by) <= set(twin.about)):
+                if (guidance and twin.told_by == told_by and not twin.outcome and not twin.ended_at
+                        and guidance["guidance_source"] > twin.guidance_source
+                        and (twin.ongoing or same_day(frame, twin.when, at))):
+                    drafts.append(_guide(twin, guidance["guidance_source"], guidance["wait_for_news"]))
+                    continue
                 if ev.en_cours and twin.ongoing and not twin.ended_at and told_by and cited:
                     # une situation redite dure toujours, et il vient d'en être question : elle se suit de nouveau
                     # (ADR 0364) — la relecture en juge, là où les mots du message ne la reprenaient pas. Il faut

@@ -465,6 +465,21 @@ async def test_only_a_relevant_private_question_can_reopen_curiosity():
         assert QUESTION not in await shown(msg, audience=audience)
     assert QUESTION not in await shown(msg, kind=Kind.INITIATIVE)
     assert QUESTION not in await shown(msg, at=now + 21 * DAY)
+
+    # Un détail de sa persona ou un mot propre au parcours peut retrouver le fil, sans divulguer la réflexion.
+    detailed = replace(drawing, line="Le dessin — gravure, esquisses")
+    state = replace(first, interests=first.interests.set(DRAWING, detailed))
+    assert QUESTION in await shown("Côté gravure, où en es-tu ?", state=state)
+    data["10.result"] = "La lisibilité du code permet de tracer cette courbe."
+    by_topic = "Côté code, où en es-tu en ce moment ?"
+    assert QUESTION in await shown(by_topic)
+    assert data["10.result"] not in await shown(by_topic)
+    assert QUESTION not in await shown("Tu connais le code de la porte ?")
+    assert QUESTION not in await shown(by_topic, audience=replace(private, room="café"))
+    assert QUESTION not in await shown(by_topic, at=now + 21 * DAY)
+    private_path = replace(first, interests=first.interests.set(DRAWING, replace(drawing, about=("user_2",))))
+    assert QUESTION not in await shown(by_topic, state=private_path)
+    assert QUESTION not in await shown(by_topic, state=both)  # même résultat lié aux deux parcours
     friend = replace(first.interests[DRAWING], about=("user_2",))
     other = replace(first, interests=first.interests.set(DRAWING, friend))
     assert QUESTION not in await shown(msg, state=other)

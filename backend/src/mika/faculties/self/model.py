@@ -36,10 +36,19 @@ from mika.kernel.frame import Frame
 from mika.kernel.language import quoted
 from mika.kernel.prompt import SectionBody
 from mika.vocab.episodes import CONVERSATIONAL, Kind
-from mika.vocab.interests import ASLEEP, PERSONA, InterestView, asked_subject, same_topic, subject_of
+from mika.vocab.interests import (
+    ASLEEP,
+    CURIOSITY,
+    PERSONA,
+    InterestView,
+    asked_subject,
+    same_topic,
+    subject_of,
+    topic_words,
+)
 from mika.vocab.lineage import admits
 from mika.vocab.phrasebook import phrase
-from mika.vocab.words import addresses_her
+from mika.vocab.words import addresses_her, stems
 
 #: ses marques gardées : au plus tant, et pas plus vieilles que tant de jours
 RECORD_KEPT = 400
@@ -200,6 +209,27 @@ async def _passions(s: SelfState, frame: Frame, ports: Mapping[str, Any]) -> lis
     return [*passion_lines([i for i in views if i.key not in threads], labels), *threads.values()]
 
 
+def _by_experience(options: Sequence[InterestView], subject: str, now: int, store: Any) -> list[InterestView]:
+    """Un indice dans ses propres lectures peut retrouver le fil, sans citer les notes à son interlocuteur.
+
+    Ne comparer que les parcours déjà admissibles. Une allusion partielle ou commune à plusieurs pistes ne
+    suffit pas. Les mots de la question sur ses goûts ne désignent pas, à eux seuls, un sujet.
+    """
+    wanted = stems(" ".join(topic_words([subject]))) - CURIOSITY - stems(
+        "côté moment aimes aime plaît plaisent plaisait goûts préfère about like love lately currently")
+    if not wanted:
+        return []
+    refs = {i.key: [ref for step in (*i.earlier, i.latest)
+                    for ref in (step.result_ref, step.question_ref, step.reflection_ref) if ref]
+            for i in options if i.latest and i.latest.open_question(now)}
+    if not refs:
+        return []
+    texts = store.content(list(dict.fromkeys(r for group in refs.values() for r in group)))
+    found = [i for i in options if i.key in refs and any(
+        wanted <= stems(" ".join(topic_words([texts[r]]))) for r in refs[i.key] if texts.get(r))]
+    return found if len(found) == 1 else []
+
+
 def _threads(views: Sequence[InterestView], labels: Mapping[str, str], frame: Frame, store: Any) -> dict[str, str]:
     """Les mots du message retrouvent des sujets. Elle juge de leur pertinence, y compris en cas d'ambiguïté."""
     ep, audience = frame.episode, frame.audience
@@ -218,8 +248,11 @@ def _threads(views: Sequence[InterestView], labels: Mapping[str, str], frame: Fr
     if not addresses_her(message):
         return {}
     subject = asked_subject(message)
-    matched = [(subject_of(i.line or labels.get(i.key, "")), i) for i in options]
-    chosen = [(label, i) for label, i in matched if label and same_topic(label, subject)]
+    matched = [(i.line or labels.get(i.key, ""), i) for i in options]
+    chosen = [(subject_of(line), i) for line, i in matched if line and same_topic(line, subject)]
+    if not chosen:
+        found = _by_experience([i for line, i in matched if line], subject, frame.now, store)
+        chosen = [(subject_of(line), i) for line, i in matched if i in found]
     if not chosen or len(chosen) > PASSIONS_SHOWN:
         return {}
     if len(chosen) > 1 and any(i.about or i.origin != PERSONA for _, i in chosen):

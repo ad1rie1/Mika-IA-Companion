@@ -48,7 +48,9 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   Un article lu pour un travail commandé reste hors de ces pistes. Dans une recherche née d'un signal public,
   la lecture peut donner une piste nouvelle, alors qu'un intérêt déjà constitué attend son propre bilan.
   En privé, sur un sujet explicite, elle peut retrouver ensemble son goût confirmé et sa question
-  ouverte, sans les hypothèses ni ses réflexions de méthode (ADR 0407, 0408). Son récit public peut
+  ouverte, sans les hypothèses ni ses réflexions de méthode (ADR 0407, 0408). La description entière de l'intérêt
+  puis les mots d'un parcours ouvert peuvent retrouver le fil. Les textes consultés pour ce rapprochement
+  restent soumis aux restrictions de personne et d'audience (ADR 0412). Son récit public peut
   évoquer les inflexions de ses lectures sur les sujets de sa persona, sans citer ses notes. Son journal
   reprend les changements du jour sans décompter les jours de silence. L'oubli d'une personne
   retire avec l'intérêt ce qui en est né. Aucun de ces textes ne modifie les traits de sa persona.
