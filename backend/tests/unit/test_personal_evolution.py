@@ -827,3 +827,20 @@ def test_a_short_hope_can_be_tested_once_after_rest_only_if_she_chooses_to_revis
     assert not _interests(after, cx(frame.now + DAY))[0].review
     assert len(after.interests[DRAWING].path) == 2
     assert after.interests[DRAWING].feeds == learned.interests[DRAWING].feeds
+
+
+def test_withdrawing_with_the_same_result_does_not_make_its_document_new_again():
+    first = _read(persona(DRAWING), 10, 0, hope=Content(ref="hope"))
+    second = _read(first, 11, 3, lesson=Content(ref="lesson"), hope=Content(ref="next"))
+    key = reading_key("rss:dessin", "plume")
+    page = event(rss_c.READ, T0, 100, source="rss:dessin", ref="plume", depth="article", title=Content(ref="title"))
+    pending = read_article(second, page, cx())
+    assert pending.leads
+    after = _read(pending, 12, 6, direction="", readings=((120, key),), retract_lesson=True)
+    view, = _interests(after, cx(T0 + 6 * DAY))
+    assert not after.leads and read_article(after, page, cx()) == after
+    assert view.latest.readings == ((11, 11),) and view.latest.withdrawal_readings == ((120, key),)
+    assert key in view.documents and not view.review
+    for doc, new in ((key, False), (14, True)):
+        tried = _read(after, 13, 9, lesson=Content(ref="again"), readings=((130, doc),))
+        assert bool(_interests(tried, cx(T0 + 9 * DAY))[0].review) == new

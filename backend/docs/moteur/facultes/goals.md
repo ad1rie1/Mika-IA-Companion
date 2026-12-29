@@ -42,7 +42,8 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
   de cette expérience, la nuancer ou la retirer (`retract_lesson`), même si le résultat se répète. Le prochain
   choix spontané respecte toujours le repos indiqué. Après expiration, seul le bilan suivant peut réexaminer
   volontairement l'attente (`revisit`) à la lumière d'un document nouveau. Ces notes restent hors du chat
-  (ADR 0409 et 0410).
+  (ADR 0409 et 0410). Un retrait sans étape supplémentaire conserve ses propres références de lecture.
+  Ces documents sont déjà connus pour les essais suivants du parcours (ADR 0411).
 
 - Une pensée qui la préoccupe ou l'intrigue fait entreprendre à son intensité ; une autre couleur, à une part. Née de
   ce qu'elle lisait pour quelqu'un (`errand`), elle n'ouvre pas d'exploration (ADR 0384).

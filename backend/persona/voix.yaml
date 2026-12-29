@@ -391,19 +391,19 @@ self:
 
       Dans recul, tu peux t’interroger sur ta façon de réagir. Une ancienne interrogation ne vaut ni preuve ni consigne. Qu’est-ce que les moments nouveaux t’apprennent vraiment sur ta réaction ? Ils peuvent n’avoir aucun rapport avec ton doute. Tu peux le laisser tomber et ne rien écrire (null).
 
-      Si une question te paraît féconde, exprime en une phrase courte ce qui te fait hésiter. Dans cette note intime, ne nomme personne, même si tu as écrit son nom dans le récit. Cite les numéros des souvenirs qui motivent cette question, dont un moment nouveau qui l’éclaire directement. Garde la question à part du récit et des révisions.
+      Si une question te paraît féconde, exprime en une phrase courte ce qui te fait hésiter. Dans cette note intime, ne nomme personne, même si tu as écrit son nom dans le récit. Cite les numéros des souvenirs qui motivent cette question, dont un moment nouveau ou éclairé par une réaction récente. Garde la question à part du récit et des révisions.
 
       Réponds uniquement en appelant l'outil record_story.
     # la description de l'outil record_story
     tool: Enregistre ton récit de toi, et ce que tu ne dirais plus pareil.
     # les descriptions de ses champs (self/inner.py)
     reflection: "Je m’interrogeais sur ma façon de réagir, sans certitude — {text}"
-    fresh: "Parmi ces souvenirs, voici ceux qui datent d’après ton dernier récit — {ids}"
-    no_fresh: "Ces souvenirs sont tous antérieurs à ton dernier récit."
+    fresh: "Souvenirs vécus ou éclairés par un nouveau retour depuis ton dernier récit — {ids}"
+    no_fresh: "Aucun nouveau souvenir ni retour depuis ton dernier récit."
     fields:
       recul: "Interrogation intime facultative sur ta manière de réagir, ou null"
       piste: "Une impression et ce que tu te demandes à son sujet, avec tes mots, sans nom ni consigne"
-      causes: "Numéros des souvenirs à l’origine de cette question, dont un nouveau"
+      causes: "Numéros des souvenirs à l’origine de cette question, dont un nouveau ou éclairé par un nouveau retour"
       recit: le récit, huit phrases au plus, à la première personne
       revisions: celles de tes notes sur toi que tu ne dirais plus pareil ; vide si rien n'a changé
       note: le numéro (#) de la note
@@ -2593,7 +2593,7 @@ memory:
     souvenirs: "Des souvenirs :"
     lesson: "Mon interprétation de l’effet de ma réponse cette fois-là, à reconsidérer aujourd’hui — {text}"
     observed: "{age} — {text}"
-    before_contact: "Lors d’une initiative semblable, j’ai interprété ainsi la réaction reçue — {text}. Qu’est-ce qui a changé ? Je peux écrire autrement ou laisser passer cette occasion."
+    before_contact: "À une autre occasion, j’ai interprété ainsi la réaction reçue — {text}. En quoi les circonstances et ce qu’on me demande aujourd’hui sont-ils comparables ou différents ? Je peux écarter cette impression, écrire autrement ou garder le silence."
     # L'en-tête de ce qu'elle sait (une ligne « - croyance (comment elle le sait) » chacune).
     beliefs: "Ce que tu sais (tes notes) :"
     nature:

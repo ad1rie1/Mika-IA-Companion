@@ -33,6 +33,7 @@ from mika.faculties.self.narrative import (
     known_names,
     lived_through,
     notes,
+    record_story,
     remembered,
     strongest,
     what_she_knows,
@@ -81,14 +82,16 @@ def _narrated(s: SelfState, e, cx) -> SelfState:
 @SELF.reducer(*memory_c.WITHDRAWING)
 def _sources_withdrawn(s: SelfState, e, cx) -> SelfState:
     """Il suit ses sources (ADR 0082) : l'une devenue secrète le fait taire jusqu'à sa réécriture ; devenue une
-    confidence, il se réécrit, et ne revient d'ici là qu'à qui la lui a dite (ADR 0401) ; un souvenir démenti ou
-    remplacé le fait réécrire. Une note sur elle qui change, non : c'est lui qui l'a souvent changée, et il se
+    confidence, il se réécrit, et ne revient d'ici là qu'à qui la lui a dite (ADR 0401). Un démenti le suspend,
+    un remplacement le fait réécrire. Une note sur elle qui change, non : c'est lui qui l'a souvent changée, et il se
     réécrit déjà quand elle change d'avis."""
     gone = memory_c.withdrawals(e.type.name, e.data, e.seq)
     if not gone or s.inner.lineage is None:
         return s
     private = {w.item for w in gone if w.reason in memory_c.PRIVATE_REASONS} & {*s.inner.lineage.sources}
     changed = {w.item for w in gone if w.reason in (memory_c.SUPERSEDED, memory_c.CONTESTED)} & {*s.inner.sources}
+    if e.type == memory_c.RETRACTED and (changed or e.data.item in s.inner.lineage.sources):
+        return replace(s, inner=replace(s.inner, stale=True, masked=True))
     if not private and not changed:
         return s
     secret = {w.item for w in gone if w.reason == memory_c.SECRET} & private
@@ -193,8 +196,18 @@ def inner_changes(s: SelfState, frame: Frame, p: SelfParams) -> float:
     """Ce qui l'a changée depuis son récit intime ; ce qu'elle y a revu d'elle n'en est pas : il se relancerait
     lui-même."""
     o = s.inner
-    return changes_since(s, frame, p, Since(o.at, o.souvenirs, o.self_beliefs, o.changes + s.revised - o.revised,
-                                            o.lived, o.knows, o.interests))
+    changes = changes_since(s, frame, p, Since(o.at, o.souvenirs, o.self_beliefs, o.changes + s.revised - o.revised,
+                                               o.lived, o.knows, o.interests))
+    # Un souvenir neuf compte déjà. Seule une réaction ultérieure sur une source du récit peut s'y ajouter.
+    if o.sources and o.keeper and o.keeper == keeper_of(frame):
+        changes += sum(1 for item, at, _ in frame.get(memory_c.FEEDBACK_TO(o.keeper))
+                       if item in o.sources and at > o.at)
+    return changes
+
+
+def _fresh(m: Matter, since: int) -> set[int]:
+    """Les mêmes preuves pour le texte montré et pour la question qui en revient."""
+    return {k.id for k in m.told if k.born_at > since} | {i for i, at, _ in m.feedback if at > since}
 
 
 def prompt_of(m: Matter, frame: Frame, previous: str | None, reflection: str | None = None,
@@ -208,7 +221,8 @@ def prompt_of(m: Matter, frame: Frame, previous: str | None, reflection: str | N
         lines.append(phrase("self.inner.feedback", id=item, age=memory_c.age_words(at, frame.now),
                             text=quoted(neutral(text))))
     if since:
-        fresh = ", ".join(f"#{k.id}" for k in m.told if k.born_at > since)
+        recent = _fresh(m, since)
+        fresh = ", ".join(f"#{k.id}" for k in m.told if k.id in recent)
         lines += [phrase("self.inner.fresh", ids=fresh) if fresh else phrase("self.inner.no_fresh"), ""]
     lines += around(changes=m.changes, passions=m.passions, knows=m.knows, lived=m.lived, felt=m.felt,
                     opinions=[k.text for k in m.opinions])
@@ -330,7 +344,7 @@ def _reflection(note: Reflection | None, m: Matter, inner: Inner, frame: Frame,
         return None, ()
     shown = {k.id: k for k in m.told}
     sources = tuple(dict.fromkeys(note.souvenirs))
-    if not set(sources) <= shown.keys() or not any(shown[i].born_at > inner.at for i in sources):
+    if not set(sources) <= shown.keys() or not _fresh(m, inner.at).intersection(sources):
         return None, ()
     text = " ".join(untagged(visible(note.piste)).split())
     if not text or mentions(text, [*known_names(frame), frame.get(identity_c.IDENTITY(keeper)).name]):
@@ -355,7 +369,7 @@ def _reread(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame) -> t
 # ── Quand elle l'écrit ────────────────────────────────────────────────────
 
 
-@SELF.process("self.confide", wake_on=[*STIRRING], catch_up=CatchUp.ONCE, max_quantum_s=6 * 3600)
+@SELF.process("self.confide", wake_on=[*STIRRING, memory_c.REINFORCED], catch_up=CatchUp.ONCE, max_quantum_s=6 * 3600)
 class Confide:
     def __init__(self) -> None:
         self.retry_at = 0
@@ -400,7 +414,7 @@ class Confide:
         voice = VoiceProvenance(call_id=request.call_id, persona_hash=persona.hash, role="narrative",
                                 model=response.model)
         reflection, sources = _reflection(story.recul, m, state.inner, frame, keeper)
-        await ctx.emit(
+        await record_story(ctx,
             c.INNER_NARRATED.draft(
                 reflection=reflection, reflection_sources=sources,
                 text=Content.of(text, level=int(Sensitivity.PERSONAL)), voice=voice, keeper=keeper,

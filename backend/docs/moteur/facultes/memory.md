@@ -30,15 +30,21 @@ peut entendre.
   témoin qui se corrige remplacent une croyance ; une source moins sûre conteste seulement. Celle qui en précise une
   autre (`refines`) la remplace sans la démentir : ni confusion, ni doute, ni changement d'avis (ADR 0382).
 
-## La consolidation (ADR 0111, 0153, 0224, 0409, 0410)
+## La consolidation (ADR 0111, 0153, 0224, 0409, 0410, 0411)
 
 - Dans un fil privé, la relecture peut proposer une hypothèse sur l'effet d'une intervention. La réaction entière
   et les deux numéros sont vérifiés. La dernière intervention peut servir de contexte à la fenêtre suivante.
   Les échanges relayés, professionnels ou secrets restent exclus. Un renforcement peut ajouter une observation
-  différente. Les 64 références récentes suivent l'ordre des réactions. Leur texte reste effaçable.
+  différente. Des réactions distinctes restent identifiables même avec un résumé commun dans une seule
+  extraction. Les 64 références récentes suivent l'ordre des réactions. Leur texte reste effaçable.
+- Lors d'une reprise, `retry.py` vérifie les sources déjà inscrites, masque les messages protégés ou démentis
+  et filtre les renforcements répétés. Le téléphone passe par ce même contrôle. Le contexte seul ne constitue
+  jamais une preuve nouvelle. Une citation mixte conserve les messages du passage en cours.
 - Le rappel et la recherche volontaire rattachent jusqu'à deux observations aux souvenirs autorisés pour la
-  même personne. Une initiative privilégie les souvenirs récents du même motif et du même sujet dans son budget
-  habituel, sauf engagement dû ou annonce. La provenance du fragment cite chaque réaction montrée.
+  même personne. Une initiative privilégie son fil, puis les moments de première main de même motif dont les
+  intitulés se recoupent par les mots ou le sens. L’index sémantique compare seulement les moments autorisés.
+  Les gardes ne comptent pas. Le modèle juge la pertinence de la comparaison.
+  Le budget reste inchangé. Engagements dus et annonces restent exclus. Le fragment cite chaque réaction montrée.
   Une rétractation du souvenir ou un oubli retire aussi les références.
 
 - **Un souvenir dit s'il a été vécu** (`Remembered.lived`) : dit dans une conversation, pas lu ailleurs. L'attention

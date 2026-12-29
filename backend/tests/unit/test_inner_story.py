@@ -25,9 +25,11 @@ from mika.faculties.memory.hindsight import revised
 from mika.faculties.self import SelfState
 from mika.faculties.self.inner import (
     Confide,
+    Reflection,
     XRevision,
     _forgot_someone,
     _narrated,
+    _reflection,
     _sources_withdrawn,
     gather,
     inner_changes,
@@ -193,7 +195,8 @@ def test_it_follows_its_sources_but_not_the_notes_it_changes_itself():
     hushed = _sources_withdrawn(s, event(mc.ATTESTED.draft(item=12, secret=True, told_by=(INES,)), 42), None)
     assert hushed.inner.masked and hushed.inner.stale
     denied = _sources_withdrawn(s, event(mc.RETRACTED.draft(item=12), 43), None)
-    assert denied.inner.stale and not denied.inner.masked
+    assert denied.inner.stale and denied.inner.masked
+    assert not story_ref(denied, INES, private(INES), Close())
     gone = _forgot_someone(s, NS(data=NS(subject=INES)), None)
     assert gone.inner.masked and gone.inner.stale
 
@@ -270,7 +273,8 @@ async def write(response: LLMResponse, *, frame=None, db: Store | None = None,
                 state: SelfState | None = None) -> tuple[Voice, list]:
     emitted: list = []
 
-    async def emit(*drafts):
+    async def emit(*drafts, guard):
+        assert mc.WITHDRAWAL_SEQ in guard.reads
         emitted.extend(drafts)
 
     voice = Voice(response)
@@ -413,3 +417,27 @@ def test_what_someone_does_for_her_changes_who_she_says_she_is(tmp_path):
     assert "RÉCIT-DE-TOUS" in seen["user_2"] and "RÉCIT-INTIME" not in seen["user_2"]
     assert [tuple(row) for row in changes] == [(ALONE, "J'aime qu'on reste avec moi.", 0)]
     assert sum(r.role == "narrative" and bool(r.tools) for r in llm.calls) == 1  # ce qu'elle y a revu ne le relance pas
+
+
+def test_a_recent_reaction_can_change_her_mind_once_even_when_the_memory_is_old():
+    class Revisit(Close):
+        def get(self, key):
+            if key == mc.FEEDBACK_TO(INES):
+                return ((13, NOW - HOUR, "feedback"),)
+            return super().get(key)
+
+    frame, db = Revisit(), her_life()
+    db.texts["feedback"] = "Ma proposition a pu lui mettre la pression."
+    remember(db, 13, "J'ai proposé un calendrier de préparation.", INES, at=NOW - DAY)
+    m = gather(frame, db, SelfState(), P, INES)
+    assert m.feedback == [(13, NOW - HOUR, db.texts["feedback"])]
+    inner = Inner("intime", NOW - 2 * HOUR, INES, (INES,), m.lineage, (13,),
+                  knows=frame.known, interests=tuple((i.key, i.level) for i in frame.views))
+    assert inner_changes(SelfState(inner=inner), frame, P) == 1
+    assert "dernier récit — #13" in prompt_of(m, frame, None, since=inner.at)
+    note = Reflection(piste=DOUBT, souvenirs=[13])
+    assert _reflection(note, m, inner, frame, INES)[1] == (13,)
+    assert not _reflection(Reflection(piste=DOUBT, souvenirs=[12]), m, inner, frame, INES)[1]
+    later = replace(inner, at=NOW)
+    assert inner_changes(SelfState(inner=later), frame, P) == 0
+    assert not _reflection(note, m, later, frame, INES)[1]

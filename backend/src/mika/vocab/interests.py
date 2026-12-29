@@ -82,6 +82,8 @@ class Exploration:
     retract_lesson: bool = False
     horizon_days: int | None = None
     pull: float | None = None
+    #: Lectures du retrait ultérieur, distinctes des preuves du premier bilan.
+    withdrawal_readings: tuple[tuple[int, int], ...] = ()
 
     @property
     def horizon(self) -> int:

@@ -32,7 +32,7 @@ from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.projections import Items
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.model import FORESIGHT, KEPT, PROMISES, SLIPPED
-from mika.faculties.self.narrative import _narrated
+from mika.faculties.self.narrative import Narrate, _narrated
 from mika.faculties.self.narrative import _sources_withdrawn as narrative_sources_withdrawn
 from mika.faculties.social.faculty import SOCIAL, SocialState, _portrait_sources, _profiled
 from mika.kernel.clock import DAY, MINUTE, US
@@ -325,4 +325,34 @@ def test_what_was_written_from_a_denied_item_is_rewritten_without_it():
     portrait = _portrait_sources(portrait, ev(denied, 10), cx)
     narrated = narrative_sources_withdrawn(narrated, ev(denied, 10), cx)
     assert portrait.profiles[ALICE].stale and not portrait.profiles[ALICE].masked
-    assert narrated.narrative_stale and not narrated.narrative_masked
+    assert narrated.narrative_stale and narrated.narrative_masked
+
+
+def test_a_denial_during_writing_also_blocks_the_not_yet_published_story(tmp_path):
+    kernel, clock, _, _ = build(tmp_path, Script(), start=START)
+
+    async def main():
+        await boot(kernel)
+        mind = kernel.mind
+        try:
+            text = "J’ai donné une conférence sur les papillons de nuit."
+            item = await _genesis(kernel, mc.REMEMBERED.draft(text=Content.of(text), sensitivity=0))
+            frame = mind.frame()
+
+            async def call(request):
+                assert text in request.messages[-1].content
+                done = await perform(kernel, "memory.dementir", _form(item=item), by=OPERATOR)
+                assert done.ok
+                return NS(text="J’aime parler devant un public.", model="test")
+
+            async def emit(*drafts, guard):
+                await mind.append(drafts, emitter="self", correlation="récit", basis=frame.root, guard=guard)
+
+            await Narrate().run(NS(frame=frame, state=frame.state("self"), ports=kernel.ports,
+                                   llm=NS(call=call), run_id="récit", emit=emit))
+            assert _status(kernel, item) == mc.RETRACTED_STATUS
+            assert not mind.frame().state("self").narrative_ref
+        finally:
+            await kernel.stop()
+
+    run_virtual(clock, main)

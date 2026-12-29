@@ -513,6 +513,41 @@ def test_a_partial_output_keeps_what_is_valid_and_an_operator_can_have_it_read_a
     assert "Je déménage à Lyon en novembre !" in calls[-1].messages[-1].content
 
 
+def test_a_denial_during_a_phone_retry_prevents_relearning_from_the_same_message(tmp_path):
+    def revised(prompt):
+        got = lea_moves(prompt)
+        got["croyances"][0]["texte"] = "Léa prévoit de quitter son appartement."
+        return got
+
+    class Interrupted(Model):
+        async def __call__(self, req):
+            if req.role == "extract" and len(extracts(self)) == 1:
+                # La console reçoit le démenti quand le modèle est déjà en train de relire le passage.
+                belief, = journal(self.kernel, mc.BELIEVED)
+                done = await perform(self.kernel, "memory.dementir",
+                                     {FIXED_FIELD: ["item"], "item": [str(belief.seq)]}, by="user_1")
+                assert done.ok
+                self.extract = revised
+            return super().__call__(req)
+
+    async def scenario(kernel, desk, phone, model):
+        model.kernel = kernel
+        await desk.inbox("user_1", {"messages": [message(1, "Je déménage à Lyon en novembre !")]})
+        await sleep(30 * MINUTE)
+        row, = queue(kernel)
+        done = await perform(kernel, "memory.reprendre", {FIXED_FIELD: ["key"], "key": [str(row["key"])]},
+                             by="user_1")
+        assert done.ok
+        await sleep(2 * MINUTE)
+        assert len(extracts(model)) == 2 and not queue(kernel)
+        belief, = journal(kernel, mc.BELIEVED, mc.ATTESTED)
+        denied, = journal(kernel, mc.RETRACTED)
+        assert belief.seq == denied.data.item
+        assert journal(kernel, mc.EXTRACTION_DEFERRED)[-1].data.status == mc.RETRY_RESOLVED
+
+    live(tmp_path, scenario, model=Interrupted(lea_moves_and_a_broken_belief))
+
+
 def test_forgetting_the_sender_erases_a_reading_waiting_in_the_queue(tmp_path):
     model = Down(lea_moves, down=99)
 

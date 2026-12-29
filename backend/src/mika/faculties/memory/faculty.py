@@ -97,7 +97,10 @@ def initiative_scopes(reasons: Collection[str], subject: str | None) -> tuple[in
     """Même motif autour du même sujet. Un envoi dû ou une annonce reste indépendant de ces interprétations."""
     if not reasons or (agency_c.OWED | agency_c.INFORMS).intersection(reasons):
         return ()
-    return tuple(sorted({h64("initiative", reason, subject or "") for reason in reasons if reason}))
+    motives = set(reasons) - agency_c.CARRIERS - {""}
+    # L'envie générale de parler peut soutenir une attention précise sans en devenir le sujet.
+    focused = motives.intersection(agency_c.FOCUS)
+    return tuple(sorted(h64("initiative", reason, subject or "") for reason in focused or motives))
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +109,7 @@ class MemoryState:
     #: le dernier passage inscrit à la file de reprises (``seq``, 0 : jamais) : la consolidation relit la file
     #: quand il change (une reprise demandée par un opérateur, un passage différé)
     deferred_seq: int = 0
+    withdrawal_seq: int = 0
     life_seen: bool = False
     life_refreshed_at: int = 0
     #: messages de personnes pas encore relus (``seq``), les plus récents
@@ -137,7 +141,7 @@ class MemoryState:
     hearsay: FrozenDict[int, tuple[int, tuple[str, ...], tuple[str, ...]]] = field(default_factory=FrozenDict)
     #: les pensées restées fortes à la dernière digestion, dont le souvenir n'est pas encore renforcé (ADR 0388)
     reflections: tuple[int, ...] = ()
-    #: Les retours récents, uniquement leurs références. Ils ne peuvent déclencher un rappel.
+    #: Les retours récents, uniquement leurs références. Chaque rappel revérifie son propre droit.
     feedback: tuple[Feedback, ...] = ()
     #: ce qu'elle a revu d'elle-même et que sa mémoire n'a pas encore noté (``self.reconsidered``, ADR 0391)
     reconsidered: tuple[Reconsideration, ...] = ()
@@ -183,7 +187,8 @@ class MemoryState:
 #: v25 : une promesse datée tenue d'initiative garde sa référence dans l'énoncé (ADR 0405).
 #: ``night_merge_similarity``, ``night_max_merges`` : la nuit ne fond plus un souvenir dans un autre (ADR 0386)
 #: v27 : date et motif des retours, y compris les renforcements (ADR 0410).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=27,
+#: v28 : dernier retrait d'une source, pour les reprises et les récits en cours (ADR 0411).
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=28,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -487,7 +492,7 @@ def _forget_life(s: MemoryState, e, cx) -> MemoryState:
     qu'elle a appris de dur par lui ou sur lui (ADR 0362)."""
     person = e.data.subject
     gone = {i for i, pr in s.promises.items() if pr.to == person}
-    return replace(s, feedback=tuple(f for f in s.feedback if f.person != person),
+    return replace(s, withdrawal_seq=e.seq, feedback=tuple(f for f in s.feedback if f.person != person),
                    events=FrozenDict((i, item) for i, item in s.events.items()
                                         if person not in (*item.about, *item.told_by)),
                    track=s.track.delete(person) if person in s.track else s.track,
@@ -531,11 +536,11 @@ def _feedback(s: MemoryState, e, cx) -> MemoryState:
 
 
 @MEMORY.reducer(*c.WITHDRAWING)
-def _feedback_withdrawn(s: MemoryState, e, cx) -> MemoryState:
-    if not s.feedback:
-        return s
+def _withdrawn(s: MemoryState, e, cx) -> MemoryState:
     gone = {w.item for w in c.withdrawals(e.type.name, e.data, e.seq)}
-    return replace(s, feedback=tuple(f for f in s.feedback if f.item not in gone)) if gone else s
+    if not gone:
+        return s
+    return replace(s, withdrawal_seq=e.seq, feedback=tuple(f for f in s.feedback if f.item not in gone))
 
 
 @MEMORY.reducer(c.REMEMBERED, c.BELIEVED)
@@ -669,6 +674,16 @@ def _feedback_to(s: MemoryState, cx, person: str) -> tuple[tuple[int, int, str],
 @MEMORY.fact(c.CHECKPOINT)
 def _checkpoint(s: MemoryState, cx) -> int:
     return s.checkpoint
+
+
+@MEMORY.fact(c.WITHDRAWAL_SEQ)
+def _withdrawal_seq(s: MemoryState, cx) -> int:
+    return s.withdrawal_seq
+
+
+@MEMORY.fact(c.DEFERRED_SEQ)
+def _deferred_seq(s: MemoryState, cx) -> int:
+    return s.deferred_seq
 
 
 def _speaks_for(cx, key: str, person: str) -> bool:

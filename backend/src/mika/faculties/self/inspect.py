@@ -240,7 +240,7 @@ def _inner_facts(s: SelfState, frame: Frame) -> tuple[tuple[str, Any], ...]:
     if not s.inner.text_ref:
         return (("son récit intime", "jamais écrit : elle n'a encore rien vécu qui ne puisse se dire à tous"),)
     keeper = frame.get(identity_c.IDENTITY(s.inner.keeper)).name if s.inner.keeper else ""
-    state = "il se tait : une de ses sources est devenue secrète" if s.inner.masked else \
+    state = "suspendu jusqu’à réécriture après le retrait d’une source" if s.inner.masked else \
         "réécriture attendue : une de ses sources a changé" if s.inner.stale else "à jour"
     return (("son récit intime, écrit", When(s.inner.at)),
             ("il lui revient", f"en privé, devant {keeper or 'sa propriétaire'}, qui sait déjà ce qu'il reprend ; "
@@ -419,6 +419,8 @@ def _passions(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
                 notes.append("Attente · " + hope)
             if step.retract_lesson:
                 notes.append("Interprétation retirée")
+                if step.withdrawal_readings:
+                    notes.append("Lectures du retrait · " + ", ".join(f"#{seq}" for seq, _ in step.withdrawal_readings))
             elif lesson := texts.get(step.lesson_ref):
                 notes.append("Interprétation · " + lesson)
             read = step.readings[-1][0]

@@ -213,7 +213,8 @@ class Voice:
 async def write(frame: Frame, text: str = "Je suis quelqu'un qui écoute.", store=None) -> tuple[Voice, list]:
     emitted: list = []
 
-    async def emit(*drafts):
+    async def emit(*drafts, guard):
+        assert memory_c.WITHDRAWAL_SEQ in guard.reads
         emitted.extend(drafts)
 
     voice = Voice(text)

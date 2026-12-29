@@ -10,14 +10,18 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from mika.contracts import agency as agency_c
 from mika.contracts import memory as c
 from mika.contracts import others as others_c
 from mika.contracts import runtime as rt
+from mika.contracts import social as social_c
 from mika.faculties.expression.faculty import ExpressionParams
 from mika.faculties.memory import faculty, kept, recall, recall_sections, tools
 from mika.faculties.memory.conversation import Conversation, Line, Speaker
-from mika.faculties.memory.extraction import Extraction, XSouvenir
+from mika.faculties.memory.extraction import Extraction, XCroyance, XSouvenir
 from mika.faculties.memory.faculty import MemoryState
+from mika.faculties.memory.hearing import items_by_id
+from mika.faculties.memory.inspect import KeptLine, _detail
 from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.projections import Chunks, Items
 from mika.faculties.memory.speakers import People
@@ -25,18 +29,21 @@ from mika.faculties.self import inner
 from mika.faculties.transcript.faculty import TranscriptParams
 from mika.kernel.arbitration import Row
 from mika.kernel.clock import DAY, MINUTE
+from mika.kernel.codec import h64
 from mika.kernel.events import Content, Origin, VoiceProvenance
 from mika.kernel.frame import Audience, EpisodeRef
 from mika.kernel.state import FrozenDict
 from mika.ports.llm import LLMResponse
+from mika.runtime.operations import FIXED_FIELD, perform
 from mika.runtime.pipeline import EpisodeRequest
 from mika.sim.clock import run_virtual
 from mika.vocab.episodes import PRO, Kind
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Verdict
 from tests.fixtures.memory import SIX, Script, chat, event, seq_of
-from tests.fixtures.mika import boot, build, connect
+from tests.fixtures.mika import befriend, boot, build, connect
 from tests.fixtures.sqldb import SqlDB
+from tests.unit.test_memory_privacy import tie
 
 PERSON = "user_2"
 ACTION = "Tu préfères une liste pour préparer cet entretien ?"
@@ -107,15 +114,15 @@ def test_feedback_is_scoped_to_the_permitted_memory_and_withdrawn_with_it():
     assert not shown(kind=Kind.STEP) and not shown(content="")
     for changes in (dict(person="user_3"), dict(private_ok=False), dict(room="groupe"), dict(public=True)):
         assert not shown(replace(private, **changes))
-    for verdict in (Verdict(False), Verdict(True, witness=True), Verdict(True, secret=True)):
+    for verdict in (Verdict(False), Verdict(True, witness=True), Verdict(True, secret=True), Verdict(True, level=3)):
         assert not shown(recalled=replace(original, verdict=verdict))
     assert not shown(recalled=replace(original, evidence=(4, 8)))
     for changes in (dict(status=c.RETRACTED_STATUS), dict(kind=c.BELIEF), dict(secret=True), dict(sensitivity=3),
                     dict(internal_only=True), dict(heard_by=(PERSON, "user_3")), dict(constraints=(1,))):
         assert not shown(recalled=replace(original, item=NS(**(vars(item) | changes))))
     hidden = c.DELICATE.draft(person=PERSON, items=(4,))
-    assert not faculty._feedback_withdrawn(state, event(hidden, 6), None).feedback
-    state = faculty._feedback_withdrawn(state, event(c.RETRACTED.draft(item=4), 6), None)
+    assert not faculty._withdrawn(state, event(hidden, 6), None).feedback
+    state = faculty._withdrawn(state, event(c.RETRACTED.draft(item=4), 6), None)
     assert not state.feedback and not shown()
 
 
@@ -242,6 +249,10 @@ def test_delayed_initiatives_and_opposite_reactions_share_a_memory_but_keep_thei
             assert state.feedback == (first, second)
 
             frame = mind.frame()
+            kept_item = items_by_id(mind.store, [first.item])[first.item]
+            fields = _detail(KeptLine(kept_item, (), None), frame, {PERSON: "Alice"}, state.feedback)[1]
+            labels = [label for label, _ in fields.pairs]
+            assert labels.count("réaction") == labels.count("interprétation liée à une initiative") == 2
             for keeper in (PERSON, "user_3"):
                 matter = inner.gather(frame, mind.store, frame.state("self"), inner.SelfParams(), keeper)
                 prompt = inner.prompt_of(matter, frame, None)
@@ -333,15 +344,22 @@ def test_a_deferred_reaction_reaches_the_actual_initiative_prompt_once(tmp_path)
             await connect(kernel, PERSON, "Alice")
             await chat(kernel, PERSON, ["Je prépare mon entretien."])
 
-            async def follow():
-                reason, subject = others_c.FOLLOW_UP, "moment:123"
+            async def moment(name, *, secret=False):
+                result = await mind.append([c.EVENT_NOTED.draft(text=Content.of(name), about=(PERSON,),
+                                            told_by=(PERSON,), when=clock.now(), secret=secret)],
+                                           emitter="memory", correlation=name, origin=Origin.GENESIS)
+                return f"moment:{result.seqs[0]}"
+
+            async def follow(subject):
+                reason = others_c.FOLLOW_UP
                 args = FrozenDict({"brief:others": phrase("others.initiative.follow_up", who="Alice"),
                                    "subject": subject})
                 selected = Row(Kind.INITIATIVE, PERSON, (("others", reason, 9.0),), 0.0, (), 9.0, 1.0, args=args)
                 await kernel.lanes.submit(EpisodeRequest(kind=Kind.INITIATIVE, target=PERSON, reason=reason,
                                                          subject=subject, selected=selected))
 
-            await follow()
+            first = await moment("Son entretien pour un poste de libraire")
+            await follow(first)
             await asyncio.sleep(10 * 60)
             await chat(kernel, PERSON, [REACTION])
             await asyncio.sleep(12 * 60)
@@ -352,10 +370,197 @@ def test_a_deferred_reaction_reaches_the_actual_initiative_prompt_once(tmp_path)
             job, = [d for d in queued if d["status"] == c.RETRY_QUEUED]
             assert note.reaction in job["messages"] and attempts[0][0][0] not in job["messages"]
             assert note.item == note.entry
-            await follow()
+            await follow(first)
             prompts = [req for req in llm.calls if req.role == "initiative"]
             assert len(prompts) == 2
             assert sum(m.content.count(LESSON) for m in prompts[-1].messages) == 1
+            for name, secret, expected in (("Nouvel entretien pour un poste de libraire", False, True),
+                                           ("Son départ en vacances", False, False),
+                                           ("Son entretien pour un poste de libraire", True, False)):
+                await follow(await moment(name, secret=secret))
+                prompt = [req for req in llm.calls if req.role == "initiative"][-1]
+                assert any(LESSON in m.content for m in prompt.messages) == expected
+
+            # Deux formulations sans mots communs. La recherche ne doit comparer que les fils autorisés.
+            title = "Une candidate rencontre un recruteur en boutique"
+            subject = await moment(title)
+            ep = EpisodeRef("test", Kind.INITIATIVE, PERSON,
+                            attrs=FrozenDict({"subject": subject, "reason": others_c.FOLLOW_UP}))
+            frame = mind.frame(episode=ep, audience=Audience(private_ok=True, public=False, person=PERSON))
+            state = frame.state("memory")
+
+            async def search(query, k, **kwargs):
+                if kwargs.get("document") and kwargs.get("kinds") == {c.EVENT}:
+                    assert query == title and kwargs["keys"] == [c.moment_of(first)]
+                    return [(c.moment_of(first), score)]
+                return await kernel.ports["vectors"].search(query, k, **kwargs)
+
+            ports = {**kernel.ports, "vectors": NS(search=search)}
+            for score, expected in ((0.1, False), (0.98, True)):
+                out = await recall._recall(state, frame, ports)
+                assert any(LESSON in r.lesson for r in out.memories) == expected
+                ctx = NS(frame=frame, ports=ports, state=state)
+                answer = await tools.memory_search(tools.SearchArgs(query=MEMORY), ctx)
+                assert (LESSON in answer) == expected
+        finally:
+            await kernel.stop()
+
+    run_virtual(clock, main)
+
+
+@pytest.mark.parametrize("correction", ["aucune", "dementir", "secret", "secret_reconnu_a_la_reprise"])
+def test_partial_retry_respects_corrections_and_recovers_only_the_missing_fact(tmp_path, correction):
+    """Le texte peut changer, la réaction reste la même. La deuxième information doit pouvoir être récupérée."""
+    missed = "Je travaille maintenant à Nantes dans une librairie."
+    known = "Alice est gênée par les listes pour son entretien."
+    other = "Alice travaille dans une librairie à Nantes."
+    rewritten = "Elle s’est sentie pressée en voyant mon plan de travail."
+    attempts = []
+
+    def extract(prompt):
+        if seq_of(prompt, "garde-le pour toi"):
+            return {"confidentiel": seq_of(prompt.split("Les messages :")[0], known)}
+        if not (refs := seq_of(prompt, missed)):
+            return None
+        attempts.append(prompt)
+        if len(attempts) == 1:
+            a, b = seq_of(prompt, ACTION)[0], seq_of(prompt, REACTION)[0]
+            return {"souvenirs": [memory(messages=[a, b], importance=2,
+                                         retour=NOTE | dict(action=a, reaction=b))],
+                    "croyances": [dict(texte=known, personnes=["[P1]"], messages=[b]), {}]}
+        a, b = seq_of(attempts[0], ACTION)[0], seq_of(attempts[0], REACTION)[0]
+        # Même une sortie qui invente une citation masquée ne doit pas passer.
+        return {"souvenirs": [memory(texte=rewritten, messages=[a, b, *refs],
+                                     retour=NOTE | dict(action=a, reaction=b)),
+                              memory(messages=[a, b], retour=None, secret=correction == "secret_reconnu_a_la_reprise")],
+                "croyances": [dict(texte=other, personnes=["[P1]"], messages=refs)]}
+
+    script = Script(extract, reply=lambda msg: ACTION if "Je prépare" in msg else "D’accord.")
+    kernel, clock, _, _ = build(tmp_path, script)
+
+    async def main():
+        await boot(kernel)
+        mind = kernel.mind
+        try:
+            await kernel.set_params("expression", ExpressionParams(murmur_chance=0, murmur_charged_chance=0))
+            await connect(kernel, PERSON, "Alice")
+            await connect(kernel, "user_3", "Bob")
+            await befriend(kernel, "user_3", "close")
+            await tie(kernel, PERSON, "user_3")
+            await chat(kernel, PERSON, ["Je prépare mon entretien.", REACTION, missed])
+            await asyncio.sleep(12 * 60)
+            note, = mind.frame().state("memory").feedback
+            job = mind.decode(mind.store.latest([c.EXTRACTION_DEFERRED.name], 1)[0]).data
+            assert job.status == c.RETRY_REVIEW
+            if correction == "dementir":
+                done = await perform(kernel, "memory.dementir", {FIXED_FIELD: ["item"], "item": [str(note.item)]},
+                                     by="user_1")
+                assert done.ok
+            elif correction == "secret":
+                await chat(kernel, PERSON, ["Ce que j’ai dit sur les listes pour mon entretien, garde-le pour toi."])
+                await asyncio.sleep(12 * 60)
+            before = items_by_id(mind.store, [note.item])[note.item]
+            assert before.secret == (correction == "secret")
+            assert (before.status == c.RETRACTED_STATUS) == (correction == "dementir")
+            done = await perform(kernel, "memory.reprendre", {FIXED_FIELD: ["key"], "key": [str(job.key)]},
+                                 by="user_1")
+            assert done.ok
+            await asyncio.sleep(12 * 60)
+            await mind.rebuild(["memory"])
+            assert len(attempts) == 2
+            assert bool(seq_of(attempts[1], REACTION)) == (correction in ("aucune", "secret_reconnu_a_la_reprise"))
+            assert mind.frame().state("memory").feedback == ((note,) if correction == "aucune" else ())
+            assert [e.seq for e in mind.store.latest([c.REMEMBERED.name], 10)] == [note.item]
+            after = items_by_id(mind.store, [note.item])[note.item]
+            assert (after.touched_at, after.importance) == (before.touched_at, before.importance)
+            assert after.secret == (correction in ("secret", "secret_reconnu_a_la_reprise"))
+            beliefs = items_by_id(mind.store, [e.seq for e in mind.store.latest([c.BELIEVED.name], 10)])
+            assert other in [it.text for it in beliefs.values()]
+            await chat(kernel, "user_3", ["Tu as des nouvelles d’Alice et de son entretien ?"])
+            prompt = script.replies("user_3")[-1]
+            assert rewritten not in prompt and LESSON not in prompt
+            if correction != "aucune":
+                assert MEMORY not in prompt
+        finally:
+            await kernel.stop()
+
+    run_virtual(clock, main)
+
+
+def test_guards_and_supporting_urges_are_not_a_shared_motive_even_for_old_records():
+    guards = (social_c.PRESENT_PERSON, agency_c.SECOND_THOUGHTS)
+    subject = "moment:123"
+    assert not faculty.initiative_scopes(guards, subject)
+    assert faculty.initiative_scopes((*guards, social_c.CHAT, others_c.CHEER), subject) == (
+        h64("initiative", others_c.CHEER, subject),)
+    for former, current, key in [(others_c.CHEER, others_c.FOLLOW_UP, subject),
+                                 (others_c.CHECK_IN, social_c.CHAT, None)]:
+        scopes = tuple(h64("initiative", reason, key or "") for reason in (*guards, former, social_c.CHAT))
+        note = faculty.Feedback(5, 5, PERSON, 3, "ref", DAY, scopes)
+        state = MemoryState(feedback=(note,))
+        frame = NS(get=lambda _: PERSON, audience=Audience(public=False, private_ok=True, person=PERSON),
+                   episode=NS(kind=Kind.INITIATIVE, target=PERSON, attrs={"subject": key, "reasons": (*guards, current)}))
+        assert not recall._matching(state, frame)
+        frame.episode.attrs["reasons"] = (*guards, former)
+        assert recall._matching(state, frame) == (note,)
+
+
+async def test_citing_a_previous_question_does_not_discard_the_new_answer():
+    db = SqlDB()
+    try:
+        Items().create(db, "")
+        Chunks().create(db, "")
+        frame = NS(now=DAY, root=None, get=lambda k: NS(name="Mika") if k.name == "self.persona" else (),
+                   env=NS(tz_of=lambda root: ZoneInfo("Europe/Paris")))
+        speakers = (Speaker("P1", PERSON, "Alice"),)
+        conv = Conversation("private:user_2", speakers, (Line(102, 2, "Alice", "Je travaille à Nantes.", PERSON),),
+                            previous=Line(101, 1, "Mika", "Où travailles-tu ?"))
+        people = People.of(speakers, {"alice": (PERSON,)}, "Mika")
+        for refs in ([101], [101, 999], [101, 102]):
+            ex = Extraction(croyances=[XCroyance(texte="Alice travaille à Nantes.", personnes=["[P1]"], messages=refs)])
+            ds = await kept._drafts(ex, frame, MemoryState(), db, conv, people, [], [], None, MemoryParams(), "x")
+            assert [d.data.sources for d in ds if d.type == c.BELIEVED] == ([(102,)] if 102 in refs else [])
+    finally:
+        db.conn.close()
+
+
+def test_two_reactions_with_the_same_summary_in_a_single_reading_are_both_recalled(tmp_path):
+    other = "Cette fois, ta liste m’a aidée à commencer."
+    positive = "Une liste a pu m’aider à rendre le début plus facile cette fois."
+    shared = "On a discuté de la liste de préparation pour son entretien."
+
+    def extract(prompt):
+        actions = seq_of(prompt, ACTION)
+        if len(actions) != 2 or not seq_of(prompt, other):
+            return None
+        found = []
+        for a, text, lesson in zip(actions, (REACTION, other), (LESSON, positive), strict=True):
+            b = seq_of(prompt, text)[0]
+            found.append(memory(texte=shared, messages=[a, b],
+                                retour=dict(action=a, reaction=b, extrait=text, piste=lesson)))
+        return {"souvenirs": [*found, found[0]]}
+
+    script = Script(extract, reply=lambda msg: ACTION if "Je prépare" in msg else "D’accord.")
+    kernel, clock, _, _ = build(tmp_path, script)
+
+    async def main():
+        await boot(kernel)
+        mind = kernel.mind
+        try:
+            await kernel.set_params("expression", ExpressionParams(murmur_chance=0, murmur_charged_chance=0))
+            await connect(kernel, PERSON, "Alice")
+            await chat(kernel, PERSON, ["Je prépare le premier entretien.", REACTION,
+                                        "Je prépare le second entretien.", other], gap_s=10)
+            await asyncio.sleep(12 * 60)
+            await mind.rebuild(["memory"])
+            state = mind.frame().state("memory")
+            first, second = state.feedback
+            assert first.reaction < second.reaction
+            frame = mind.frame(episode=EpisodeRef("test", Kind.REPLY, PERSON),
+                               audience=Audience(private_ok=True, public=False, person=PERSON))
+            out = await recall._recall(state, frame, kernel.ports)
+            assert {r.lesson for r in out.memories if r.lesson} == {LESSON, positive}
+            assert {n for r in out.memories for n in r.reactions} == {first.reaction, second.reaction}
         finally:
             await kernel.stop()
 

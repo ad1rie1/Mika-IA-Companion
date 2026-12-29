@@ -292,11 +292,24 @@ async def _drafts(ex: x.Extraction, frame: Frame, state: MemoryState, store: Any
     ``moments``, ``passed`` et ``foreseen`` : les moments à venir, les moments passés et les prévisions passées
     qu'on lui a montrés ; ``views`` et ``judged`` : ses avis montrés, la personne que chacun juge et s'il est fermé."""
     if prev := conv.previous:
-        # Une citation du seul contexte ne doit jamais profiter du repli « toute la conversation ».
-        ex = ex.model_copy(update={
-            key: [item for item in getattr(ex, key) if prev.seq not in item.messages
-                  or (key == "souvenirs" and not item.sur_elle and conv.lines[0].seq in item.messages)]
-            for key in ("souvenirs", "croyances", "promesses", "evenements", "previsions", "constats", "avis")})
+        # Le contexte seul ne prouve rien. Une citation trop large ne doit pas faire perdre la réponse nouvelle.
+        current = set(conv.seqs)
+
+        def recited(key: str) -> list[Any]:
+            kept = []
+            for item in getattr(ex, key):
+                if prev.seq in item.messages:
+                    refs = [seq for seq in item.messages if seq in current]
+                    if not refs:
+                        continue
+                    if not (key == "souvenirs" and item.retour and item.retour.action == prev.seq
+                            and not item.sur_elle and conv.lines[0].seq in refs):
+                        item = item.model_copy(update={"messages": refs})
+                kept.append(item)
+            return kept
+
+        ex = ex.model_copy(update={key: recited(key) for key in (
+            "souvenirs", "croyances", "promesses", "evenements", "previsions", "constats", "avis")})
     judged = judged or {}
     k = KeepContext.of(ex, frame, store, conv, people,
                        [(w, t) for i, w, t in views if judged.get(i, ("", True))[1]])
@@ -351,14 +364,13 @@ def _memories(k: KeepContext, known_ids: set[int], p: MemoryParams, call_id: str
     pas."""
     drafts: list[Draft[Any]] = []
     conv, people = k.conv, k.people
+    reactions: set[int] = set()
     for s in k.ex.souvenirs:
-        if not k.fresh(c.EPISODE_MEMORY, s.texte):
-            continue
         if s.sur_elle and conv.relayed:
             continue  # lue ailleurs (ADR 0120), une conversation ne dit rien d'elle : elle n'y était pas
         if s.sur_elle and not people.resolve(s.personnes) and k.from_her(s.messages) \
                 and not people.names_someone(s.texte):
-            if not k.lied(s.messages):
+            if not k.lied(s.messages) and k.fresh(c.EPISODE_MEMORY, s.texte):
                 drafts += _about_self(s, k.store, k.provenance, call_id, known_ids, k.secret_of,
                                       k.her_words(s.messages))
             continue
@@ -390,8 +402,15 @@ def _memories(k: KeepContext, known_ids: set[int], p: MemoryParams, call_id: str
             if (not prior or prior.secret or prior.constraints or prior.internal_only
                     or prior.sensitivity >= Sensitivity.CONFIDENCE or prior.origin == c.LIED):
                 effect = {}
-        if effect and effect["exchange"][0] not in sources:
-            sources = (effect["exchange"][0], *sources)
+        if effect and effect["exchange"][1] in reactions:
+            effect = {}
+        if not k.fresh(c.EPISODE_MEMORY, text) and not effect:
+            continue
+        if effect:
+            action, reaction = effect["exchange"]
+            reactions.add(reaction)
+            if action not in sources:
+                sources = (action, *sources)
         if twin is not None:
             drafts.append(c.REINFORCED.draft(item=twin, sources=sources, sensitivity=sens, about=about,
                                              told_by=told_by, heard_by=k.heard, **c.sealed(secret), pieces=pieces,

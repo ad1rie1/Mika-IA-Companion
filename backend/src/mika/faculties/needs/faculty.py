@@ -113,7 +113,7 @@ ABSORBING_KINDS = frozenset({Kind.STEP, Kind.WORK, Kind.WAKE})
 URGES = frozenset({c.NEED_SOCIAL, c.NEED_EXPRESSION})
 #: des raisons qui ne disent pas de quoi parler (le seul fait que quelqu'un soit là, l'envie de discuter, la garde
 #: « elle s'est ravisée »)
-CONTENTLESS = frozenset({*URGES, social_c.PRESENT_PERSON, social_c.CHAT, agency_c.SECOND_THOUGHTS})
+CONTENTLESS = frozenset({*URGES, social_c.CHAT, *agency_c.CARRIERS})
 #: la provenance d'une matière montrée dans une initiative (``matter:<référence>``) : dite, elle ne resert pas
 MATTER_PROVENANCE = "matter:"
 

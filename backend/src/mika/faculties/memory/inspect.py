@@ -272,7 +272,8 @@ def _meter(value: float | None) -> Cell:
     return None if value is None else Meter(value, pct_fr(value))
 
 
-def _detail(k: KeptLine, frame: Frame, names: dict[str, str], feedback: tuple[Feedback, ...]) -> tuple[Block, ...]:
+def _detail(k: KeptLine, frame: Frame, names: dict[str, str],
+            feedback: tuple[Feedback, ...] = ()) -> tuple[Block, ...]:
     item = k.item
     pairs: list[tuple[str, Cell]] = [("sorte", KIND_FR.get(item.kind, item.kind))]
     pairs += [("concerne", _person_ref(frame, a, names)) for a in item.about] or [("concerne", "personne")]

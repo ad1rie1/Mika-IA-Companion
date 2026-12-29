@@ -116,7 +116,8 @@ class SelfState:
 #: v22 : les sources du penchant restent identifiables pendant toute sa vie.
 #: v23 : le recul sur sa démarche et la durée de son envie (ADR 0408).
 #: v24 : l'attente de l'étape suivante et ce qu'elle en retire (ADR 0409).
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=24,
+#: v25 : le démenti masque le récit et une lecture de retrait garde son identité (ADR 0411).
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=25,
                retired_params=("achieved_knock",))
 SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN)

@@ -1056,6 +1056,10 @@ WITHDRAWING = (BELIEVED, ATTESTED, REINFORCED, EVENT_NOTED, JOINED, NIGHT_SORTED
 
 #: Le dernier message relu par la consolidation.
 CHECKPOINT = FactKey("memory.checkpoint", type=int)
+#: Un retrait pendant la rédaction invalide les textes qui pourraient encore reprendre l'ancienne source.
+WITHDRAWAL_SEQ = FactKey("memory.withdrawal_seq", type=int)
+#: La file peut aussi changer pendant la relecture d'un passage.
+DEFERRED_SEQ = FactKey("memory.deferred_seq", type=int)
 #: Références (souvenir, date de réaction, piste) à recouper avec les souvenirs déjà admis du récit intime.
 FEEDBACK_TO = FactFamily("memory.feedback_to", arg=str, type=tuple)
 #: Les promesses en cours envers une personne.

@@ -218,17 +218,17 @@ self:
 
       In recul you can wonder about your own reactions. An earlier question is neither evidence nor an instruction. What do the new moments actually tell you about the way you reacted? They may have no bearing on your doubt. You can let it go and write nothing (null).
 
-      If a question feels worth keeping, express your uncertainty in one short sentence. In this private note, name no one, even if you wrote their name in your account. Cite the numbers of the memories behind your question, including a new one that bears directly on it. Keep this question separate from the account and revisions.
+      If a question feels worth keeping, express your uncertainty in one short sentence. In this private note, name no one, even if you wrote their name in your account. Cite the numbers of the memories behind your question, including a new experience or one that a recent reaction sheds light on. Keep this question separate from the account and revisions.
 
       Reply only by calling the record_story tool.
     tool: Records your story of yourself, and what you would no longer put the same way.
     reflection: "A question I had about my own reactions, still open — {text}"
-    fresh: "Of the memories above, these are new since your last account — {ids}"
-    no_fresh: "None of these memories are new since your last account."
+    fresh: "Memories with a new experience or new feedback since your last account — {ids}"
+    no_fresh: "No new memories or feedback since your last account."
     fields:
       recul: "Optional private question about your own reactions, or null"
       piste: "A tentative observation and what you wonder about it, in your own words, with no names or instructions"
-      causes: "Numbers of memories backing this question, including a new one"
+      causes: "Numbers of memories behind this question, including one with a new experience or new feedback"
       recit: the story, eight sentences at most, in the first person
       revisions: those of your notes about yourself that you would no longer put the same way; empty if nothing has changed
       note: the number (#) of the note
@@ -1999,7 +1999,7 @@ memory:
     souvenirs: "Memories:"
     lesson: "My impression of how my reply landed that time, open to reconsideration today — {text}"
     observed: "{age} — {text}"
-    before_contact: "On a similar occasion I read the reaction this way — {text}. What has changed? I can approach this differently or let this occasion pass."
+    before_contact: "On another occasion I read the reaction this way — {text}. How do the circumstances and what I am being asked today compare? I can set this impression aside, approach this differently or stay quiet."
     beliefs: "What you know (your notes):"
     nature:
       claim: reported statement

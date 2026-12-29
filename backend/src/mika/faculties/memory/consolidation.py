@@ -41,6 +41,7 @@ from mika.faculties.memory.conversation import Conversation, Line, Piece, Speake
 from mika.faculties.memory.faculty import MEMORY, MemoryState, initiative_scopes
 from mika.faculties.memory.kept import kept_from
 from mika.faculties.memory.params import MemoryParams, params
+from mika.faculties.memory.retry import Prior, record_retry
 from mika.faculties.memory.shown import extract_request, shown_of
 from mika.faculties.memory.speakers import People
 from mika.faculties.memory.tables import batches
@@ -141,6 +142,12 @@ class Consolidate:
         system = x.system(her, frame.get(self_c.PORTRAYED("compact"))) if tasks else ""
         for n, (conv, attempts) in enumerate(tasks):
             conv = replace(conv, previous=_previous(frame, store, conv, her))
+            prior = Prior.of(store, conv, drafts) if attempts else None
+            if prior and prior.closed:
+                readable = prior.readable(conv)
+                if readable is None:
+                    continue
+                conv = readable
             people = People.of(conv.speakers, directory, her, scope=conv.key, near=_near(conv, rooms))
             labels = {speaker.person: speaker.label for speaker in conv.speakers}
             shown = await shown_of(frame, store, state, vectors, conv, people, directory, p)
@@ -165,7 +172,7 @@ class Consolidate:
                     continue
             extraction, raw, reason = None, "", c.INVALID_OUTPUT
             key = conv.key, conv.previous.seq if conv.previous else 0, conv.seqs
-            cached = self.extracted.get(key)
+            cached = self.extracted.get(key) if not prior else None
             if cached is not None:
                 extraction, raw, model, last_call = cached
             else:
@@ -188,7 +195,7 @@ class Consolidate:
                                     (self.retry_at - frame.now) // MINUTE)
                         return
                     log.warning("consolidation %s : %s, passage mis en file de reprise", conv.seqs[0], reason)
-                if extraction is not None:
+                if extraction is not None and not prior:
                     self.extracted[key] = (extraction, raw, model, last_call)
             if extraction is None or extraction.issues:
                 failed = True
@@ -200,12 +207,15 @@ class Consolidate:
                         c.BUDGET_EXCEEDED if reason == "PromptBudgetError" else c.PROVIDER_ERROR),
                     issues=extraction.issues if extraction is not None else [reason], output=raw))
             if extraction is not None:
-                drafts += await kept_from(extraction, frame, state, store, conv, people, shown, vectors, p, last_call)
+                kept = await kept_from(extraction, frame, state, store, conv, people, shown, vectors, p, last_call)
+                drafts += prior.missing(kept) if prior else kept
         if rows:
             drafts.append(c.CONSOLIDATED.draft(upto=rows[-1][0], produced=sum(
                 d.type.name != c.EXTRACTION_DEFERRED.name for d in drafts), failed=failed,
                 call_id=last_call, model=model))
-        if drafts:
+        if drafts and jobs:
+            await record_retry(ctx, drafts, thread=True)
+        elif drafts:
             await ctx.emit(*drafts, guard=Guard("point de contrôle", reads=(c.CHECKPOINT,)))
         self.extracted.clear()
         self.outages = 0

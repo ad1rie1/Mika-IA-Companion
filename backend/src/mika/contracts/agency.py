@@ -65,6 +65,8 @@ COMPOSING = "composing"
 NOT_REACHABLE = "not_reachable"
 #: Raison (sans preuve) des candidats qui portent la garde « elle s'est ravisée » vers une adresse présente.
 SECOND_THOUGHTS = "second_thoughts"
+#: Ces propositions portent seulement des gardes. Elles ne motivent jamais une initiative.
+CARRIERS = frozenset({social_c.PRESENT_PERSON, SECOND_THOUGHTS})
 
 #: Ce qui est **dû** : tenir parole — dire à l'heure dite le rappel qu'on lui a demandé, faire au moment dit ce
 #: qu'elle avait promis (« je te demanderai jeudi soir comment ça s'est passé », ``memory.KEEP_PROMISE``). Ce

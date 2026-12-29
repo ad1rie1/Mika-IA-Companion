@@ -41,6 +41,7 @@ from mika.faculties.memory.conversation import Conversation, Line, Speaker
 from mika.faculties.memory.faculty import MEMORY, MemoryState
 from mika.faculties.memory.kept import kept_from
 from mika.faculties.memory.params import MemoryParams, params
+from mika.faculties.memory.retry import Prior, record_retry
 from mika.faculties.memory.shown import extract_request, shown_of
 from mika.faculties.memory.speakers import People
 from mika.kernel.events import Content, Draft
@@ -251,12 +252,18 @@ class Relay:
                 conv = conversation(frame, recipient, thread, found[:LINES_MAX])
                 if conv is None:
                     continue  # tout oublié depuis, ou plus rien qu'on lui ait écrit : il n'y a plus rien à relire
+                prior = Prior.of(store, conv, drafts)
+                conv = prior.readable(conv)
+                if conv is None:
+                    continue
                 n += 1
                 got = await self._read(ctx, frame, state, store, vectors, directory, conv, her, system, p, n)
-                drafts += got.kept
+                drafts += prior.missing(got.kept)
                 if got.failure:
                     drafts.append(_queued(conv, seqs, attempts + 1, got, frame, p))
-        if drafts:
+        if drafts and jobs:
+            await record_retry(ctx, drafts, thread=False)
+        elif drafts:
             await ctx.emit(*drafts)
         self._next_job(store)
 

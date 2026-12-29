@@ -104,7 +104,7 @@ def _persona_interests(s: SelfState, e, cx) -> SelfState:
 
 
 def _documents(path: tuple[v.Exploration, ...]) -> tuple[int, ...]:
-    return tuple(key for step in path for _, key in step.readings)
+    return tuple(key for step in path for _, key in (*step.readings, *step.withdrawal_readings))
 
 
 def _advance(i: Interest, e: Any, cx: Any) -> Interest:
@@ -176,9 +176,13 @@ def _explored(s: SelfState, e, cx) -> SelfState:
             if (not d.readings or d.authority != goals_c.SELF or d.reason in goals_c.MUSINGS
                     or not _review(interest.path) or not d.goal > d.previous_goal == interest.path[-1].goal):
                 return s
-            last = replace(interest.path[-1], lesson_ref="", retract_lesson=True)
+            # Un bilan identique ne fait pas une étape de plus. Ses lectures ont pourtant déjà eu lieu.
+            previous = interest.path[-1]
+            last = replace(previous, lesson_ref="", retract_lesson=True, withdrawal_readings=d.readings)
             changed = replace(interest, path=(*interest.path[:-1], last))
-            return replace(s, interests=s.interests.set(key, changed))
+            used = {str(doc) for _, doc in d.readings}
+            return replace(s, interests=s.interests.set(key, changed),
+                           leads=tuple(lead for lead in s.leads if lead.key not in used))
         if d.direction:
             advanced = _advance(interest, e, cx)
             if advanced is interest:
@@ -238,7 +242,7 @@ def _read(s: SelfState, e, cx) -> SelfState:
                 or goal.owner or goal.sensitivity or goal.origin != goals_c.FROM_SIGNAL):
             return s
     key = v.reading_key(d.source, d.ref, d.document)
-    if any(read == key for i in s.interests.values() for step in i.path for _, read in step.readings):
+    if any(key in _documents(i.path) for i in s.interests.values()):
         return s
     return _lead(s, Lead(e.seq, e.at, READING, d.title.ref, key=str(key)))
 

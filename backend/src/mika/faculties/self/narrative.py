@@ -28,9 +28,10 @@ from mika.faculties.self.persona import persona_for
 from mika.faculties.self.records import Dream
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
 from mika.kernel.clock import HOUR
-from mika.kernel.events import Content, VoiceProvenance
+from mika.kernel.events import Content, Draft, VoiceProvenance
 from mika.kernel.faculty import CatchUp, Zone
 from mika.kernel.frame import Audience, Frame
+from mika.kernel.guards import Guard, Superseded
 from mika.kernel.prompt import neutral
 from mika.ports.llm import LLMRequest, Message
 from mika.vocab import affect as A
@@ -87,7 +88,8 @@ def _sources_withdrawn(s: SelfState, e, cx) -> SelfState:
     # joint à la même croyance, une situation finie : ce qu'il disait reste vrai
     every = {w.item for w in gone if w.reason in (*memory_c.PRIVATE_REASONS, memory_c.SUPERSEDED, memory_c.CONTESTED)}
     if set(s.narrative_sources) & every:
-        s = replace(s, narrative_stale=True, narrative_masked=s.narrative_masked or bool(set(s.narrative_sources) & private))
+        masked = s.narrative_masked or e.type == memory_c.RETRACTED or bool(set(s.narrative_sources) & private)
+        s = replace(s, narrative_stale=True, narrative_masked=masked)
     if not private:
         return s
     secret = {w.item for w in gone if w.reason == memory_c.SECRET}
@@ -372,8 +374,17 @@ def around(*, changes: Sequence[tuple[str, str]], passions: Sequence[str], knows
     return lines
 
 
+async def record_story(ctx: Any, *drafts: Draft[Any]) -> None:
+    """Une source retirée pendant la rédaction annule le récit et les révisions qui en dépendent."""
+    try:
+        await ctx.emit(*drafts, guard=Guard("sources du récit", reads=(memory_c.WITHDRAWAL_SEQ,)))
+    except Superseded as exc:
+        if not exc.changed:
+            raise
+
+
 #: ce qui peut la faire changer assez pour qu'elle se raconte de nouveau
-STIRRING = (memory_c.REMEMBERED, memory_c.BELIEVED, memory_c.ATTESTED, c.INTEREST_BORN, c.REFLECTED,
+STIRRING = (memory_c.REMEMBERED, memory_c.BELIEVED, memory_c.ATTESTED, memory_c.RETRACTED, c.INTEREST_BORN, c.REFLECTED,
             memory_c.PROMISE_RESOLVED, memory_c.RESOLVED)
 
 
@@ -423,7 +434,7 @@ class Narrate:
             self.retry_at = frame.now + p.narrative_every_us
             return
         self.retry_at = 0
-        await ctx.emit(c.NARRATED.draft(
+        await record_story(ctx, c.NARRATED.draft(
             text=Content.of(text[:1200], level=0), souvenirs=state.souvenirs, about=m.about,
             sources=tuple(k.id for k in m.told), knows=tuple(frame.get(c.KNOWS)),
             interests=tuple((i.key, i.level) for i in frame.get(c.INTERESTS)),

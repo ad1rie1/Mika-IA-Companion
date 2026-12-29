@@ -74,6 +74,7 @@ from typing import Any
 from sqlalchemy import func, select
 
 from mika.contracts import affect as affect_c
+from mika.contracts import agency as agency_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as c
 from mika.contracts import self_ as self_c
@@ -204,13 +205,16 @@ class Recalled:
     reactions: tuple[int, ...] = ()
 
 
-def _add_recalled(bucket: list[Recalled], recalled: Recalled, cap: int) -> None:
+def _add_recalled(bucket: list[Recalled], recalled: Recalled, cap: int, *,
+                  separate: set[int] | None = None) -> None:
     """Présentation commune, après autorisation individuelle ; toutes les preuves restent distinctes."""
     def key(r):
         it = r.item
         return (it.kind, it.text.strip(), tuple(sorted(it.about)), it.knowledge_kind, it.holder,
                 it.born_at // DAY, r.verdict.witness, r.label)
     for i, prior in enumerate(bucket):
+        if separate and (prior.item.id in separate or recalled.item.id in separate):
+            continue  # même formulation, expériences distinctes : chacune garde son propre verdict
         if key(prior) == key(recalled):
             ids = tuple(sorted({*(prior.evidence or (prior.item.id,)), recalled.item.id}))
             bucket[i] = replace(prior, evidence=ids)
@@ -778,16 +782,63 @@ def bond_of(frame: Frame, keys: Sequence[str], memo: dict[str, float]) -> float:
                         c.HARD_TIMES, c.DISTRESSED, affect_c.MOOD, affect_c.BOND, social_c.CLOSENESS,
                         social_c.CONTACT])
 async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Recall | None:
-    out = await _gathered(s, frame, ports)
+    matches = await feedback_for(s, frame, ports) if s.feedback else ()
+    out = await _gathered(frame, ports, matches)
     if out is not None:
         out.told = told_here(frame, ports.get("store"), out)
-        if s.feedback and out.memories:
-            _feedback(s, frame, ports["store"], out)
+        if matches and out.memories:
+            _feedback(s, frame, ports["store"], out, matches)
     return out
 
 
-def _matching(s: MemoryState, frame: Frame) -> tuple[Feedback, ...]:
-    """Une initiative ne retrouve que les effets de ses propres motifs, sur le même sujet."""
+async def _comparable(s: MemoryState, frame: Frame, ports: Mapping[str, Any], person: str, current: int,
+                      reasons: Sequence[str], notes: tuple[Feedback, ...]) -> set[int]:
+    """Un autre fil du même sujet peut suggérer une comparaison, sans fusionner les deux moments.
+
+    On rapproche les intitulés de première main, jamais les noms des personnes. Les deux moments et
+    le souvenir restent soumis à leurs propres droits. Les anciennes empreintes de motif restent lisibles.
+    """
+    store = ports["store"]
+    events = {ev.key: ev for ev in s.events.values()
+              if ev.about == ev.told_by == (person,) and not ev.secret and ev.sensitivity < Sensitivity.CONFIDENCE
+              and ev.text_ref and ev.outcome not in (c.CANCELLED, c.MOVED)}
+    now = events.get(current)
+    if not now or not c.can_raise(now, person):
+        return set()
+    candidates = {}
+    for key, ev in events.items():
+        if key == current or ev.ongoing != now.ongoing:
+            continue
+        eligible = _by_motive(notes, reasons, f"{c.MOMENT_SUBJECT}{key}")
+        if eligible:
+            candidates[ev.id] = {f.reaction for f in eligible}
+    if not candidates:
+        return set()
+    memo: dict[str, str] = {}
+    allowed = {}
+    for i, it in items_by_id(store, [now.id, *candidates]).items():
+        if (it.kind != c.EVENT or it.status != c.ACTIVE_STATUS or it.secret or it.constraints
+                or it.sensitivity >= Sensitivity.CONFIDENCE or it.about != it.told_by or it.about != (person,)):
+            continue
+        verdict = verdict_of(frame, it, person, frame.audience, memo, store)
+        if verdict.ok and not verdict.witness and not verdict.secret and verdict.level < Sensitivity.CONFIDENCE:
+            allowed[i] = it.text
+    if not allowed.get(now.id):
+        return set()
+    names = (frame.get(identity_c.IDENTITY(person)).name,)
+    text = allowed.pop(now.id)
+    near = {i for i, old in allowed.items() if same_moment(text, old, names)}
+    # La même expérience peut être décrite tout autrement. Limiter la recherche aux moments déjà autorisés.
+    remaining = set(allowed) - near
+    vectors = ports.get("vectors")
+    if vectors is not None and remaining:
+        p = params(frame.env.params_of("memory", frame.root))
+        hits = await vectors.search(text, _FEEDBACK_SHOWN, kinds={c.EVENT}, keys=sorted(remaining), document=True)
+        near.update(i for i, score in hits if i in remaining and score >= p.dedup_similarity)
+    return {reaction for i in near for reaction in candidates[i]}
+
+
+def _private_notes(s: MemoryState, frame: Frame) -> tuple[Feedback, ...]:
     ep, aud = frame.episode, frame.audience
     if (not s.feedback or not ep or ep.kind not in (Kind.REPLY, Kind.INITIATIVE) or not ep.target
             or not aud or not aud.private_ok or aud.public or aud.room
@@ -796,33 +847,69 @@ def _matching(s: MemoryState, frame: Frame) -> tuple[Feedback, ...]:
     person = frame.get(identity_c.PERSON(ep.target))
     if not is_identifiable(person) or person != aud.person:
         return ()
-    scopes: set[int] = set()
-    if ep.kind == Kind.INITIATIVE:
-        reasons = ep.attrs.get("reasons") or (ep.attrs.get("reason") or "").split(",")
-        scopes.update(initiative_scopes(reasons, ep.attrs.get("subject")))
-    return tuple(f for f in reversed(s.feedback) if f.person == person
-                 and (ep.kind == Kind.REPLY or scopes.intersection(f.scopes)))
+    return tuple(f for f in reversed(s.feedback) if f.person == person)
+
+
+def _by_motive(notes: tuple[Feedback, ...], reasons: Sequence[str], subject: str | None) -> tuple[Feedback, ...]:
+    scopes = set(initiative_scopes(reasons, subject))
+    matched = tuple(f for f in notes if not scopes.isdisjoint(f.scopes))
+    if not matched or any(reason in agency_c.FOCUS for reason in reasons):
+        return matched
+    # Avant 0411, l'envie de bavarder pouvait être inscrite à côté de la véritable intention.
+    focused = set(initiative_scopes(agency_c.FOR_THEM, subject))
+    return tuple(f for f in matched if focused.isdisjoint(f.scopes))
+
+
+def _matching(s: MemoryState, frame: Frame, notes: tuple[Feedback, ...] | None = None) -> tuple[Feedback, ...]:
+    """Fil et motif identiques. Une réponse ordinaire reste guidée par la conversation."""
+    if notes is None:
+        notes = _private_notes(s, frame)
+    if not notes or frame.episode.kind == Kind.REPLY:
+        return notes
+    attrs = frame.episode.attrs
+    reasons = attrs.get("reasons") or (attrs.get("reason") or "").split(",")
+    return _by_motive(notes, reasons, attrs.get("subject"))
+
+
+async def feedback_for(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> tuple[Feedback, ...]:
+    """Le fil choisi passe avant les rapprochements possibles du même motif, y compris dans la recherche."""
+    notes = _private_notes(s, frame)
+    exact = _matching(s, frame, notes)
+    ep = frame.episode
+    if not ep or ep.kind != Kind.INITIATIVE or ports.get("store") is None:
+        return exact
+    current = c.moment_of(ep.attrs.get("subject"))
+    if not current:
+        return exact
+    others = tuple(f for f in notes if f.scopes and f not in exact)
+    if not others:
+        return exact
+    reasons = ep.attrs.get("reasons") or (ep.attrs.get("reason") or "").split(",")
+    if not initiative_scopes(reasons, ep.attrs.get("subject")):
+        return exact
+    similar = await _comparable(s, frame, ports, others[0].person, current, reasons, others)
+    return exact + tuple(f for f in others if f.reaction in similar)
 
 
 def _allowed(item: Item, verdict: Verdict, person: str) -> bool:
-    return (verdict.ok and not verdict.witness and not verdict.secret
+    return (verdict.ok and not verdict.witness and not verdict.secret and verdict.level < Sensitivity.CONFIDENCE
             and item.status == c.ACTIVE_STATUS and item.kind == c.EPISODE_MEMORY
             and item.about == item.told_by == item.heard_by == (person,)
             and not item.constraints and not item.secret and not item.internal_only
             and item.sensitivity < Sensitivity.CONFIDENCE)
 
 
-def lessons(s: MemoryState, frame: Frame, store: Any,
+def lessons(matches: tuple[Feedback, ...], frame: Frame, store: Any,
             pairs: Sequence[tuple[Item, Verdict]]) -> dict[int, tuple[str, tuple[int, ...]]]:
     """Deux observations au plus, après le verdict, dans l'ordre vécu même sur un seul souvenir."""
     eligible = {item.id: (item, v) for item, v in pairs}
-    notes = [f for f in _matching(s, frame)
+    notes = [f for f in matches
              if f.item in eligible and _allowed(*eligible[f.item], f.person)][:_FEEDBACK_SHOWN]
     if not notes:
         return {}
     texts = store.content([f.ref for f in notes])
     grouped: dict[int, list[tuple[str, int]]] = {}
-    for note in reversed(notes):
+    for note in sorted(notes, key=lambda f: f.reaction):
         if text := texts.get(note.ref):
             # Le souvenir porte la date du premier jour. Un renforcement peut être bien plus récent.
             if note.entry != note.item or any(n.item == note.item and n != note for n in notes):
@@ -839,8 +926,10 @@ def lesson_words(text: str, *, initiative: bool) -> str:
     return phrase("memory.recall.lesson", text=words)
 
 
-def _feedback(s: MemoryState, frame: Frame, store: Any, out: Recall) -> None:
-    notes = lessons(s, frame, store, [(r.item, r.verdict) for r in out.memories if not r.evidence])
+def _feedback(s: MemoryState, frame: Frame, store: Any, out: Recall, matches: tuple[Feedback, ...] | None = None) -> None:
+    if matches is None:
+        matches = _matching(s, frame)
+    notes = lessons(matches, frame, store, [(r.item, r.verdict) for r in out.memories if not r.evidence])
     for i, r in enumerate(out.memories):
         if not r.evidence and r.item.id in notes:
             text, reactions = notes[r.item.id]
@@ -880,7 +969,7 @@ def told_here(frame: Frame, store: Any, recall: Recall) -> dict[int, int]:
     return out
 
 
-async def _gathered(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Recall | None:
+async def _gathered(frame: Frame, ports: Mapping[str, Any], matches: tuple[Feedback, ...]) -> Recall | None:
     vectors, store = ports.get("vectors"), ports.get("store")
     ep, aud = frame.episode, frame.audience
     if store is None or ep is None or aud is None or not ep.target:
@@ -937,7 +1026,6 @@ async def _gathered(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> R
     if not is_reply or (phatic(query) and not context.strip() and not named):
         # le premier mot d'une conversation (« salut ! »), ou elle qui écrit d'elle-même : ce qui se passe dans sa
         # vie à elle — pas les mots d'une consigne ni d'une politesse, qui ne désignent rien
-        matches = _matching(s, frame) if ep.kind == Kind.INITIATIVE else ()
         _their_life(out, frame, store, person, aud, p, memo, bonds, matches)
         out.veiled = choose(frame, store, told_news, person, aud, p)
         if not dated:
@@ -1047,6 +1135,7 @@ async def _gathered(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> R
     out.names = names
     # ce qui passe devant s'ajoute au plafond de sa sorte : il ne chasse rien de ce que la question réveille
     ahead = Counter(it.kind for _, it, _v in ranked if it.id in first)
+    observed = {f.item for f in matches}
     for _score, item, verdict in ranked:
         bucket, cap = (out.memories, p.max_souvenirs) if item.kind == c.EPISODE_MEMORY else (out.beliefs, p.max_beliefs)
         cap += ahead[item.kind]
@@ -1059,7 +1148,7 @@ async def _gathered(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> R
                                        feelings(felt_here(frame, item, person, aud, memo, store), own,
                                                 concerned_name(frame, item.about, names, memo),
                                                 past=settled(item, now)),
-                                       faded=faded(item, now, p, bonds_of.get(item.id, 0.0))), cap)
+                                       faded=faded(item, now, p, bonds_of.get(item.id, 0.0))), cap, separate=observed)
     relevant = [cand for _score, cand in sorted(veil, key=lambda v: (-v[0], v[1].item.id))]
     out.veiled = choose(frame, store, [*relevant, *(n for n in told_news if n.item.id not in {r.item.id for r in relevant})],
                         person, aud, p)
@@ -1110,7 +1199,8 @@ def _their_life(out: Recall, frame: Frame, store: Any, person: str, aud: Audienc
     picked: list[tuple[float, Item, Verdict]] = []
     items = [Item.of(dict(zip(ITEM_COLUMNS, row, strict=True))) for row in rows]
     # Un retour récent peut renforcer un souvenir très ancien, hors du lot courant. Même verdict et même budget.
-    recent = {f.item for f in matches if f.at >= since}
+    observed = {f.item for f in matches}
+    recent = {f.item for f in matches if f.at >= since} if matches and frame.episode.kind == Kind.INITIATIVE else set()
     missing = recent.difference(item.id for item in items)
     if missing:
         items.extend(it for it in items_by_id(store, sorted(missing)).values()
@@ -1131,7 +1221,7 @@ def _their_life(out: Recall, frame: Frame, store: Any, person: str, aud: Audienc
             continue
         picked.append((item.importance * min(1.0, salience(item, frame.now, p, bond)), item, verdict))
     latest = [f for f in matches if f.item in relevant and f.at >= since][:_FEEDBACK_SHOWN]
-    priority = {f.item: f.reaction for f in reversed(latest)}
+    priority = {f.item: n for n, f in enumerate(reversed(latest), 1)}
     picked.sort(key=lambda x: (-priority.get(x[1].id, 0), -x[0], -x[1].id))
     taken = {r.item.id for r in (*out.memories, *out.beliefs)}
     picked = [x for x in picked if x[1].id not in taken]
@@ -1141,7 +1231,7 @@ def _their_life(out: Recall, frame: Frame, store: Any, person: str, aud: Audienc
         bucket = out.memories if item.kind == c.EPISODE_MEMORY else out.beliefs
         bond = bond_of(frame, canon(frame, item.about, memo), bonds) if item.kind == c.EPISODE_MEMORY else 0.0
         _add_recalled(bucket, Recalled(item, verdict, item.text + tag(verdict, names),
-                                       faded=faded(item, frame.now, p, bond)), len(bucket) + 1)
+                                       faded=faded(item, frame.now, p, bond)), len(bucket) + 1, separate=observed)
 
 
 async def _self_said(vectors: Any, store: Any, query: str, p: MemoryParams) -> list[Item]:

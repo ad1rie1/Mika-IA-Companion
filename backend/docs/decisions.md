@@ -4,8 +4,8 @@ Index par thème. L'ADR 0050 se lit dans `docs/decisions/0050.md`. Archives git 
 
 **Lire.** « Révise » et « Révisée par » relient les versions. La plus récente fait foi.
 
-**Ajouter.** Au numéro suivant, écrire `# NNNN — Titre`, cinq puces au plus, une phrase *Pourquoi* et, si
-nécessaire, la ligne *Révise…*. Reporter le titre sous son thème ici et compléter les renvois « Révisée par ».
+**Ajouter.** Numéro suivant, `# NNNN — Titre`, cinq puces au plus, une phrase *Pourquoi*, renvois réciproques
+si révision. Reporter le titre sous son thème ici.
 
 **Numéros non attribués :** 0167.
 
@@ -166,6 +166,7 @@ nécessaire, la ligne *Révise…*. Reporter le titre sous son thème ici et com
 - 0408 — Mika peut réexaminer sa démarche et sa façon de réagir
 - 0409 — Apprendre des effets de ses choix
 - 0410 — Réexaminer un choix avant de le refaire
+- 0411 — Reprendre sans réapprendre
 
 ## Buts, projets, Forge et atelier
 

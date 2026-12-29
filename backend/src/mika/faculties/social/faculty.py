@@ -506,16 +506,11 @@ def _opened(ct: Contact, day: int, who: str) -> Contact:
     return replace(ct, starts=(*ct.starts, (day, who))[-STARTS_KEPT:])
 
 
-#: Des raisons sans preuve, qui ne portent qu'une garde (la personne est là, elle peut se raviser) : ce ne sont pas
-#: des raisons de lui écrire.
-_CARRIERS = frozenset({c.PRESENT_PERSON, agency_c.SECOND_THOUGHTS})
-
-
 def _for_them(reasons: Any) -> bool:
     """Une initiative qui ne regarde que la personne (``agency.FOR_THEM``) : s'inquiéter d'elle, l'encourager, lui
     souhaiter son anniversaire, lui demander comment ça s'est passé. On ne tient pas ses comptes quand on prend soin
     de quelqu'un : elle n'entre pas dans « qui écrit la première »."""
-    motives = set(reasons) - _CARRIERS - {""}
+    motives = set(reasons) - agency_c.CARRIERS - {""}
     return bool(motives) and motives <= agency_c.FOR_THEM
 
 

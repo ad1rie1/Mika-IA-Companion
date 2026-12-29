@@ -63,7 +63,8 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   dirait plus pareil, et pourquoi (`self.reconsidered`). Sa mémoire la note. Une interrogation provisoire sur ses
   réactions peut aussi revenir au récit intime suivant avec ses sources (ADR 0408). Pour les souvenirs déjà
   retenus avec sa propriétaire, Mika peut y confronter deux interprétations de ses propres gestes avec elle
-  (ADR 0410). La question issue du récit reste hors des
+  (ADR 0410). Une réaction nouvelle à un souvenir admis peut renouveler sa réflexion, à la date du retour.
+  Un démenti masque les récits qui reprenaient la source jusqu'à réécriture (ADR 0411). La question reste hors des
   conversations et disparaît si Mika ne la renouvelle pas sur un vécu récent. Ses centres d'intérêt vivent
   (`self.interests`) : d'autres naissent la nuit de ses pistes, jugés par le modèle et bornés par le code.
 - Son journal a une version « à raconter », la seule montrée à qui n'en est pas le seul concerné ni ne sait déjà
