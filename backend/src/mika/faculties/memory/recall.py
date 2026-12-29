@@ -132,15 +132,16 @@ from mika.faculties.memory.tables import ITEM_COLUMNS, handle_key, item_columns
 from mika.faculties.memory.veiled import Candidate, Veiled, asks_news, choose
 from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.frame import Audience, Frame
-from mika.kernel.language import also, english
+from mika.kernel.language import english
 from mika.ports.sql import alias_of
 from mika.vocab import affect as A
 from mika.vocab.days import when_fr, window_of
 from mika.vocab.episodes import CONVERSATIONAL, Kind
+from mika.vocab.interests import CURIOSITY, asked_subject
 from mika.vocab.people import is_identifiable, named_label, phone_label
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
-from mika.vocab.words import WORD, fold, stems, words
+from mika.vocab.words import WORD, addresses_her, fold, stems, words
 
 #: les mots d'une politesse : un tour qui n'a rien d'autre ne réveille aucun souvenir
 PHATIC = frozenset("""
@@ -166,8 +167,6 @@ CONTEXT_SPAN_US = HOUR
 LEXICAL_BONUS = 0.35
 #: un échange encore à l'écran (sans fil connu) ne se répète pas
 RECENT_EXCHANGE_US = 10 * MINUTE
-#: on lui parle d'elle : « tu », « ton plat préféré », « t'as »… (replié, sans accents)
-_TO_HER = re.compile(r"\b(?:tu|toi|ton|ta|tes" + also("you|your|yours|yourself") + r")\b|\bt'")
 #: au premier mot d'une conversation, ce qui la concerne, cherché parmi au plus tant d'éléments récents
 _THEIR_LIFE_POOL = 40
 #: on lui demande comment on l'appelle, son surnom, leur blague (replié) : ce qui n'appartient qu'à eux revient
@@ -317,11 +316,6 @@ def acquainted(frame: Frame, text: str, interlocutor: str | None) -> list[tuple[
 def phatic(text: str) -> bool:
     """Une politesse, un acquiescement : rien qui oriente un souvenir."""
     return not [w for w in words(text) if w not in PHATIC]
-
-
-def addresses_her(text: str) -> bool:
-    """On lui parle d'elle : « tu », « ton », « t'as »… (« c'est quoi ton plat préféré ? »)."""
-    return bool(_TO_HER.search(fold(text)))
 
 
 def about_any(keys: Sequence[str]) -> Any:
@@ -946,6 +940,8 @@ async def _gathered(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> R
     for item in items.values():
         if item.status != c.ACTIVE_STATUS or item.kind not in (c.EPISODE_MEMORY, c.BELIEF):
             continue
+        if item.about_self and item.knowledge_kind == "preference":
+            continue  # son propos sur un goût n'est rappelé qu'avec son statut dans self_said
         if item.valid_until is not None and item.valid_until < now and candidates[item.id] < p.strong_cue:
             continue  # ce qui ne valait que jusqu'à une date passée ne revient plus de lui-même (ADR 0081)
         if item.testimonies:  # sa confiance devant cette audience : ce qu'elle peut en entendre (ADR 0080)
@@ -1066,22 +1062,37 @@ def _their_life(out: Recall, frame: Frame, store: Any, person: str, aud: Audienc
 
 
 async def _self_said(vectors: Any, store: Any, query: str, p: MemoryParams) -> list[Item]:
-    """Ce qu'elle a déjà dit de ses goûts, de ses avis, de sa vie, le plus proche du message — sans seuil : quand
-    on lui demande son plat préféré, la réponse d'il y a trois semaines est là, même sans un mot commun."""
+    """Des propos sur le sujet. Une impression reste rappelable sans devenir un trait de caractère."""
     if p.max_self_said <= 0:
         return []
     t = tb.items()
-    ids = [int(r[0]) for r in store.query_mind(
-        select(t.c.id).where(t.c.kind == c.BELIEF, t.c.about_self >= 2, t.c.status == c.ACTIVE_STATUS)
-        .order_by(t.c.id.desc()).limit(200))]
-    if not ids:
+    rows = store.query_mind(
+        select(t.c.id, t.c.text).where(t.c.kind == c.BELIEF, t.c.status == c.ACTIVE_STATUS,
+            (t.c.about_self >= c.DEFINES) |
+            ((t.c.about_self == c.ANECDOTE) & (t.c.knowledge_kind == "preference")))
+        .order_by(t.c.id.desc()).limit(200))
+    if not rows:
         return []
-    order = ids
-    if vectors is not None:
-        hits = [int(k) for k, _sim in await vectors.search(query, p.max_self_said, kinds={c.BELIEF}, keys=ids)]
-        order = hits + [i for i in ids if i not in hits]
-    found = items_by_id(store, order[: p.max_self_said])
-    return [found[i] for i in order[: p.max_self_said] if i in found]
+    ids = [int(i) for i, _ in rows]
+    subject = asked_subject(query).strip()
+    if not subject:
+        return []
+    hits = await vectors.search(subject, p.recall_k, kinds={c.BELIEF}, keys=ids) if vectors is not None else []
+    scores = {int(i): sim for i, sim in hits}
+    wanted = topic(subject) - _PREFERENCE_CUES - CURIOSITY
+    ranked = []
+    for i, text in rows:
+        similarity = scores.get(int(i), 0.0)
+        if not (wanted & stems(text)) and similarity < p.recall_floor:
+            continue
+        ranked.append((relevance(similarity, wanted, text), int(i)))
+    order = [i for _, i in sorted(ranked, reverse=True)[:p.max_self_said]]
+    found = items_by_id(store, order)
+    return [found[i] for i in order if i in found]
+
+
+_PREFERENCE_CUES = stems("aime aimes préfères préféré plaît plaisent moment toujours intéresse envie toi aussi "
+                         "like love prefer favorite favourite still enjoy currently")
 
 
 # ── Les échanges passés ───────────────────────────────────────────────────

@@ -817,6 +817,24 @@ def test_a_day_she_wrote_without_answer_is_not_a_day_nobody_spoke(tmp_path):
     assert "2026-09-28" not in notes and "message)" not in notes and "messages)" not in notes
 
 
+def test_journal_preserves_thoughts_without_counting_days_of_silence_twice(tmp_path):
+    async def scenario(kernel):
+        await until(kernel, at_paris(2026, 9, 28, 22, 0))
+        await kernel.mind.append([
+            attention_c.THOUGHT_BORN.draft(text=Content.of("Personne ne m'a parlé depuis 5 jours."),
+                origin=attention_c.ALONE, intensity=1.0, emotion="lonely", sensitivity=0),
+            attention_c.THOUGHT_BORN.draft(text=Content.of("Les couleurs des étoiles m’intriguent."),
+                origin=attention_c.SIGNAL, intensity=1.0, emotion="curious", sensitivity=0)],
+            emitter="attention", correlation="pensées", origin=Origin.GENESIS)
+        assert any(t.origin == attention_c.ALONE for t in kernel.mind.frame().get(attention_c.THOUGHTS))
+        await until(kernel, at_paris(2026, 9, 29, 9, 0))
+
+    _, llm = build_run(tmp_path, scenario)
+    notes = next(c.messages[-1].content for c in llm.calls if c.role == "journal")
+    assert "Tu n'as parlé avec personne" in notes and "depuis 5 jours" not in notes
+    assert "Les couleurs des étoiles" in notes
+
+
 def test_a_day_with_answers_says_who_spoke_and_when(tmp_path):
     async def scenario(kernel):
         await befriend(kernel, "user_1", "close")

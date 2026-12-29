@@ -213,6 +213,7 @@ class GoalClosed(Payload):
     #: Seulement à l'issue d'une exploration personnelle prouvée (ADR 0406).
     direction: str = ""
     previous_goal: int = 0
+    repeated_question: bool = False
     #: Absent dans un ancien journal. Une liste vide signifie que la reprise de cette recherche a été écartée.
     readings: tuple[tuple[int, int], ...] | None = None
     question: Content | None = None

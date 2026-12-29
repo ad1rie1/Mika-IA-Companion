@@ -84,6 +84,8 @@ def _named(message: dict) -> list[tuple[str, str]]:
 def talk(ws, text: str, cid: str, **extra) -> dict:
     ws.send_json({"type": "chat", "message": text, "client_msg_id": cid, **extra})
     speech = recv_until(ws, "speech")[-1]
+    # Ces scénarios attendent une réponse. Une abstention ne produit pas la mise à jour suivante.
+    assert speech.get("message_id"), f"aucune réponse au message {cid}"
     recv_until(ws, "inner_state_update")
     return speech
 

@@ -165,6 +165,7 @@ numéro dans le « Révisée par » des décisions qu'elle change.
 - 0401 — Elle écrit par envie
 - 0405 — Une intention commune
 - 0406 — Comment ses goûts évoluent
+- 0407 — Du souvenir d’une impression à un goût confirmé
 
 ## Buts, projets, Forge et atelier
 

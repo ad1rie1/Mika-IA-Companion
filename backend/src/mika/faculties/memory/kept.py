@@ -733,13 +733,13 @@ def _about_self(b: x.XSouvenir | x.XCroyance, store: Any, provenance: Provenance
                 her_lines: Sequence[str] = ()) -> list[Draft[Any]]:
     """Ce qu'elle a raconté d'elle-même : une note anodine, de peu
     d'importance, qui s'efface en quelques jours — sauf ce qui la définit
-    (un goût, un avis, un fait de sa vie), qui tient longtemps ; quand elle
+    (un avis, un fait de sa vie), qui tient longtemps ; quand elle
     change d'avis, la nouvelle croyance remplace l'ancienne. Ce qu'elle a
     demandé de garder pour soi, ou une confidence sur elle, le reste : ça ne
     se dit qu'en grande confiance (audit du 2026-10-08).
 
-    Les mêmes mots sont la même note, quelle qu'en soit la sorte : une anecdote redite comme un goût le devient,
-    et ce qu'elle pensait avant d'en changer, redit, revient — sa parole sur elle-même tranche (ADR 0087)."""
+    Une préférence exprimée reste une impression, même redite. Sa parole peut corriger ce souvenir de
+    conversation sans confirmer ni remplacer un goût du parcours (ADR 0407)."""
     sources, _told, cited = provenance(b.messages)
     sens = x.sensitivity(b.sensibilite, has_person=False)
     secret: c.SecretFrom = c.ASKED if cues.says_secret(her_lines) else \
@@ -751,7 +751,7 @@ def _about_self(b: x.XSouvenir | x.XCroyance, store: Any, provenance: Provenance
     nature = x.kind_of_genre(b.genre)
     confidence = x.born_confidence(getattr(b, "confiance", 0.7), c.OBSERVED, nature)
     replaces = getattr(b, "remplace", None)
-    replaces = replaces if durable and replaces in known_ids else None
+    replaces = replaces if (durable or nature == "preference") and replaces in known_ids else None
     if replaces is not None and not target_of(store, replaces, nature, None, about_self=True):
         replaces = None  # changer d'avis ne vaut que sur ce qu'elle a dit d'elle-même
     twin = _self_twin(store, b.texte, status=c.ACTIVE_STATUS)
@@ -761,7 +761,8 @@ def _about_self(b: x.XSouvenir | x.XCroyance, store: Any, provenance: Provenance
         # ce qu'elle redit d'elle-même : son propre témoignage, redit
         return [c.ATTESTED.draft(item=twin if head is None else former, sources=sources, sensitivity=sens,
                                  **c.sealed(secret), origin=c.OBSERVED, confidence=confidence, about_self=True,
-                                 durable=durable, knowledge_kind=nature if durable else None, replaces=head,
+                                 durable=durable, knowledge_kind=nature if durable or nature == "preference" else None,
+                                 replaces=head,
                                  call_id=call_id)]
     return [c.BELIEVED.draft(
         text=Content.of(b.texte, level=sens), about=(), sensitivity=sens,

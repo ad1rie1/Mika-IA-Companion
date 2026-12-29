@@ -14,10 +14,19 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from mika.kernel.language import english
+from mika.kernel.language import also, english
 from mika.kernel.text import fold
 
 WORD = re.compile(r"[a-z0-9]+")
+
+
+#: on lui parle d'elle : « tu », « ton plat préféré », « t'as »… (replié, sans accents)
+_TO_HER = re.compile(r"\b(?:tu|toi|te|ton|ta|tes" + also("you|your|yours|yourself") + r")\b|\bt['’]")
+
+
+def addresses_her(text: str) -> bool:
+    """On lui parle d'elle : « tu », « ton », « t'as »… (« c'est quoi ton plat préféré ? »)."""
+    return bool(_TO_HER.search(fold(text)))
 
 
 def same_words(a: str, b: str) -> bool:

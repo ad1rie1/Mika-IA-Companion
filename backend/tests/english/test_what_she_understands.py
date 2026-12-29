@@ -13,6 +13,8 @@ from mika.kernel.figures import counted, figure, size_text
 from mika.kernel.language import COLON, numbered, quoted
 from mika.ports.drafts import to_fill
 from mika.vocab import circadian, reading
+from mika.vocab.interests import CURIOSITY, asked_subject, same_topic
+from mika.vocab.words import addresses_her, stems
 
 
 @pytest.mark.parametrize("said", ["[FACING: sad 0.6, embarrassed 0.4 | gesture: apology | serious: breakup] Oh.",
@@ -32,6 +34,15 @@ def test_what_wakes_her(text: str) -> None:
 @pytest.mark.parametrize("text", ["it's not urgent", "can you help me with my CV?", "answer me when you wake up"])
 def test_what_does_not_wake_her(text: str) -> None:
     assert not urgent(text)
+
+
+def test_reading_can_be_the_context_or_the_subject_of_a_question() -> None:
+    text = "What intrigues you about science in your reading?"
+    assert addresses_her(text) and CURIOSITY & stems(text)
+    assert same_topic("Science", asked_subject(text))
+    assert not same_topic("Reading", asked_subject(text))
+    assert same_topic("Reading", asked_subject("What do you like about reading?"))
+    assert not addresses_her("This science experiment intrigues me.")
 
 
 def test_a_secret_is_heard() -> None:

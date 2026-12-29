@@ -31,7 +31,9 @@ from sqlalchemy import func, select
 
 from mika.contracts import body as body_c
 from mika.contracts import identity as identity_c
+from mika.contracts import mcp as mcp_c
 from mika.contracts import memory as c
+from mika.contracts import rss as rss_c
 from mika.contracts import self_ as self_c
 from mika.faculties.memory import cues, timespan
 from mika.faculties.memory import extraction as x
@@ -634,15 +636,26 @@ async def _learned(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> li
     # le dernier témoignage de chaque élément appris d'une lecture, ``told_by`` compris : une fenêtre, jamais une
     # colonne nue à côté d'un ``MAX`` (SQLite y met la ligne du maximum, MariaDB une ligne quelconque)
     tt = tb.testimonies()
-    last = (select(tt.c.item, tt.c.told_by, tt.c.at,
+    last = (select(tt.c.item, tt.c.told_by, tt.c.at, tt.c.sources,
                    func.row_number().over(partition_by=tt.c.item, order_by=(tt.c.at.desc(), tt.c.seq.desc()))
                    .label("nth"))
             .where(tt.c.origin == c.READ, tt.c.at >= since).subquery("last"))
-    rows = store.query_mind(select(last.c.item, last.c.told_by, last.c.at).where(last.c.nth == 1)
+    rows = store.query_mind(select(last.c.item, last.c.told_by, last.c.at, last.c.sources).where(last.c.nth == 1)
                             .order_by(last.c.at.desc(), last.c.item).limit(40))
     if not rows:
         return None
-    read = {int(i): (tb.keys_of(told), int(at)) for i, told, at in rows}
+    # Le témoignage est daté de la consolidation. Pour « j'ai lu hier », revenir à l'ouverture du document.
+    refs = {int(i): [int(k) for k in tb.keys_of(src) if k.isdecimal()] for i, _, _, src in rows}
+    seqs = sorted({seq for group in refs.values() for seq in group})
+    dates = {e.seq: e.at for e in store.get_events(seqs) if e.type in (rss_c.READ.name, mcp_c.CONSULTED.name)} \
+        if seqs else {}
+    read = {}
+    for i, told, at, _ in rows:
+        opened = max((dates[k] for k in refs[int(i)] if k in dates), default=int(at))
+        if since <= opened <= frame.now:
+            read[int(i)] = (tb.keys_of(told), opened)
+    if not read:
+        return None
     person = frame.get(identity_c.PERSON(ep.target)) if ep.target else None
     told: set[int] = set()
     if person:

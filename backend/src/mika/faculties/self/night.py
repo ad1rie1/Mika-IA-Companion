@@ -61,6 +61,7 @@ from mika.contracts import transcript as transcript_c
 from mika.faculties.self import days as d_
 from mika.faculties.self.company import already_knows, listener, says
 from mika.faculties.self.faculty import SELF, SelfState, day_of, lived_date, night_of, starts_of
+from mika.faculties.self.lines import journey
 from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
 from mika.faculties.self.records import (
@@ -447,6 +448,10 @@ def notes_of(frame: Frame, store: Any, state: SelfState,
         lines.append(phrase("self.night.notes.wrote_answered", who=who(p), moments=moments) if answered else
                      phrase("self.night.notes.wrote_unanswered", who=who(p), moments=moments))
     lines += _deeds(frame, store, state, start, end)
+    for _, key, subject in journey(state, start - 1, until=end):
+        lines.append(phrase("self.night.notes.confirmed", subject=subject) if key == "confirmed" else
+                     phrase("self.night.notes.reconsidered", subject=subject) if key == "reconsidered" else
+                     phrase("self.night.notes.returned", subject=subject))
     v = memory_c.KNOWLEDGE
     promised = knowns(store.query_mind(
         memory_c.select_known().where(v.c.kind == memory_c.PROMISE, v.c.born_at >= start, v.c.born_at < end)
@@ -468,7 +473,10 @@ def notes_of(frame: Frame, store: Any, state: SelfState,
         people |= {p for k in souvenirs for p in (*k.about, *k.told_by)}
     # ce qui la travaillait ce jour-là : une pensée née après (un journal écrit en retard, le lendemain matin) n'en
     # est pas — elle racontait la veille avec ce qu'elle avait lu le matin même (2026-10-23, ADR 0127)
-    thoughts = [t for t in frame.get(attention_c.THOUGHTS) if t.intensity >= 0.2 and t.born_at < end][:3]
+    # La présence ou l'absence de conversation figure déjà dans les notes. Ne pas redonner chaque nuit le
+    # décompte automatique du silence (ADR 0407). La pensée et son ressenti restent dans leurs propres facultés.
+    thoughts = [t for t in frame.get(attention_c.THOUGHTS)
+                if t.intensity >= 0.2 and t.born_at < end and t.origin != attention_c.ALONE][:3]
     thought_texts = store.content([t.text_ref for t in thoughts if t.text_ref])
     if thought_texts:
         lines += [phrase("self.night.notes.thoughts")] + [f"- {t}" for t in thought_texts.values()]

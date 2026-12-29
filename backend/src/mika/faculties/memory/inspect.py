@@ -293,7 +293,9 @@ def _detail(k: KeptLine, frame: Frame, names: dict[str, str]) -> tuple[Block, ..
             pairs.append(("secret", f"{SECRET_FR.get(item.secret_from, SECRET_FR[''])} — il ne ressort que devant qui "
                                     "l'a confié"))
         if item.about_self:
-            pairs.append(("sur elle", "ce qui la définit (un goût, un avis, un fait de sa vie) : tient des mois"
+            pairs.append(("sur elle", "impression exprimée en conversation, à confirmer"
+                          if item.knowledge_kind == "preference" and not item.durable_self else
+                          "ce qui la définit (un goût, un avis, un fait de sa vie) : tient des mois"
                           if item.durable_self else "ce qu'elle a raconté de sa vie : s'efface en quelques jours"))
         if item.between_us:
             pairs.append(("leur lien", "n'appartient qu'à elle et à cette personne (un surnom, une blague) : "

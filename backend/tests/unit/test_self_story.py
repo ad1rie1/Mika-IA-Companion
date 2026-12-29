@@ -134,9 +134,12 @@ def lived(db: Store, seq: int, text: str, gist: str, who: str, *, sensitivity: i
 def her_life() -> Store:
     db = Store()
     db.texts["cp.label"] = "la city pop"
-    for seq, text, genre in ((5, JAZZ, "avis"), (7, "Mon livre préféré, c'est L'Écume des jours", "gout")):
-        (d,) = said_of_herself(db, text, genre)
-        db.put(d, seq, NOW - 3 * DAY)
+    (jazz,) = said_of_herself(db, JAZZ, "avis")
+    db.put(jazz, 5, NOW - 3 * DAY)
+    # Un goût inscrit dans son portrait dès le départ.
+    db.put(memory_c.BELIEVED.draft(text=Content.of("Mon livre préféré, c'est L'Écume des jours"),
+           about_self=True, durable=True, knowledge_kind="preference", importance=0.7,
+           origin=memory_c.OBSERVED, sensitivity=int(Sensitivity.ANODYNE)), 7, NOW - 3 * DAY)
     (no,) = said_of_herself(db, NO_JAZZ, "avis", remplace=5, known=(5,))
     db.put(no, 6, NOW - DAY)
     db.put(memory_c.BELIEVED.draft(text=Content.of("CANARI-TAIRE je déteste mon deuxième prénom"), about_self=True,

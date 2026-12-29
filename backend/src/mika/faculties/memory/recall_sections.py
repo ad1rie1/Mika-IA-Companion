@@ -317,10 +317,15 @@ def _self_said_section(s: MemoryState, frame: Frame, enrich: Mapping[str, Any]) 
     if not recall or not recall.self_said:
         return None
     # à qui est en face, quand elle le sait : « tu le lui as déjà dit » (ADR 0367) ; sinon, quand elle l'a dit
-    lines = [phrase("memory.self_said.line_them", age=c.age_words(recall.told[it.id], frame.now), text=it.text)
-             if recall.told.get(it.id) else
-             phrase("memory.self_said.line", age=c.age_words(it.born_at, frame.now), text=it.text)
-             for it in recall.self_said]
+    lines = []
+    for it in recall.self_said:
+        text = it.text
+        if it.knowledge_kind == "preference" and not it.durable_self:
+            text = phrase("memory.self_said.impression", text=text)
+        when = recall.told.get(it.id)
+        age = c.age_words(when or it.born_at, frame.now)
+        lines.append(phrase("memory.self_said.line_them", age=age, text=text) if when else
+                     phrase("memory.self_said.line", age=age, text=text))
     # ce que le fil montre encore ne se redit pas (ADR 0263) : le dernier message où elle l'a dit, tant qu'il est
     # frais — une redite complète ses sources, et c'est la plus récente que le fil garde ; la fenêtre glissée, ou
     # vingt jours plus tard, la ligne revient

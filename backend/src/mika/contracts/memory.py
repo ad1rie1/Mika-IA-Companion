@@ -439,6 +439,12 @@ class Attested(Payload):
         return self
 
 
+def provisional_preference(d: Believed | Attested) -> bool:
+    """Sa parole seule ne confirme pas un goût, même au rejeu des anciens journaux (ADR 0407)."""
+    return (d.about_self and getattr(d, "knowledge_kind", None) == "preference"
+            and (not d.durable or d.call_id.startswith("memory.consolidate:")))
+
+
 class Reading(Payload):
     """Ce qu'elle a lu (ADR 0085), d'où que ce soit : ``source`` (« rss:<flux> », « web:<hôte> », « mcp:<serveur> »),
     ``ref`` (l'article, la page), son titre et un extrait — venus d'ailleurs, donc inertes et bornés —, et jusqu'où

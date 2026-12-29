@@ -25,7 +25,7 @@ from mika.faculties.self import SelfState
 from mika.faculties.self.inspect import _passions
 from mika.faculties.self.interests import _explored, _forgotten, _interests, _persona_interests
 from mika.faculties.self.interests import _read as read_article
-from mika.faculties.self.lines import passion_lines
+from mika.faculties.self.lines import journey, passion_lines
 from mika.faculties.self.model import _passions as conversation_interests
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
 from mika.kernel.clock import DAY, HOUR, US
@@ -39,7 +39,7 @@ from mika.sim.clock import run_virtual
 from mika.sim.outside import FakeFeeds
 from mika.vocab.episodes import PRO, Kind, goal_target
 from mika.vocab.interests import reading_key
-from tests.fixtures.mika import DOC, boot, build, connect, said
+from tests.fixtures.mika import DOC, boot, build, connect, disconnect, said
 from tests.unit.test_goals import run, when
 from tests.unit.test_interests import DRAWING, T0, cx, event, persona
 from tests.unit.test_projects import _context, llm_call
@@ -87,10 +87,24 @@ def test_two_weeks_of_readings_can_confirm_revise_and_withdraw_a_taste():
     assert confirmed.interests[DRAWING].path[-1].confirmed
     end = _read(confirmed, 15, 14, direction="drop", change="withdraw")
     assert not end.interests[DRAWING].path[-1].taste_ref
+    assert not end.interests[DRAWING].path[-1].taste_documents
     assert not end.interests[DRAWING].path[-1].confirmed
     assert end == _read(_read(_read(s, 13, 7, change="try"), 14, 11, change="confirm"),
                         15, 14, direction="drop", change="withdraw")
     assert len(_read(end, 16, 80).interests[DRAWING].path) == 6
+
+
+def test_an_old_article_cannot_confirm_its_own_taste_after_six_more_sessions():
+    s = _read(persona(DRAWING), 10, 0, change="try", readings=((10, 101), (11, 102)))
+    for n in range(1, 7):
+        s = _read(s, 12 + n, n * 3)
+    assert all(step.goal != 10 for step in s.interests[DRAWING].path)
+    repeated = _read(s, 20, 21, change="confirm", readings=((20, 101), (21, 102)))
+    assert not repeated.interests[DRAWING].path[-1].confirmed
+    revised = _read(repeated, 22, 24, change="try", readings=((22, 103),))
+    assert revised.interests[DRAWING].path[-1].taste_documents == (103,)
+    fresh = _read(revised, 25, 27, change="confirm", readings=((25, 105),))
+    assert fresh.interests[DRAWING].path[-1].confirmed
 
 
 @pytest.mark.parametrize("changes", [
@@ -218,6 +232,8 @@ async def test_only_a_confirmed_taste_returns_when_asked_in_private():
     assert TASTE not in await heard(_read(confirmed, 23, 5, direction="pause"))
     from_friend = replace(confirmed.interests[DRAWING], about=("user_2",))
     assert TASTE not in await heard(replace(confirmed, interests=confirmed.interests.set(DRAWING, from_friend)))
+    store.query_mind = lambda _: [("Côté programmation, un goût se dessine pour toi ?",)]
+    assert TASTE not in await heard(confirmed)
     store.query_mind = lambda _: [("Tu as vu la météo ?",)]
     assert TASTE not in await heard(confirmed)
     view, = _interests(confirmed, cx(T0 + 25 * DAY))
@@ -323,6 +339,101 @@ def test_optional_notes_are_private_by_default_and_cannot_name_someone():
     assert ReportArgs(verdict="done", summary="ok", evolution={"direction": "settle", "shareable": "yes"}).evolution is None
 
 
+def test_stalled_question_loses_priority_then_pauses_but_a_new_angle_keeps_it_alive():
+    def next_step(state, days, question):
+        now = T0 + days * DAY
+        views = _interests(state, cx(now))
+        last = views[0].latest
+        data = {last.result_ref: "La plume sur papier lisse.", last.question_ref: QUESTION}
+        facts = {"social.circle": (), "self.interests": views}
+        ctx = NS(frame=NS(get=lambda k: facts[k.name]), ports={"store": NS(content=lambda refs: data)})
+        g = Goal(20 + days, goals_c.EXPLORATION, goals_c.SELF, "t", now, source=SOURCE, bundles=("rss",),
+                 origin=goals_c.FROM_INTEREST, sensitivity=0, readings=((100 + days, 110 + days),))
+        notes = ReportArgs(verdict="done", summary=f"Trait {days}", evolution=dict(
+            previous_goal=last.goal, direction="pursue", question=question, hypothesis=GUESS, shareable=True))
+        return outcome(g, ctx, notes.evolution, notes.summary)
+
+    first = _read(persona(DRAWING), 10, 0)
+    repeated = next_step(first, 4, QUESTION.upper())
+    assert repeated["repeated_question"] and repeated["direction"] == "pursue"
+    second = _read(first, 24, 4, repeated_question=True)
+    view, = _interests(second, cx(T0 + 5 * DAY))
+    assert view.follow == 1
+    prompt = _continuation(view, NS(now=T0 + 5 * DAY), {"24.question": QUESTION})
+    assert any("autre moyen" in line and "settle" in line for line in prompt)
+    assert any("14 jours" in line and "60 jours" in line for line in prompt)
+    revived = next_step(second, 25, QUESTION)
+    assert revived["direction"] == "pursue" and not revived["repeated_question"]
+    pause = next_step(second, 8, QUESTION)
+    assert pause["direction"] == "pause" and not pause["question"] and not pause["hypothesis"]
+    alternate = next_step(second, 8, "Quelle couleur ressort sur du papier noir ?")
+    assert alternate["direction"] == "pursue" and not alternate["repeated_question"]
+
+
+@pytest.mark.parametrize("invented", ["Pour comparer mes pots de menthe, il faudra peser chaque pot.",
+                                        "J’ai arrosé cette plante.", "I watered the plants in my garden.",
+                                        "J’ai vu un croquis de marché.", "I saw a sketch of a market."])
+def test_a_reading_cannot_give_her_a_physical_experiment(invented):
+    facts = {"social.circle": (), "self.interests": _interests(persona(DRAWING), cx())}
+    ctx = NS(frame=NS(get=lambda k: facts[k.name]))
+    g = Goal(15, goals_c.EXPLORATION, goals_c.SELF, "t", T0, source=SOURCE, bundles=("rss",),
+             origin=goals_c.FROM_INTEREST, sensitivity=0, readings=((16, 113),))
+    report = ReportArgs(verdict="done", summary="La classe a pesé ses pots.", evolution={
+        "direction": "pursue", "question": QUESTION, "shareable": True})
+    assert outcome(g, ctx, report.evolution, report.summary)
+    assert outcome(g, ctx, report.evolution, "J'ai lu la description d'un dessin.")
+    assert not outcome(g, ctx, report.evolution, invented)
+    assert not outcome(g, ctx, report.evolution.model_copy(update={"hypothesis": invented}), report.summary)
+    assert not outcome(g, ctx, None, invented)
+
+
+async def test_only_a_relevant_private_question_can_reopen_curiosity():
+    first = _read(persona(DRAWING), 10, 0, change="try")
+    data = {"10.preference": TASTE, "10.question": QUESTION, "10.hypothesis": GUESS}
+    private = Audience(public=False, private_ok=True, person="user_1")
+    now = T0 + DAY
+
+    async def shown(message, *, audience=private, kind=Kind.REPLY, at=now, state=first):
+        ep = EpisodeRef("id", kind, "user_1", attrs=FrozenDict({"reply_to": 42}))
+        frame = NS(now=at, episode=ep, audience=audience, get=lambda _: _interests(state, cx(at)))
+        store = NS(content=lambda refs: {k: data[k] for k in refs if k in data}, query_mind=lambda _: [(message,)])
+        return "\n".join(await conversation_interests(state, frame, {"store": store}))
+
+    msg = "Côté dessin, il y a un truc qui t’intrigue ?"
+    answer = await shown(msg)
+    assert QUESTION in answer and TASTE not in answer and GUESS not in answer
+    second = replace(first.interests[DRAWING], key="La lecture", line="La lecture")
+    both = replace(first, interests=first.interests.set(second.key, second))
+    assert QUESTION in await shown("Côté dessin, qu’est-ce qui t’intrigue dans tes lectures ?", state=both)
+    assert QUESTION not in await shown("Qu’est-ce qui t’intrigue en dessin et en lecture ?", state=both)
+    for other in ("Ça va ?", "Tu aimes le dessin ?", "Le dessin de ma fille est prêt.", "Ce dessin m’intrigue."):
+        assert QUESTION not in await shown(other)
+    for audience in (replace(private, room="café"), replace(private, private_ok=False), replace(private, public=True)):
+        assert QUESTION not in await shown(msg, audience=audience)
+    assert QUESTION not in await shown(msg, kind=Kind.INITIATIVE)
+    assert QUESTION not in await shown(msg, at=now + 21 * DAY)
+    friend = replace(first.interests[DRAWING], about=("user_2",))
+    other = replace(first, interests=first.interests.set(DRAWING, friend))
+    assert QUESTION not in await shown(msg, state=other)
+    data.pop("10.question")
+    assert QUESTION not in await shown(msg)
+
+
+def test_public_story_uses_the_movement_of_an_interest_without_the_personal_notes():
+    one = _read(persona(DRAWING), 10, 0, change="try")
+    assert not journey(one, 0)
+    two = _read(one, 11, 3, change="confirm")
+    assert journey(two, 0) == [(T0 + 3 * DAY, "confirmed", DRAWING)]
+    assert not journey(two, T0 + 3 * DAY)
+    linked = replace(two.interests[DRAWING], about=("user_2",))
+    assert not journey(replace(two, interests=two.interests.set(DRAWING, linked)), 0)
+    withdrawn = _read(two, 12, 6, change="withdraw")
+    assert journey(withdrawn, T0 + 3 * DAY)[0][1] == "reconsidered"
+    # Écrire le journal en retard ne doit pas raconter la suite du lendemain.
+    assert journey(withdrawn, T0 + 2 * DAY, until=T0 + 4 * DAY) == [(T0 + 3 * DAY, "confirmed", DRAWING)]
+    assert not journey(withdrawn, T0, until=T0 + 3 * DAY)
+
+
 def test_a_contradictory_confirmation_or_repeated_preference_cannot_change_her_taste():
     s = _read(persona(DRAWING), 10, 0, change="try")
     views = _interests(s, cx(T0 + 4 * DAY))
@@ -363,6 +474,15 @@ def test_a_proven_reading_survives_the_journal_and_guides_the_next_exploration(t
                 emitter="rss", correlation=corr, origin=Origin.GENESIS)
             return _context(kernel, "report_step", Kind.STEP, target, Audience(owner=True))
 
+        misread = await open_goal()
+        misread.calls = (("rss_read", True),)
+        await report_step(ReportArgs(verdict="done", summary="J’ai peint ce tableau.",
+                                     evolution=dict(direction="settle", shareable=True)), misread)
+        frame = kernel.mind.frame()
+        closed = max(frame.state("goals").goals.values(), key=lambda g: g.id)
+        assert closed.result_ref and closed.summary_ref
+        assert all("peint" not in t for t in kernel.mind.store.content([closed.result_ref, closed.summary_ref]).values())
+        assert not frame.state("self").interests[DRAWING].path
         old = await open_goal()
         old.calls = (("rss_read", True),)
         await report_step(ReportArgs(verdict="done", summary="Le premier dessin est à la plume."), old)
@@ -523,6 +643,11 @@ def test_from_two_real_feed_reads_to_one_relevant_private_answer(tmp_path):
             assert len(path) == n and path[-1].confirmed == (n == 2)
             previous = gid
             if n == 1:
+                await connect(kernel, "user_2", "Alice")
+                await (await kernel.perceive(said("user_2", "Côté dessin, qu’est-ce qui t’intrigue ?"))).reply
+                prompt = next(r.messages[-1].content for r in reversed(llm.calls) if r.role == "reply")
+                assert QUESTION in prompt and GUESS not in prompt and TASTE not in prompt
+                await disconnect(kernel, "user_2")
                 await asyncio.sleep(3 * DAY / US)
         await connect(kernel, "user_1", "Adrien", operator=True)
         await (await kernel.perceive(said("user_1", "Classe le dossier de dessin.", mode=PRO))).reply
@@ -535,4 +660,4 @@ def test_from_two_real_feed_reads_to_one_relevant_private_answer(tmp_path):
     assert r.prompts("pro") and all(TASTE not in m.content for req in r.prompts("pro") for m in req.messages)
     assert QUESTION not in prompts[0] and QUESTION in prompts[1] and GUESS in prompts[1]
     assert TASTE not in r.result[-2] and TASTE in r.result[-1]
-    assert GUESS not in r.result[-1]
+    assert QUESTION not in r.result[-1] and GUESS not in r.result[-1]

@@ -118,21 +118,26 @@ def _advance(i: Interest, e: Any, cx: Any) -> Interest:
     day = day_of(cx, e.at)
     taste = last.taste_ref if last else ""
     since = last.taste_day if last else ""
+    documents = last.taste_documents if last else ()
     confirmed = bool(last and last.confirmed)
     change = ""
     if d.taste_change == "try" and d.preference and d.preference.ref:
         change = "revise" if taste else "try"
         taste, since, confirmed = d.preference.ref, day, False
+        documents = tuple(key for _, key in d.readings)
     elif d.taste_change == "confirm" and taste and day > since and not confirmed:
         already_read = {key for step in i.path for _, key in step.readings}
+        already_read.update(documents)
         if any(key not in already_read for _, key in d.readings):
             confirmed, change = True, "confirm"
     elif d.taste_change == "withdraw" and taste:
         taste, since, confirmed, change = "", "", False, "withdraw"
+        documents = ()
     step = v.Exploration(goal=d.goal, at=e.at, day=day, result_ref=d.result.ref, direction=d.direction,
                          readings=d.readings,
                          question_ref=question, hypothesis_ref=d.hypothesis.ref if question and d.hypothesis else "",
-                         taste_ref=taste, taste_day=since, confirmed=confirmed, change=change)
+                         taste_ref=taste, taste_day=since, confirmed=confirmed, change=change,
+                         repeated_question=bool(question and d.repeated_question), taste_documents=documents)
     return replace(i, initial=None, path=(*i.path, step)[-6:])
 
 

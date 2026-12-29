@@ -70,6 +70,8 @@ class LLM:
 def store() -> Store:
     db = Store()
     Readings().create(db, "")
+    db.openings = {}
+    db.get_events = lambda ids: [db.openings[k] for k in ids if k in db.openings]
     return db
 
 
@@ -78,6 +80,7 @@ def read(db: Store, seq: int, title: str, excerpt: str, *, source: str = FEED, a
     db.texts[f"{seq}.title"], db.texts[f"{seq}.excerpt"] = title, excerpt
     d = rss_c.READ.draft(source=source, ref=f"article-{seq}", title=Content(ref=f"{seq}.title", text=title),
                          excerpt=Content(ref=f"{seq}.excerpt", text=excerpt), depth="article", asked_by=asked_by)
+    db.openings[seq] = NS(seq=seq, type=rss_c.READ.name, at=NOW - 20 * HOUR)
     Readings().apply(db, [event(d, seq, NOW - 20 * HOUR)], "")
 
 
@@ -346,6 +349,20 @@ async def test_the_night_keeps_only_the_news_of_what_she_read_for_someone():
 
 
 # ── « J'ai lu que… », une fois par personne ─────────────────────────────────
+
+
+async def test_what_she_read_is_dated_from_opening_not_the_nightly_consolidation():
+    db = store()
+    frame = Frame(FRIEND)
+    frame.episode = NS(target=CAROL, kind=Kind.REPLY, attrs={"reply_to": 10000})
+    read(db, 7, "Observations", WEBB)
+    db.openings[7].at = NOW - 2 * DAY
+    believe(db, 12, WEBB, at=NOW - 5 * HOUR, told_by=(FEED,), origin=mc.READ, source=FEED, sources=(7,))
+    got = await _learned(MemoryState(), frame, {"store": db})
+    assert got and got[0].at == NOW - 2 * DAY
+    db.openings[7].at = NOW - 30 * DAY
+    assert await _learned(MemoryState(), frame, {"store": db}) is None
+    db.conn.close()
 
 
 async def test_she_says_jai_lu_que_once_per_person():

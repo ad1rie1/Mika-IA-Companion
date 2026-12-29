@@ -262,6 +262,7 @@ def create_views(sql: Sql, sfx: str) -> None:
                        o.c.told_by.label("was_told_by"), n.c.told_by.label("told_by"))
                 .select_from(o.join(n, n.c.id == o.c.superseded_by))
                 .where(o.c.status == c.SUPERSEDED_STATUS, o.c.about_self > 0, n.c.about_self > 0, n.c.status == c.ACTIVE_STATUS,
+                       (n.c.knowledge_kind != "preference") | (n.c.about_self == c.DEFINES),
                        n.c.refines == 0,  # préciser un goût n'est pas en changer (ADR 0382)
                        o.c.internal_only == 0, n.c.internal_only == 0))
     create_view(sql, f"{c.LIVED_VIEW}{sfx}",
@@ -271,7 +272,7 @@ def create_views(sql: Sql, sfx: str) -> None:
 def _about_self(d: c.Believed) -> int:
     """Ce que vaut une note sur elle. Dans un journal d'avant ``from_reading``, un avis né d'une lecture se reconnaît à
     l'appel d'où il vient : la relecture de la nuit."""
-    if not d.durable:
+    if not d.durable or c.provisional_preference(d):
         return int(d.about_self)
     read = d.from_reading or (d.knowledge_kind == "opinion" and d.call_id.startswith("memory.reread:"))
     return c.FROM_READING if read else c.DEFINES
@@ -585,7 +586,10 @@ class Items:
                 _close(sql, tt, reason_of(d), tt.c.item == d.item, tt.c.told_by == mine)
                 sql.execute(update(t).where(t.c.id == d.item).values(
                     secret=1, secret_from=kept_reason(row["secret"], row["secret_from"], reason_of(d))))
-            if d.about_self and d.durable:
+            if c.provisional_preference(d):
+                sql.execute(update(t).where(t.c.id == d.item, t.c.about_self == c.ANECDOTE)
+                            .values(knowledge_kind="preference"))
+            elif d.about_self and d.durable:
                 # une anecdote redite comme ce qui la définit le devient (ADR 0087), comme un avis né d'une lecture
                 # qu'elle reprend en parlant (ADR 0391)
                 sql.execute(update(t).where(t.c.id == d.item, t.c.about_self.in_((c.ANECDOTE, c.FROM_READING))).values(
@@ -905,7 +909,8 @@ class Told:
 # v24 : d'où vient un secret (``secret_from``), d'un élément et de chaque témoignage ; ceux qu'on lève (ADR 0385)
 # v25 : un avis né d'une lecture tient sans la définir (``about_self`` 3), et la vue de ses changements d'avis dit qui
 # sait déjà ce qui l'a fait changer (ADR 0391)
-MEMORY.projector(c.ITEMS_TABLE, version=25, tier=Tier.T0,
+# v26 : le souvenir d'une préférence déclarée ne vaut pas confirmation, même au rejeu (ADR 0407)
+MEMORY.projector(c.ITEMS_TABLE, version=26, tier=Tier.T0,
                  types=[*c.ALL, rt.UTTERANCE, SUBJECT_FORGOTTEN])(Items)
 # v3 : l'échange garde tout le tour (``Utterance.answers``), pas seulement le dernier message d'une rafale
 # v4 : index (personne, instant) et (salon, instant) ; l'oublié ne revient pas (ADR 0059)

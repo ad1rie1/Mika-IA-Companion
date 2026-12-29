@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from mika.contracts import self_ as c
+from mika.faculties.self.faculty import SelfState
 from mika.vocab.interests import ASLEEP, PERSONA, VIVID, InterestView, subject_of
 from mika.vocab.knowledge import keys
 from mika.vocab.lineage import Lineage, requirement
@@ -44,6 +45,30 @@ def passion_lines(views: Sequence[InterestView], labels: Mapping[str, str]) -> l
         :PASSIONS_SHOWN]
     lines = [phrase("self.knows.passion", subjects=", ".join(vivid))] if vivid else []
     return lines + ([phrase("self.knows.asleep", subjects=", ".join(asleep))] if asleep else [])
+
+
+def journey(s: SelfState, since: int, *, until: int | None = None) -> list[tuple[int, str, str]]:
+    """Inflexions sur des thèmes de la persona, sans citer ses notes. Une nuit en retard ignore le lendemain."""
+    pairs = []
+    for i in s.interests.values():
+        if i.origin != PERSONA or i.about or not i.line or not i.path:
+            continue
+        path = i.path if until is None else tuple(step for step in i.path if step.at < until)
+        if not path:
+            continue
+        last = path[-1]
+        if last.at <= since:
+            continue
+        if last.change == "confirm":
+            key = "confirmed"
+        elif last.change in ("withdraw", "revise") or last.direction in ("pause", "drop"):
+            key = "reconsidered"
+        elif len(path) >= 2 and last.day != path[-2].day and not last.repeated_question:
+            key = "returned"
+        else:
+            continue
+        pairs.append((last.at, key, subject_of(i.line)))
+    return sorted(pairs, reverse=True)[:2]
 
 
 def change_lineage(was: int, item: int, sensitivity: int, secret: Any, was_told_by: Any, told_by: Any) -> Lineage:

@@ -10,7 +10,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 | Tempérament | `vocab/temperament.py` (la matrice, `PROFILES`) |
 | Persona | `persona/mika.yaml` ; ses phrases dans `persona/voix.yaml` |
 | Outil | `self_journal` |
-| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406 |
+| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407 |
 
 ## Les règles à ne pas casser
 
@@ -47,7 +47,10 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   repris d'un ancien journal. Une étape et ses lectures ne sont pas proposées à nouveau aux réflexions de la nuit.
   Un article lu pour un travail commandé reste hors de ces pistes. Dans une recherche née d'un signal public,
   la lecture peut donner une piste nouvelle, alors qu'un intérêt déjà constitué attend son propre bilan.
-  Seul un goût confirmé peut lui revenir quand on l'interroge en privé sur le sujet. L'oubli d'une personne
+  En privé, une question sur ses goûts rappelle un goût confirmé. Si on lui demande ce qui l'intrigue, elle
+  peut reprendre une question récente sur le sujet, sans son hypothèse (ADR 0407). Son récit public peut
+  évoquer les inflexions de ses lectures sur les sujets de sa persona, sans citer ses notes. Son journal
+  reprend les changements du jour sans décompter les jours de silence. L'oubli d'une personne
   retire avec l'intérêt ce qui en est né. Aucun de ces textes ne modifie les traits de sa persona.
 
 - Une estime qui a des causes (`self.touched`). Ce qu'elle sait d'elle (`self.knows`) : tenir parole, mener au bout,

@@ -72,6 +72,9 @@ class Exploration:
     taste_day: str = ""
     confirmed: bool = False
     change: str = ""
+    repeated_question: bool = False
+    #: Empreintes des documents à l'origine du goût, même après la sortie de l'étape de l'historique.
+    taste_documents: tuple[int, ...] = ()
 
     def weight(self, now: int) -> float:
         """Pondère seulement les choix déjà possibles. Une piste oubliée perd son avantage."""
@@ -80,7 +83,7 @@ class Exploration:
             return 0.0
         if self.direction == "drop" and age < 60 * DAY:
             return 0.0
-        return 2.0 if self.open_question(now) else 1.0
+        return 2.0 if self.open_question(now) and not self.repeated_question else 1.0
 
     def open_question(self, now: int) -> bool:
         return self.direction == "pursue" and bool(self.question_ref) and 0 <= now - self.at < 21 * DAY
@@ -141,6 +144,20 @@ def pertinence(title: str, summary: str, words: Mapping[str, float] | Iterable[s
     if not found:
         return 0.1
     return round(min(1.0, 0.35 + 0.25 * sum(weights[w] for w in found)), 3)
+
+
+CURIOSITY = stems("intrigue curiosité curieuse curieux intéresse passionne accroche recherches découvertes "
+                   "creuses explores apprends penches demandes curious interest interests exploring "
+                   "curiosity researching learning wondering intrigued")
+
+_QUESTION_CONTEXT = re.compile(
+    r"\b(?:(?:dans|parmi|au fil de) tes lectures|(?:in|from|among) your readings?"
+    r"|(?:pr[ée]f[ée]rences?|penchants?|go[uû]ts?|envies?|tendances?) (?:qui )?se dessine(?:nt)?)\b", re.I)
+
+
+def asked_subject(message: str) -> str:
+    """Le sujet explicite, sans confondre « dans tes lectures » ou « un goût se dessine » avec un autre intérêt."""
+    return _QUESTION_CONTEXT.sub(" ", message)
 
 
 def same_topic(a: str, b: str) -> bool:

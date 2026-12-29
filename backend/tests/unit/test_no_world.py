@@ -118,7 +118,9 @@ def test_a_life_with_her_world_still_boots_and_replays_it_without_effect(tmp_pat
     gone = {"world.intended", "world.ended", "place.moved"}
     assert gone <= {e.type.name for e in old}
     assert {e.type.owner for e in old if e.type.name in gone} == {"retired"}  # relus sans effet
-    assert isinstance(root.slices["needs"], NeedsState) and NEEDS.state_version == 8
+    needs = root.slices["needs"]
+    assert isinstance(needs, NeedsState) and NEEDS.state_version >= 8  # retrait du monde dès la v8 (ADR 0319)
+    assert not hasattr(needs, "occupied") and not hasattr(needs, "nourished")
     if snapshot:
         # elle repart de l'instantané qui portait ses tranches retirées ; ses besoins d'avant (v7) ne s'y relisent
         # pas : reconstruits depuis la genèse, sans upcast

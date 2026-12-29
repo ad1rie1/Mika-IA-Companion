@@ -15,13 +15,14 @@ from typing import Any
 
 from sqlalchemy import select
 
+from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import self_ as c
 from mika.contracts import social as social_c
 from mika.faculties.self.company import already_knows, listener
 from mika.faculties.self.faculty import SELF, SelfState
-from mika.faculties.self.lines import KNOWN_LINES, change_lineage, interest_labels, passion_lines
+from mika.faculties.self.lines import KNOWN_LINES, change_lineage, interest_labels, journey, passion_lines
 from mika.faculties.self.params import SelfParams, params
 from mika.faculties.self.persona import persona_for
 from mika.faculties.self.records import Dream
@@ -55,6 +56,8 @@ def _said_of_herself(s: SelfState, e, cx) -> SelfState:
     if not d.about_self:
         return s
     revised = getattr(d, "reconsiders", None) is not None
+    if memory_c.provisional_preference(d):
+        return s
     # un avis sur une nouvelle ne la change pas (ADR 0391) ; ce qu'elle a revu d'elle est un changement, pas un goût neuf
     defines = d.durable and not getattr(d, "from_reading", False) and not revised
     return replace(s, self_beliefs=s.self_beliefs + (1 if defines else 0), revised=s.revised + (1 if revised else 0),
@@ -197,6 +200,7 @@ class Material:
     lived: list[tuple[str, str]] = field(default_factory=list)
     knows: list[str] = field(default_factory=list)
     passions: list[str] = field(default_factory=list)
+    journey: list[str] = field(default_factory=list)
     about: tuple[str, ...] = ()
 
 
@@ -292,12 +296,15 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, *, floor: Audi
         return [k.text for k in notes(store, sort) if not k.secret and sayable(k.lineage)][:shown]
 
     through, about = lived_through(frame, lived)
+    recent = [phrase("self.narrative.confirmed", subject=subject) if key == "confirmed" else
+               phrase("self.narrative.reconsidered", subject=subject) if key == "reconsidered" else
+               phrase("self.narrative.returned", subject=subject) for _, key, subject in journey(s, s.narrated_at)]
     passions, knows = what_she_knows(frame, store)
     return Material(told=told, felt=felt, beliefs=said(memory_c.DEFINES, BELIEFS_SHOWN),
                     opinions=said(memory_c.FROM_READING, OPINIONS_SHOWN),
                     changes=[(was, now) for was, now, lineage in changes_of_mind(store, s.narrated_at)
                              if sayable(lineage)],
-                    lived=through, about=about, passions=passions, knows=knows)
+                    lived=through, about=about, passions=passions, knows=knows, journey=recent)
 
 
 @dataclass(frozen=True, slots=True)
@@ -321,6 +328,8 @@ def changes_since(s: SelfState, frame: Frame, p: SelfParams, since: Since | None
                        s.narrated_lived, s.narrated_knows, s.narrated_interests)
     lived = ((s.souvenirs - o.souvenirs) / max(1, p.narrative_min_souvenirs) + (s.self_beliefs - o.self_beliefs)
              + (s.changes - o.changes) + (s.lived - o.lived))
+    if since is None:
+        lived += len(journey(s, o.at))
     if not o.at:
         return lived  # son premier récit attend qu'elle ait vécu quelque chose : sa persona seule ne se raconte pas
     knows = set(frame.get(c.KNOWS))
@@ -338,7 +347,7 @@ def prompt_of(m: Material, previous: str | None) -> str:
     lines = [phrase("self.narrative.previous", previous=previous), ""] if previous else []
     if m.beliefs:
         lines += [phrase("self.narrative.beliefs"), *(f"- {b}" for b in m.beliefs), ""]
-    lines += around(changes=m.changes, passions=m.passions, knows=m.knows, lived=m.lived, felt=m.felt,
+    lines += around(changes=m.changes, passions=[*m.passions, *m.journey], knows=m.knows, lived=m.lived, felt=m.felt,
                     opinions=m.opinions)
     lines += [phrase("self.narrative.lived")] + [f"- {k.text}" for k in m.told]
     return "\n".join(lines)
@@ -368,7 +377,7 @@ STIRRING = (memory_c.REMEMBERED, memory_c.BELIEVED, memory_c.ATTESTED, c.INTERES
             memory_c.PROMISE_RESOLVED, memory_c.RESOLVED)
 
 
-@SELF.process("self.narrate", wake_on=[*STIRRING], catch_up=CatchUp.ONCE, max_quantum_s=6 * 3600)
+@SELF.process("self.narrate", wake_on=[*STIRRING, goals_c.GOAL_CLOSED], catch_up=CatchUp.ONCE, max_quantum_s=6 * 3600)
 class Narrate:
     def __init__(self) -> None:
         self.retry_at = 0
@@ -392,7 +401,7 @@ class Narrate:
         p = params(frame.env.params_of("self", frame.root))
         self.retry_at = frame.now + HOUR  # si l'appel lève : pas de rafale
         m = gather(frame, store, state, p)
-        if not (m.told or m.felt or m.beliefs or m.changes or m.lived):
+        if not (m.told or m.felt or m.beliefs or m.changes or m.lived or m.journey):
             self.retry_at = frame.now + p.narrative_every_us  # rien de vécu à raconter : pas un récit de rien
             return
         # ce qu'il disait ne se redonne pas à recopier quand une de ses sources a changé (ADR 0082)

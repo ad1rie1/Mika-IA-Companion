@@ -166,6 +166,8 @@ def _continuation(view: InterestView, frame: Frame, texts: Mapping[str, str]) ->
         return lines
     if last.open_question(frame.now) and texts.get(last.question_ref):
         lines.append(phrase("goals.step.question", text=quoted(texts[last.question_ref])))
+        if last.repeated_question:
+            lines.append(phrase("goals.step.new_angle"))
         if texts.get(last.hypothesis_ref):
             lines.append(phrase("goals.step.hypothesis", text=quoted(texts[last.hypothesis_ref])))
     if taste := texts.get(last.taste_ref):

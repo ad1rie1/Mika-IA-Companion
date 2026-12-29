@@ -203,7 +203,8 @@ async def test_an_opinion_keeps_its_holder_distinct_from_its_subject(db):
 async def test_her_own_opinions_are_not_reclassified_as_facts(db, genre, nature):
     drafts = kept._about_self(XCroyance(texte="Mika aime le jazz", genre=genre, sur_elle=True),
         db, lambda _: ((1,), (), []), "audit-self", set())
-    assert drafts[0].data.knowledge_kind == nature and drafts[0].data.about_self and drafts[0].data.durable
+    assert drafts[0].data.knowledge_kind == nature and drafts[0].data.about_self
+    assert drafts[0].data.durable == (nature != "preference")
 
 
 def test_forgetting_the_holder_erases_an_indirectly_reported_opinion(db):

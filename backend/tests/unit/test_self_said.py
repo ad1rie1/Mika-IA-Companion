@@ -1,11 +1,7 @@
-"""Ce qu'elle dit d'elle-même tient (ADR 0087).
+"""Les propos de Mika sur elle-même, ses impressions et ses changements d'avis (ADR 0087, 0407).
 
-Son image d'elle-même se nourrit de ce qu'elle a dit d'elle : ses goûts, ses avis, ce qui est vrai de sa vie. La
-mémoire le rangeait mal — « mes goûts » devenait un fait rapporté, une préférence s'effaçait en quelques jours comme
-une anecdote, une anecdote redite comme un goût ne le devenait jamais, et revenir à ce qu'elle pensait avant d'en
-changer laissait deux notes contraires vivantes. Une note sur elle pouvait naître d'une réplique où elle mentait.
-Ce qu'elle a vécu à travers quelqu'un (ADR 0086) se dit maintenant aussi en bref, sans personne (« un concert de
-jazz ») ; deux vues de la porte le donnent à lire, avec ses changements d'avis.
+Une conversation peut laisser une préférence sans la confirmer. Les avis et les faits de sa vie conservent
+leur durée, les mensonges restent exclus. Ce qu'elle a vécu à travers quelqu'un garde un résumé anonyme.
 """
 
 from __future__ import annotations
@@ -29,6 +25,7 @@ from mika.faculties.memory.extraction import (
 )
 from mika.faculties.memory.inspect import KeptLine, _detail
 from mika.faculties.memory.params import MemoryParams
+from mika.faculties.memory.recall import _self_said
 from mika.faculties.memory.salience import Item, salience
 from mika.faculties.memory.speakers import People
 from mika.faculties.memory.tables import ITEM_COLUMNS
@@ -61,34 +58,63 @@ def status(db: Store) -> dict[int, str]:
     return dict(db.query(f"SELECT id, status FROM {mc.ITEMS_TABLE} ORDER BY id"))
 
 
-# ── ce qu'elle aime la définit ─────────────────────────────────────────────
+# ── ce qu’elle a dit aimer et ce qui la définit ─────────────────────────────────────────────
 
 
 @pytest.mark.parametrize("genre", ["goûts", "gout", "préférence", "Préférences"])
-def test_her_tastes_are_what_defines_her(genre):
+def test_a_first_preference_is_not_yet_a_defining_trait(genre):
     (d,) = said_of_herself(Store(), "J'adore les films de Miyazaki", genre)
-    assert d.data.knowledge_kind == "preference" and d.data.durable and d.data.about_self
-    assert d.data.importance == IMPORTANCE[3]  # ce qui la définit compte
+    assert d.data.knowledge_kind == "preference" and not d.data.durable and d.data.about_self
+    assert d.data.importance == IMPORTANCE[1]
     assert (kind_of_genre("hypothèse"), kind_of_genre("anecdote"), kind_of_genre(None)) == (
         "hypothesis", "claim", "claim")
 
 
-def test_an_anecdote_said_again_as_a_taste_becomes_one():
+def test_repeating_a_preference_does_not_confirm_it():
     db = Store()
     (first,) = said_of_herself(db, "J'adore les films de Miyazaki")  # sans genre : une anecdote, qui s'efface
     db.put(first, 5)
     anecdote = item(db, 5)
     assert not anecdote.durable_self and anecdote.knowledge_kind == "claim"
     (again,) = said_of_herself(db, "J'adore les films de Miyazaki", "gout")
-    assert again.type.name == mc.ATTESTED.name and again.data.item == 5 and again.data.durable
+    assert again.type.name == mc.ATTESTED.name and again.data.item == 5 and not again.data.durable
     db.put(again, 6)
     taste = item(db, 5)
-    assert taste.durable_self and taste.knowledge_kind == "preference" and taste.importance >= IMPORTANCE[3]
+    assert not taste.durable_self and taste.knowledge_kind == "preference" and taste.importance < IMPORTANCE[3]
     month = FRAME.now + 30 * DAY
-    assert salience(taste, month, P) > 2 * salience(anecdote, month, P)  # elle tient des mois
+    established = replace(taste, durable_self=True, importance=IMPORTANCE[3])
+    assert salience(established, month, P) > 2 * salience(taste, month, P)
     (plain,) = said_of_herself(db, "J'adore les films de Miyazaki")  # redite sans genre : jamais l'inverse
     db.put(plain, 7)
-    assert item(db, 5).durable_self and item(db, 5).knowledge_kind == "preference" and len(status(db)) == 1
+    assert not item(db, 5).durable_self and item(db, 5).knowledge_kind == "preference" and len(status(db)) == 1
+
+
+async def test_preferences_do_not_fill_unrelated_conversations_and_can_be_recalled_as_said():
+    db = Store()
+    (first,) = said_of_herself(db, "J'aime les dessins à l'encre", "gout")
+    db.put(first, 1)
+    (other,) = said_of_herself(db, "La croissance des plantes m'intrigue.", "gout")
+    db.put(other, 2)
+    assert not await _self_said(None, db, "Côté sciences, qu’est-ce qui t’intrigue dans tes lectures ?", P)
+    assert not await _self_said(None, db, "Et sur la programmation, tu as une préférence qui se dessine ?", P)
+    assert not await _self_said(None, db, "Toi aussi, tu aimes les romans ?", P)
+    assert not await _self_said(None, db, "Tu me tiens compagnie deux minutes ?", P)
+    assert [it.id for it in await _self_said(None, db, "Tu aimes les dessins ?", P)] == [1]
+    db.conn.close()
+
+
+def test_old_conversational_taste_cannot_be_upgraded_by_replaying_a_confirmation_from_itself():
+    db = Store()
+    old = dict(about_self=True, durable=True, knowledge_kind="preference", origin=mc.OBSERVED,
+               call_id="memory.consolidate:old#0")
+    db.put(mc.BELIEVED.draft(text=Content.of(JAZZ), **old), 5)
+    db.put(mc.ATTESTED.draft(item=5, **old), 6)
+    assert not item(db, 5).durable_self
+    assert item(db, 5).knowledge_kind == "preference"
+    db.put(mc.BELIEVED.draft(text=Content.of(NO_JAZZ), replaces=5, **old), 7)
+    assert status(db) == {5: "superseded", 7: "active"}
+    assert not db.query(f"SELECT item FROM {mc.SELF_CHANGES_VIEW}")
+    db.conn.close()
 
 
 def test_coming_back_to_what_she_thought_brings_it_back():
@@ -152,7 +178,9 @@ def test_the_console_says_what_lasts():
     def shown(seq: int) -> str:
         return dict(_detail(KeptLine(item(db, seq), (), None), FRAME, {})[1].pairs)["sur elle"]
 
-    assert "tient des mois" in shown(5) and "s'efface en quelques jours" in shown(6)
+    (view,) = said_of_herself(db, "Le jazz me fait réfléchir", "avis")
+    db.put(view, 7)
+    assert "à confirmer" in shown(5) and "s'efface en quelques jours" in shown(6) and "tient des mois" in shown(7)
 
 
 # ── ce qu'elle a vécu à travers quelqu'un, en bref et sans personne ────────

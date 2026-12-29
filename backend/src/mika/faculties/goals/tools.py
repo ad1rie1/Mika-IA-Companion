@@ -38,7 +38,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from mika.contracts import goals as c
 from mika.contracts import identity as identity_c
 from mika.contracts import wakeup as wakeup_c
-from mika.faculties.goals.evolution import Evolution, outcome
+from mika.faculties.goals.evolution import Evolution, claims_experience, outcome
 from mika.faculties.goals.faculty import (
     GOAL_REFRAMED,
     GOALS,
@@ -53,6 +53,7 @@ from mika.faculties.goals.faculty import (
     budget,
     musing,
     params,
+    personal_research,
     task_at,
     workable,
 )
@@ -207,6 +208,9 @@ async def report_step(args: ReportArgs, ctx: Any) -> Any:
         # chaque réflexion écrite, quatre séances d'enquête, puis l'invention)
         args = args.model_copy(update={"verdict": c.DONE})
     proven = args.verdict == c.DONE and (g.evidence + len(worked)) > 0
+    if personal_research(g) and g.readings and claims_experience(args.summary):
+        # Ni le résumé courant, ni le motif d'un blocage ne doivent donner une expérience physique à Mika.
+        args = args.model_copy(update={"summary": phrase("goals.step.unverified"), "evolution": None})
     summary = Content.of(args.summary.strip(), level=g.sensitivity)
     drafts: list[Any] = [c.STEP_REPORTED.draft(
         goal=g.id, kind=g.kind, verdict=args.verdict, summary=summary, notable=args.notable,

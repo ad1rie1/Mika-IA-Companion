@@ -122,7 +122,7 @@ GENRES: dict[str, tuple[str, str]] = {
 }
 #: ce par quoi une promesse se dit tenue (« tenue », « kept ») ; tout le reste : laissée
 KEPT = ("tenu", "kept", "honor", "honour", "fulfil", "done", "yes")
-DURABLE_SELF = frozenset({"gout", "avis", "fait"})
+DURABLE_SELF = frozenset({"avis", "fait"})
 
 
 def kind_of_genre(genre: str | None) -> str:
@@ -455,7 +455,7 @@ def parse(resp: LLMResponse) -> Extraction | None:
 
 
 def durable_self(item: _Item) -> bool:
-    """Ce qu'elle a dit d'elle qui la définit (un goût, un avis, un fait de sa vie) : elle s'en souviendra
+    """Ce qu'elle a dit d'elle qui la définit (un avis, un fait de sa vie) : elle s'en souviendra
     longtemps. Sans genre dit : une anecdote (ce qui s'efface en quelques jours, la règle d'avant)."""
     return item.sur_elle and GENRES.get(fold(item.genre or "").strip(), ("", ""))[0] in DURABLE_SELF
 

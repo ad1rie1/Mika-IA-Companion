@@ -48,7 +48,6 @@ from mika.vocab.privacy import Sensitivity
 from tests.fixtures.memory import event
 from tests.fixtures.mika import at_paris, befriend, boot, build, connect, said
 from tests.unit.test_knowledge_coherence import Store
-from tests.unit.test_self_said import said_of_herself
 from tests.unit.test_self_story import ALICE, INES, NOW, Her, P
 
 VOICE = VoiceProvenance(call_id="c", persona_hash="h", role="narrative", model="m")
@@ -83,7 +82,9 @@ def opinion(text: str, **kw):
 def her_life() -> Store:
     db = Store()
     db.texts["cp.label"] = "la city pop"
-    (alone,) = said_of_herself(db, ALONE, "gout")
+    # Une préférence déjà établie, distincte d'une première déclaration en conversation.
+    alone = mc.BELIEVED.draft(text=Content.of(ALONE), about_self=True, durable=True, knowledge_kind="preference",
+                              origin=mc.OBSERVED, sensitivity=int(Sensitivity.ANODYNE), importance=0.7)
     db.put(alone, 5, NOW - 20 * DAY)
     db.put(opinion(NEWS, from_reading=True), 6, NOW - HOUR)
     remember(db, 10, BODY, INES, importance=0.95, emotion="love", secret=True)

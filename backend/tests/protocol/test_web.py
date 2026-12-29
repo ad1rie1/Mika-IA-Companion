@@ -20,6 +20,7 @@ from mika.app.server import PERSONA, build
 from mika.contracts import body as body_c
 from mika.faculties.affect.params import derive as affect_derive
 from mika.faculties.self.persona import load as load_persona
+from mika.kernel.prompt import CONTEXT_FOOTER
 from mika.kernel.registry import ArbitrationPolicy
 from mika.ports.llm import LLMResponse
 from mika.vocab.affect import Emotion
@@ -43,7 +44,9 @@ class Echo:
 
     async def complete(self, req):
         self.calls.append(req)
-        return LLMResponse(f"J'ai bien lu [SIGH] : {req.messages[-1].content[-40:]} [EMOTION:happy:0.6]")
+        # Sur deux salutations courtes, recopier la fin du contexte ferait de la réponse une redite.
+        heard = req.messages[-1].content.rsplit(CONTEXT_FOOTER, 1)[-1].strip()
+        return LLMResponse(f"J'ai bien lu [SIGH] : {heard[-40:]} [EMOTION:happy:0.6]")
 
 
 @pytest.fixture
@@ -210,6 +213,7 @@ def test_ws_conversation_round_trip(world):
         speech = frames[-1]
         assert speech["person_id"] == "user_1"  # l'indice du client est ignoré sur une session
         assert "[EMOTION" not in speech["text"] and "[SIGH]" in speech["text"]
+        assert "coucou toi" in speech["text"] and CONTEXT_FOOTER not in speech["text"]
         # son visage tel qu'elle le laisse voir, pas la balise brute (ADR 0102) : la persona livrée, un peu plus
         # expressive que le milieu, le montre un peu plus que sa balise (0,6)
         shown = round(0.6 * affect_derive(load_persona(PERSONA).temperament).face_expressiveness, 2)
