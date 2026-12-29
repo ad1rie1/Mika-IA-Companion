@@ -11,6 +11,10 @@ ce qu'elle se répète, la seconde passe de l'autrice, le murmure et la livraiso
 
 ## Les règles à ne pas casser
 
+- Quand le canal accepte une initiative dont la relecture a établi le sujet, `expression.handed_over`
+  en garde les deux références. Le canal web peut assurer la mise à disposition dans l’historique.
+  Aucune confirmation de lecture de la personne n’en découle (ADR 0419).
+
 - Les initiatives privées se comparent aussi entre elles sur le fil autorisé. Les réponses intermédiaires
   ne masquent plus une formulation revenue à l'identique. La remarque suit les habitudes jusque dans la
   seconde passe sans imposer de formulation (ADR 0413).

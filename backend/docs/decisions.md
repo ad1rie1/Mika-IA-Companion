@@ -2,11 +2,11 @@
 
 Archives `backendv2/docs/adr/`.
 
-La dernière révision fait foi. Cinq puces et *Pourquoi*.
+La dernière révision fait foi.
 
 **Numéros non attribués :** 0167.
 
-## Le noyau : journal, arbitrage, pipeline
+## Journal, arbitrage, pipeline
 
 - 0001 — Un journal d'événements, des réducteurs purs
 - 0002 — Des faits typés et des contrats par propriétaire
@@ -36,7 +36,7 @@ La dernière révision fait foi. Cinq puces et *Pourquoi*.
 - 0101 — Sa vie sur MariaDB : un schéma déclaré, deux moteurs
 - 0212 — Un seul repli du texte, et une clé de nom qui ne bouge pas
 
-## Sa mémoire et ce qu'elle sait
+## Mémoire et savoirs
 
 - 0010 — La mémoire : trois étages, un oubli qui se calcule, un index qui n'est qu'un cache
 - 0011 — Ce que le premier test réel a changé : dans le doute, on ferme
@@ -113,7 +113,7 @@ La dernière révision fait foi. Cinq puces et *Pourquoi*.
 - 0316 — Les droits d'une ressource sont à son propriétaire
 - 0326 — En groupe, elle esquive comme entre amis
 
-## Sa vie intérieure : affect, corps, besoins, liens, initiatives
+## Vie intérieure et initiatives
 
 - 0013 — Les liens se vivent : proximité, rythme, manque, réconfort, retenue
 - 0016 — Le corps dort : deux processus, une porte de nuit, l'inertie du réveil
@@ -171,6 +171,7 @@ La dernière révision fait foi. Cinq puces et *Pourquoi*.
 - 0416 — Des envies qui évoluent
 - 0417 — Aspirations libres
 - 0418 — Ce qui pèse dans une initiative
+- 0419 — Choisir un sujet et suivre ce qui en a été dit
 
 ## Buts, projets, Forge et atelier
 
@@ -214,7 +215,7 @@ La dernière révision fait foi. Cinq puces et *Pourquoi*.
 - 0348 — Ses outils de projet : ranger sa documentation, plusieurs gestes du registre en un appel
 - 0396 — Une app suit son projet, et rallumée sans lui elle devient autonome
 
-## Les sens et les plugins
+## Sens et plugins
 
 - 0022 — Les sens : ce qui vient d'ailleurs est un signal, et une citation
 - 0027 — Le courrier : des boîtes, des dossiers, sa voix, des brouillons qu'on lit avant qu'ils partent
@@ -339,7 +340,7 @@ La dernière révision fait foi. Cinq puces et *Pourquoi*.
 - 0368 — Ses habitudes voient ses émojis, et la seconde passe les lit
 - 0376 — Son humour est une précision de son expressivité ; ce qui l'agace ne se dit pas en trait
 
-## Les clients, le fil, le monde
+## Clients, fil et monde
 
 - 0041 — Le fil tel qu'on le perçoit : le temps, qui parle, et la tête qu'on ne peut pas imiter
 - 0049 — Où elle est dans sa chambre
@@ -448,7 +449,7 @@ La dernière révision fait foi. Cinq puces et *Pourquoi*.
 - 0318 — Se connecter à un compte Microsoft ou Google n'est à aucun domaine
 - 0320 — La doc se lit par cartes et par fiches, et sa taille est gardée
 
-## Ce que les sondes et les audits ont fixé
+## Sondes et audits
 
 - 0043 — Ce qu'une semaine avec un vrai modèle a montré
 - 0048 — Les noms dont on lui a parlé, les au revoir, et la sonde

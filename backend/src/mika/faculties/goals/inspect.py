@@ -427,7 +427,7 @@ def _fields(g: Goal, s: GoalsState, frame: Frame, ctx: InspectContext, texts: Ma
     if g.kind == c.REMINDER:
         pairs += [
             ("échéance", _due(g) if not g.urgent else f"{ctx.when(g.due or 0)} (urgent)"),
-            ("dit", "oui" if g.delivered else "pas encore"),
+            ("dit", "oui" if g.delivered else "transmission non confirmée" if g.spoken else "pas encore"),
             ("tentatives", g.attempts),
             ("prochain essai", When(g.retry_at) if g.retry_at > now else "—"),
         ]
@@ -446,7 +446,8 @@ def _fields(g: Goal, s: GoalsState, frame: Frame, ctx: InspectContext, texts: Ma
             ("clos", When(g.closed_at)),
             ("résultat", _text(texts, g.result_ref)),
             ("notable", f"{num_fr(g.notable, 1)}"),
-            ("raconté", "oui" if g.shared else f"non ({plural(g.share_attempts, 'essai', 'essais')})"),
+            ("raconté", "oui" if g.shared else "transmission non confirmée" if g.spoken
+                 else f"non ({plural(g.share_attempts, 'essai', 'essais')})"),
         ]
     return Fields(tuple(pairs), title=f"But n°{g.id}", columns=2)
 
@@ -580,7 +581,7 @@ def _reminder_card(g: Goal, frame: Frame, ctx: InspectContext, texts: Mapping[st
         ("à rappeler", _text(texts, g.title_ref, "(sans titre)")),
         ("quand", (ctx.when(g.due) if g.due is not None else "—") + (" (urgent : même la nuit)" if g.urgent else "")),
         ("à qui", _who(frame, g.address)),
-        ("dit", "oui" if g.delivered else "pas encore"),
+        ("dit", "oui" if g.delivered else "transmission non confirmée" if g.spoken else "pas encore"),
         ("tentatives", g.attempts),
         ("prochain essai", When(g.retry_at) if g.retry_at > frame.now else "—"),
     ), title="Le rappel", columns=2)

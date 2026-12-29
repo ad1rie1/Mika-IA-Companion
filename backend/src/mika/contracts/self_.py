@@ -497,6 +497,8 @@ class MotivationRef:
                 and _private(self.lineage, person, audience, resolve, presumed))
 
 
+#: Inclinations autorisées pour cette adresse, avant de choisir la matière. Aucune parole ni référence privée.
+PREFERENCES = FactFamily("self.preferences", arg=str, type=tuple, time_varying=True)
 MOTIVATIONS_FOR = FactFamily("self.motivations_for", arg=str, type=tuple, time_varying=True)
 MOTIVATION_PROVENANCE = "motivation:"
 

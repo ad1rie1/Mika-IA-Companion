@@ -105,7 +105,7 @@ Les autres gardes (`tests/architecture/`) : `docs/moteur/gardes.md`.
 Dix-sept facultés, composées dans cet ordre (`app/composition.py::faculties()`) : `presence`, `identity`,
 `transcript`, `memory`, `body`, `affect`, `needs`, `others`, `attention`, `self`, `expression`, `social`, `agency`,
 `goals`, `projects`, `shares`, `attachments`. Neuf dérivent leurs paramètres du tempérament (`derive=`) : `body`,
-`affect`, `needs`, `others`, `attention`, `self`, `social`, `agency`, `goals`. `affect`, `agency` et `expression`
+`affect`, `needs`, `others`, `attention`, `self`, `social`, `agency`, `goals`. `affect` et `agency`
 n'émettent aucun événement. `projects` a une fiche d'entrée et une fiche par sous-sujet.
 
 ### Être là, savoir à qui l'on parle

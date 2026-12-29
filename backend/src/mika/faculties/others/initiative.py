@@ -116,7 +116,8 @@ def _moment_candidate(reason: str, address: str, evidence: float, brief: str, fr
 
         guards += (Guard("moment encore d'actualité", predicate=current),)
     return Candidate(Kind.INITIATIVE, address, reason, round(evidence, 3), resources=frozenset({floor(address)}),
-                     guards=guards, args=FrozenDict(args))
+                     guards=guards, args=FrozenDict(args),
+                     tie_break=(ev.importance, ev.when, ev.id) if ev and reason == c.FOLLOW_UP else ())
 
 
 @OTHERS.propose(kinds=[Kind.INITIATIVE], reasons={c.CHECK_IN: (0.0, 12.0)},
@@ -332,18 +333,18 @@ def _follow_up(s: OthersState, frame: Frame) -> list[Candidate]:
         address = identity_c.reach_now(frame, person) if due else None
         if address is None:
             continue
-        # Un rendez-vous banal plus récent ne prend pas la place de l'entretien encore ouvert.
-        ev = max(due, key=lambda event: (event.importance, event.when, event.id))
         who = _who(frame, person, address)
-        if ev.festive:
-            brief = phrase("others.initiative.follow_up_festive_close", who=who) if _close(ev) else \
-                phrase("others.initiative.follow_up_festive", who=who)
-        else:
-            brief = phrase("others.initiative.follow_up", who=capitalized(who))
-        full = p.followup_minor_evidence if (_minor(ev) or ev.festive or hard) else p.followup_evidence
-        ramp = min(1.0, (frame.now - _follow_from(ev, frame, p)) / p.checkin_ramp_us)
-        evidence = (min(full, p.checkin_evidence_start) + (full - min(full, p.checkin_evidence_start)) * ramp) * share
-        out.append(_moment_candidate(c.FOLLOW_UP, address, evidence, brief, frame, person, ev))
+        # Chaque suivi admissible atteint l'arbitre avec ses preuves et ses propres gardes.
+        for ev in due:
+            if ev.festive:
+                brief = phrase("others.initiative.follow_up_festive_close", who=who) if _close(ev) else \
+                    phrase("others.initiative.follow_up_festive", who=who)
+            else:
+                brief = phrase("others.initiative.follow_up", who=capitalized(who))
+            full = p.followup_minor_evidence if (_minor(ev) or ev.festive or hard) else p.followup_evidence
+            ramp = min(1.0, (frame.now - _follow_from(ev, frame, p)) / p.checkin_ramp_us)
+            evidence = (min(full, p.checkin_evidence_start) + (full - min(full, p.checkin_evidence_start)) * ramp) * share
+            out.append(_moment_candidate(c.FOLLOW_UP, address, evidence, brief, frame, person, ev))
     return out
 
 

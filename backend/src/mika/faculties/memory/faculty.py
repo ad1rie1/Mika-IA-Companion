@@ -131,6 +131,8 @@ class MemoryState:
     keeping: FrozenDict[str, tuple[int, int]] = field(default_factory=FrozenDict)
     tries: FrozenDict[int, Keeping] = field(default_factory=FrozenDict)
     kept: tuple[int, ...] = ()
+    #: Promesse → parole en attente du transport. Une panne ne recrée pas une initiative.
+    forwarding: FrozenDict[int, int] = field(default_factory=FrozenDict)
     #: les moments de la vie des autres, à venir ou passés depuis peu ; les situations en cours
     events: FrozenDict[int, c.LifeEvent] = field(default_factory=FrozenDict)
     #: le fil de chaque moment qui n'est pas le sien (reporté, redit, revenu : numéro → fil), et le numéro sous
@@ -198,7 +200,8 @@ class MemoryState:
 #: v31 : l'essai effectivement montré lors du choix qui a reçu une réaction (ADR 0414).
 #: v32 : aspiration présente au moment du choix (ADR 0417).
 #: v33 : versions des motivations lues avant la parole (ADR 0418).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=33,
+#: v34 : engagements en attente du transport (ADR 0419).
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=34,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -248,8 +251,8 @@ LIES_KEPT, LIE_MARK = 20, "mensonge"
 
 @MEMORY.reducer(rt.UTTERANCE, reads=[identity_c.PERSON])
 def _uttered(s: MemoryState, e, cx) -> MemoryState:
-    """Ce qu'elle dit : un échange de plus à indexer — et, quand c'est l'initiative qui tient une promesse, la
-    promesse est tenue (dite au moment dit ; ``memory.promises`` la règle). Qu'elle ait repris un moment de la vie
+    """Un échange de plus à indexer. Si elle a formulé sa promesse, le canal doit encore confirmer la prise en
+    charge de cette parole avant que ``memory.promises`` la règle. Qu'elle ait repris un moment de la vie
     de la personne ne se lit pas ici : c'est un jugement sur ses mots (``life.py``). Quand elle répond, en privé,
     profondément triste pour quelqu'un, ce qu'il lui a confié est grave (« Pixel est parti » : aucun mot ne le
     nomme, sa peine le dit)."""
@@ -259,8 +262,13 @@ def _uttered(s: MemoryState, e, cx) -> MemoryState:
     keeping = s.keeping.get(e.correlation)
     if keeping is not None and c.provenance_of(keeping[0]) in d.provenance:
         s = replace(s, keeping=s.keeping.delete(e.correlation))
-        if keeping[0] in s.promises and keeping[0] not in s.kept:
-            s = replace(s, kept=(*s.kept, keeping[0]))
+        pid = keeping[0]
+        if pid in s.promises and pid not in s.kept and pid not in s.forwarding:
+            proof = d.annotation(expression_c.ADDRESSED)
+            if proof is None:  # journal antérieur à 0419
+                s = replace(s, kept=(*s.kept, pid))
+            elif c.promise_of(proof) == pid:
+                s = replace(s, forwarding=s.forwarding.set(pid, e.seq))
     if d.target and is_identifiable(d.target) and d.annotation(expression_c.LIE_ANNOTATION) is not None \
             and e.seq not in s.lies:
         s = replace(s, lies=(*s.lies, e.seq)[-LIES_KEPT:])  # un mensonge : il deviendra un souvenir
@@ -271,6 +279,14 @@ def _uttered(s: MemoryState, e, cx) -> MemoryState:
             resolve, _ = identity_c.resolvers(cx.facts.get)
             s = _hard(s, resolve(d.target), e.at)
     return replace(s, last_message_at=e.at, chunks=s.chunks + (1 if d.target and d.reply_to else 0))
+
+
+@MEMORY.reducer(expression_c.HANDED_OVER)
+def _accepted(s: MemoryState, e, cx) -> MemoryState:
+    pid = c.promise_of(e.data.subject)
+    if not pid or pid not in s.promises or s.forwarding.get(pid) != e.data.utterance:
+        return s
+    return replace(s, forwarding=s.forwarding.delete(pid), kept=(*s.kept, pid))
 
 
 @MEMORY.reducer(others_c.READ)
@@ -518,6 +534,7 @@ def _forget_life(s: MemoryState, e, cx) -> MemoryState:
                    promises=FrozenDict((i, pr) for i, pr in s.promises.items() if i not in gone),
                    tries=FrozenDict((i, t) for i, t in s.tries.items() if i not in gone),
                    kept=tuple(k for k in s.kept if k not in gone),
+                   forwarding=FrozenDict((i, n) for i, n in s.forwarding.items() if i not in gone),
                    keeping=FrozenDict((k, v) for k, v in s.keeping.items() if v[0] not in gone),
                    hard=s.hard.delete(person) if person in s.hard else s.hard,
                    distress=s.distress.delete(person) if person in s.distress else s.distress,
@@ -695,7 +712,7 @@ def _promised(s: MemoryState, e, cx) -> MemoryState:
 def _resolved(s: MemoryState, e, cx) -> MemoryState:
     promise = e.data.promise
     return replace(s, promises=s.promises.delete(promise), tries=s.tries.delete(promise),
-                   kept=tuple(k for k in s.kept if k != promise))
+                   forwarding=s.forwarding.delete(promise), kept=tuple(k for k in s.kept if k != promise))
 
 
 def by_motive(notes: tuple[Feedback, ...], reasons: Collection[str], subject: str | None) -> tuple[Feedback, ...]:

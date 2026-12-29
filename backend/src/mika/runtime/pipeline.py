@@ -543,7 +543,9 @@ class EpisodeRunner:
                     if isinstance(refusal, Failed):
                         await self._settle(ep, Outcome.FAILED, detail="échec de la relecture")
                         return
-                    if refusal:
+                    if isinstance(refusal, Mapping):
+                        annotations = {**annotations, **refusal}
+                    elif refusal:
                         await self._settle(ep, Outcome.ABSTAINED, detail=refusal)
                         return
                 # le prélude (un murmure) : après le départ gardé, la réponse prête, sous la même garde

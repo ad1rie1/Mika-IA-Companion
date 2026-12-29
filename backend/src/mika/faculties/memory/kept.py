@@ -36,7 +36,7 @@ from mika.faculties.memory.hearing import items_by_id
 from mika.faculties.memory.life import resolution, same_day, same_task
 from mika.faculties.memory.life_archive import for_people
 from mika.faculties.memory.params import MemoryParams
-from mika.faculties.memory.promises import kept_too_early, reminders_of
+from mika.faculties.memory.promises import kept_too_early, reminders_of, same_due
 from mika.faculties.memory.retelling import veiled_refusal
 from mika.faculties.memory.secrets import kept_secrets
 from mika.faculties.memory.shown import Forecast, Shown
@@ -870,17 +870,20 @@ async def _promised(k: KeepContext, state: MemoryState, promises: list[tuple[int
     frame, store, conv = k.frame, k.store, k.conv
     reminders = reminders_of(frame, store)
     for pr in k.ex.promesses:
-        if not k.fresh(c.PROMISE, pr.texte):
-            continue
         to = k.people.one(pr.envers) or (conv.persons[0] if len(conv.persons) == 1 else None)
         if to is None:
             continue
-        if await _already_promised(store, vectors, frame, to, pr.texte, p):
-            continue
         got = x.when(pr.echeance, k.tz)
         due, all_day = got if got is not None else (None, False)
-        if any(r.owner == to and same_task(pr.texte, r.title, k.names) and same_day(frame, due, r.due)
-               for r in reminders):
+        if not k.fresh(f"{c.PROMISE}:{to}:{due}", pr.texte):
+            continue
+        if await _already_promised(store, vectors, frame, to, pr.texte, p, due, all_day):
+            continue
+        named = {i for seq in pr.messages if (ln := k.lines.get(seq)) and ln.person is None
+                 and not (ln.unkept or ln.veiled or ln.lie) for i in ln.reminders}
+        if any(r.owner == to and same_due(frame, due, all_day, r.due)
+               and ((pr.rappel == r.id and r.id in named and not (pr.travail or pr.sous_condition))
+                    or same_task(pr.texte, r.title, k.names)) for r in reminders):
             continue  # le rappel est programmé (goal_remind) : il le portera, pas une promesse de plus
         if due is not None and all_day:
             # un jour sans heure : dû jusqu'au soir (quelqu'un qu'elle ne voit qu'à 19 h l'entend quand même)
@@ -902,15 +905,16 @@ async def _promised(k: KeepContext, state: MemoryState, promises: list[tuple[int
             continue
         status = c.HONORED if fold(done.statut).strip().startswith(x.KEPT) else c.DROPPED
         pending = state.promises.get(done.id)
-        if status == c.HONORED and pending is not None and kept_too_early(pending, said_at, frame):
+        if status == c.HONORED and (done.id in state.forwarding or (pending and kept_too_early(pending, said_at, frame))):
             continue  # la veille, « demain je te le rappelle » ne la tient pas : elle part le jour dit
         drafts.append(c.PROMISE_RESOLVED.draft(promise=done.id, status=status))
     return drafts
 
 
 async def _already_promised(store: Any, vectors: Any, frame: Frame, to: str, text: str,
-                            p: MemoryParams) -> bool:
-    pending = [pr.id for pr in frame.get(c.PROMISES_TO(to))]
+                            p: MemoryParams, due: int | None, all_day: bool) -> bool:
+    pending = [pr.id for pr in frame.get(c.PROMISES_TO(to))
+               if same_due(frame, due, all_day or pr.all_day, None if pr.implicit_due else pr.due)]
     if not pending:
         return False
     if vectors is not None:

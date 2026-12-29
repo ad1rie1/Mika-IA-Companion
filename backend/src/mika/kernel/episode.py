@@ -51,8 +51,8 @@ OUTSIDE_CHARS = 24_000
 #: Le message final d'un épisode que personne n'a demandé (initiative, pas,
 #: murmure) : la consigne « c'est toi qui prends la parole, et pourquoi ».
 Brief = Callable[[Frame, Any], str]
-#: Vérification du texte final et de ses sources. Un motif non vide fait renoncer avant tout envoi.
-Review = Callable[[Frame, str, tuple[str, ...], Callable[[Sequence[str]], Mapping[str, str]]], str]
+#: La relecture peut refuser le texte final (motif non vide) ou annoter ce qui a été abordé.
+Review = Callable[[Frame, str, tuple[str, ...], Callable[[Sequence[str]], Mapping[str, str]]], str | Mapping[str, str]]
 
 
 @dataclass(frozen=True, slots=True)

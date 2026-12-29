@@ -55,12 +55,18 @@ class Candidate:
     includes_any: frozenset[str] = frozenset()
     #: un sujet concret peut être la matière d'un motif sans sujet, par exemple une prise de nouvelles
     accompanies: str = ""
+    #: Ce sujet peut laisser la place aux seuls soutiens s'ils avaient déjà de quoi partir sans lui.
+    optional_subject: bool = False
+    #: À force égale, ce qui distingue des propositions du même motif sans accroître leur taux.
+    tie_break: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class Modulation:
     shift: float = 0.0
     veto: str | None = None
+    #: Pour départager les sujets de même rang uniquement. Jamais ajouté au score de départ.
+    preference: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,26 +135,43 @@ def sigmoid(x: float) -> float:
     return e / (1.0 + e)
 
 
-def _focus(proposals: list[tuple[str, Candidate]], ranks: Mapping[str, int]) -> list[tuple[str, Candidate]]:
-    """Un seul sujet et ses soutiens. Le choix précède le score, les vetos, les gardes et les ressources."""
+def _options(proposals: list[tuple[str, Candidate]], ranks: Mapping[str, int] | None
+             ) -> list[list[tuple[str, Candidate]]]:
+    """Un choix par sujet de tête avec ses seuls soutiens. Le premier départage les égalités."""
+    if ranks is None:
+        return [proposals]
     competing = [(source, c) for source, c in proposals if c.args.get("subject") or c.reason in ranks]
-    if len(competing) < 2:
-        return proposals
+    if not competing:
+        return [proposals]
 
-    def rank(pair: tuple[str, Candidate]) -> tuple[int, float, str, str, str]:
+    def rank(pair: tuple[str, Candidate]) -> tuple[int, float, tuple[float, ...], str, str, str]:
         owner, c = pair
-        return ranks.get(c.reason, 0), c.evidence, str(c.args.get("subject") or ""), c.reason, owner
+        return ranks.get(c.reason, 0), c.evidence, c.tie_break, str(c.args.get("subject") or ""), c.reason, owner
 
-    _, chosen = max(competing, key=rank)
-    if chosen.args.get("subject"):
-        related = [(owner, c) for owner, c in competing
-                   if chosen.accompanies == c.reason and not c.args.get("subject")]
-    else:
-        related = [(owner, c) for owner, c in competing
-                   if c.accompanies == chosen.reason and c.args.get("subject")]
-    companion = max(related, key=rank)[1] if related else None
-    return [(source, c) for source, c in proposals
-            if c is chosen or c is companion or not (c.args.get("subject") or c.reason in ranks)]
+    competing.sort(key=rank, reverse=True)
+    top = rank(competing[0])[0]
+    common = [(source, c) for source, c in proposals if not c.args.get("subject") and c.reason not in ranks]
+    options = []
+    paired: list[Candidate] = []
+    for pair in competing:
+        _, chosen = pair
+        if rank(pair)[0] != top:
+            break
+        if any(chosen is c for c in paired):
+            continue
+        if chosen.args.get("subject"):
+            companion = next((c for _, c in competing if chosen.accompanies == c.reason
+                              and not c.args.get("subject")), None)
+        else:
+            companion = next((c for _, c in competing if c.accompanies == chosen.reason
+                              and c.args.get("subject")), None)
+        if companion:
+            paired.append(companion)
+        options.append([(owner, c) for owner, c in proposals
+                        if c is chosen or c is companion or not (c.args.get("subject") or c.reason in ranks)])
+    if common and all(c.optional_subject for _, c in competing):
+        options.append(common)
+    return options
 
 
 def pool(
@@ -170,32 +193,43 @@ def pool(
     rows: list[Row] = []
     support: dict[tuple[str, str], float] = {}
     for (kind, target), offers in sorted(grouped.items()):
-        if kind in policy.focus:
-            offers = _focus(offers, policy.focus[kind])
-        ps = [(source, c.reason, c.evidence) for source, c in offers]
-        if target != Anyone.NONE and kind in any_parts:
-            included = {reason for _, c in offers for reason in c.includes_any}
-            added = [part for part in any_parts[kind] if part[1] not in included or part[2] < 0]
-            ps.extend(added)
-            support[kind, target] = sum(part[2] for part in added)
-        # Après les soutiens ANY : une envie sans cible peut emprunter les gardes d'une adresse présente.
-        # Sans motif, la sigmoïde donnerait encore une chance de partir à une garde seule.
-        carriers = policy.carriers.get(kind)
-        if carriers and all(reason in carriers for _, reason, _ in ps):
+        best = None
+        for option in _options(offers, policy.focus.get(kind)):
+            added = []
+            ps = [(source, c.reason, c.evidence) for source, c in option]
+            if target != Anyone.NONE and kind in any_parts:
+                included = {reason for _, c in option for reason in c.includes_any}
+                added = [part for part in any_parts[kind] if part[1] not in included or part[2] < 0]
+                ps.extend(added)
+            # Après les soutiens ANY : une envie sans cible peut emprunter les gardes d'une adresse présente.
+            # Sans motif, la sigmoïde donnerait encore une chance de partir à une garde seule.
+            carriers = policy.carriers.get(kind)
+            if carriers and all(reason in carriers for _, reason, _ in ps):
+                continue
+            cands = [c for _, c in option]
+            evidence = sum(p[2] for p in ps)
+            strongest = max((c.evidence for c in cands), default=0.0)
+            awaited = any(c.awaited for c in cands)
+            # Un épisode porte sur un seul sujet. Le modulateur et l'appel doivent voir le même.
+            subjects = [c for c in cands if c.args.get("subject")]
+            chosen = max(subjects, key=lambda c: (c.evidence, str(c.args["subject"]))) if subjects else None
+            view = RowView(kind, target, evidence, tuple(sorted({p[1] for p in ps})), strongest, awaited,
+                           str(chosen.args["subject"]) if chosen else None)
+            effects = modulate(view)
+            # Une seule ligne au tirage, même quand plusieurs sujets auraient pu l'occuper.
+            # Un veto ne doit pas servir de détour vers un sujet de rang inférieur.
+            fit = evidence + sum(m.preference for _, m in effects)
+            if best is None or fit > best[0]:
+                best = (fit, ps, cands, chosen, view, effects, added)
+        if best is None:
             continue
-        cands = [c for _, c in offers]
-        evidence = sum(p[2] for p in ps)
-        strongest = max((c.evidence for c in cands), default=0.0)
-        awaited = any(c.awaited for c in cands)
-        # Un épisode porte sur un seul sujet. Le modulateur et l'appel doivent voir le même.
-        subjects = [c for c in cands if c.args.get("subject")]
-        chosen = max(subjects, key=lambda c: (c.evidence, str(c.args["subject"]))) if subjects else None
-        view = RowView(kind, target, evidence, tuple(sorted({p[1] for p in ps})), strongest, awaited,
-                       str(chosen.args["subject"]) if chosen else None)
+        _, ps, cands, chosen, view, effects, added = best
+        evidence, awaited = view.evidence, view.awaited
+        support[kind, target] = sum(part[2] for part in added)
         shift = 0.0
         by_owner: dict[str, float] = {}
         vetoes: list[tuple[str, str]] = []
-        for source, m in modulate(view):
+        for source, m in effects:
             shift += m.shift
             if m.shift:
                 by_owner[source] = by_owner.get(source, 0.0) + m.shift

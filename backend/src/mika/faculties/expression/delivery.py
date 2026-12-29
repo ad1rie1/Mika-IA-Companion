@@ -16,6 +16,7 @@ from mika.contracts import identity as identity_c
 from mika.contracts import runtime as rt
 from mika.contracts import transcript as transcript_c
 from mika.faculties.expression.faculty import EXPRESSION
+from mika.kernel.events import Draft
 from mika.kernel.frame import Frame
 from mika.ports.delivery import Delivery, EmotionView
 from mika.vocab import voice
@@ -65,8 +66,11 @@ def emotion_view(frame: Frame, target: str | None, declared: Declared | None, *,
     return EmotionView(face.emotion.value, face.intensity, blend, _state_dict(face), False)
 
 
+EXPRESSION.declare(c.HANDED_OVER)
+
+
 @EXPRESSION.effect(rt.UTTERANCE)
-async def _deliver(ev: Any, ports: Mapping[str, Any]) -> None:
+async def _deliver(ev: Any, ports: Mapping[str, Any]) -> list[Draft[Any]] | None:
     d = ev.data
     if d.kind not in CONVERSATIONAL and d.kind != Kind.MURMUR:
         return
@@ -84,7 +88,7 @@ async def _deliver(ev: Any, ports: Mapping[str, Any]) -> None:
             return
     declared = Declared.decode(d.annotation(c.EMOTION_ANNOTATION))
     persona = voice.SPEAKING if d.target and d.kind in CONVERSATIONAL else voice.INNER
-    await port.deliver(Delivery(
+    accepted = await port.deliver(Delivery(
         key=ev.id, target=target, channel=d.channel, room=d.room, text=text, persona=persona,
         emotion=emotion_view(frame, target, declared, toward=d.kind in CONVERSATIONAL),
         message_id=ev.seq, reply_to=d.reply_to,
@@ -97,3 +101,6 @@ async def _deliver(ev: Any, ports: Mapping[str, Any]) -> None:
         mode=d.mode if persona == voice.SPEAKING else "",
         strand=d.strand if persona == voice.SPEAKING else None,
     ))
+    if accepted is True and d.visible and d.kind == Kind.INITIATIVE and (subject := d.annotation(c.ADDRESSED)):
+        return [c.HANDED_OVER.draft(utterance=ev.seq, subject=subject)]
+    return None

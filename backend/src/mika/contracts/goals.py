@@ -275,11 +275,16 @@ class GoalView:
     #: naît d'une promesse est demandé par qui l'a reçue (ADR 0161)
     origin: str = ""
     origin_at: int = 0
-    #: Le rappel a déjà été formulé, même si sa clôture n'a pas encore été inscrite.
+    #: Le canal a accepté le rappel, même si sa clôture n'a pas encore été inscrite.
     delivered: bool = False
+    #: La parole est inscrite mais la confirmation manque. Ne pas proposer un deuxième envoi.
+    pending_delivery: bool = False
 
 
 #: Les buts vivants (actifs ou en attente), du plus ancien au plus récent.
 LIVE = FactKey("goals.live", type=tuple, time_varying=True)
 #: Le statut d'un but (``""`` : inconnu).
 STATUS = FactFamily("goals.status", arg=int, type=str)
+#: Références du titre et du résultat d'un partage. Le niveau réellement montré borne la relecture.
+SHARE_REFS = FactFamily("goals.share_refs", arg=int, type=tuple)
+REMINDER_PROVENANCE = "reminder:"

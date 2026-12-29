@@ -33,6 +33,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from mika.contracts import expression as expression_c
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as c
@@ -45,7 +46,7 @@ from mika.faculties.memory.life import names_between, same_day, same_task
 from mika.faculties.memory.params import MemoryParams, params
 from mika.faculties.memory.tables import batches
 from mika.kernel.arbitration import Candidate
-from mika.kernel.clock import DAY, instant
+from mika.kernel.clock import DAY, MINUTE, instant
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, floor
@@ -117,7 +118,7 @@ def _keep(s: MemoryState, frame: Frame) -> list[Candidate]:
     out: list[Candidate] = []
     for pr in sorted(s.promises.values(), key=lambda pr: (pr.due or 0, pr.id)):
         window = keep_window(pr, frame, p)
-        if window is None or pr.id in s.kept or not pr.to:
+        if window is None or pr.id in s.kept or pr.id in s.forwarding or not pr.to:
             continue
         start, full, end = window
         tries = s.tries.get(pr.id) or Keeping()
@@ -162,6 +163,13 @@ class Reminder:
     opened_at: int
 
 
+def same_due(frame: Frame, due: int | None, all_day: bool, other: int | None) -> bool:
+    """Une heure précise distingue deux occurrences le même jour."""
+    if due is None or other is None or all_day:
+        return same_day(frame, due, other)
+    return due // MINUTE == other // MINUTE
+
+
 def reminders_of(frame: Frame, store: Any) -> list[Reminder]:
     """Les rappels programmés en cours (``goals.LIVE``), avec leur texte."""
     live = [g for g in frame.get(goals_c.LIVE) if g.kind == goals_c.REMINDER and g.owner and g.title_ref]
@@ -173,7 +181,7 @@ def reminders_of(frame: Frame, store: Any) -> list[Reminder]:
 
 
 @MEMORY.process("memory.promises", wake_on=[c.PROMISE_NOTICED, c.PROMISE_RESOLVED, rt.UTTERANCE,
-                                             goals_c.GOAL_OPENED],
+                                             goals_c.GOAL_OPENED, expression_c.HANDED_OVER],
                 catch_up=CatchUp.ONCE, max_quantum_s=3600)
 class LetGo:
     """Une promesse qu'elle vient de tenir en le disant (l'initiative qui la tenait a parlé) est réglée : tenue.
@@ -226,7 +234,7 @@ class LetGo:
         resolve, _ = identity_c.resolvers(frame.get)
         self.seen = {g.id for g in frame.get(goals_c.LIVE) if g.kind == goals_c.REMINDER}
         reminders = reminders_of(frame, store)
-        pending = [pr for pr in state.promises.values() if pr.id not in state.kept]
+        pending = [pr for pr in state.promises.values() if pr.id not in state.kept and pr.id not in state.forwarding]
         if not reminders or not pending or store is None:
             return []
         t = tb.items()
@@ -235,4 +243,4 @@ class LetGo:
         return sorted(pr.id for pr in pending if any(
             r.owner == resolve(pr.to) and r.opened_at >= pr.at
             and same_task(texts.get(pr.id) or "", r.title, names_between(frame, r.owner))
-            and same_day(frame, None if pr.implicit_due else pr.due, r.due) for r in reminders))
+            and same_due(frame, None if pr.implicit_due else pr.due, pr.all_day, r.due) for r in reminders))

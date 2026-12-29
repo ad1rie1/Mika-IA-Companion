@@ -250,9 +250,16 @@ class XPromesse(Lenient):
     envers: str
     echeance: str | None = Field(default=None, validation_alias=AliasChoices("echeance", "échéance"),
                                  description=phrase("memory.extraction.fields.date"))
+    rappel: int | None = Field(default=None, description=phrase("memory.extraction.fields.promise_reminder"))
     travail: bool = Field(default=False, description=phrase("memory.extraction.fields.promise_work"))
     sous_condition: bool = Field(default=False, description=phrase("memory.extraction.fields.promise_condition"))
     messages: list[int] = Field(default_factory=list)
+
+    @field_validator("rappel", mode="before")
+    @classmethod
+    def cited_reminder(cls, v: Any) -> int | None:
+        ids = _ints(v)
+        return ids[0] if len(ids) == 1 and ids[0] > 0 else None
 
     @field_validator("messages", mode="before")
     @classmethod

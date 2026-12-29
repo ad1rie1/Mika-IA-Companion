@@ -686,3 +686,36 @@ def test_an_upcoming_moment_she_already_mentioned_is_not_brought_up_again(tmp_pa
     life = [section(t, "CE QUI SE PASSE DANS SA VIE") for _r, t in script.prompts("reply", "user_1")]
     assert "anniversaire" in life[0] and "déjà parlé" not in life[0]
     assert "tu lui en as déjà parlé tout à l'heure" in life[1] and "tu lui en as déjà parlé" in life[2]
+
+
+def test_a_rephrased_promise_only_uses_the_reminder_identified_in_its_own_reply(tmp_path):
+    def extract(prompt):
+        match = re.search(r"rappels programmés dans ce tour — (\d+)", prompt)
+        if not match:
+            return None
+        ref = int(match[1])
+        seqs = seq_of(prompt, "rappels programmés")
+        shared = dict(envers=token(prompt, "Sam"), echeance="2026-10-07T09:00", messages=seqs)
+        return {"promesses": [
+            dict(shared, texte="passer chercher mes lunettes", rappel=ref),
+            dict(shared, texte="aller nourrir le chat", rappel=ref + 100),
+            dict(shared, texte="récupérer la commande", rappel=ref, echeance="2026-10-07T15:00"),
+        ]}
+
+    def reply(message, req):
+        if any(m.role == "tool" for m in req.messages):
+            return "Je te rappellerai de passer pour tes lunettes."
+        if "opticien" in message:
+            return LLMResponse("", tool_calls=(ToolCall("programmer", "goal_remind",
+                                                       {"when": "2026-10-07T09:00", "what": "aller chez l'opticien"}),),
+                               stop="tool_use")
+        return None
+
+    async def scenario(kernel):
+        await connect(kernel, "user_1", "Sam")
+        await chat(kernel, "user_1", ["Tu peux me rappeler l'opticien mercredi ?", "Merci, à demain."])
+        await asyncio.sleep(10 * MINUTE / US)
+        pending = kernel.mind.frame().state("memory").promises.values()
+        return sorted(kernel.mind.store.content([pr.text_ref for pr in pending]).values())
+
+    assert run(tmp_path, scenario, Script(reply, extract)) == ["aller nourrir le chat", "récupérer la commande"]

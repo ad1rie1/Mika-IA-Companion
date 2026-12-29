@@ -313,7 +313,7 @@ def _said(s: NeedsState, e, cx) -> NeedsState:
             # Écrire l'occupe, la compagnie vient d'un échange. Aucun sujet personnel n'est consommé ici.
             return replace(relieved(s, c.EXPRESSION, p.initiative_expression, e.at, p),
                            idle_since=e.at, lonely_since=s.lonely_since or s.idle_since)
-        # Ses propres sujets et les anciens journaux. Les suggestions personnelles attendent MATTER_MENTIONED.
+        # Anciens journaux. Toutes les nouvelles suggestions attendent MATTER_MENTIONED.
         s = _used(s, tuple(ref[len(MATTER_PROVENANCE):] for ref in d.provenance if ref.startswith(MATTER_PROVENANCE)),
                   e.at)
     s = relieved(s, c.SOCIAL, shared_factor(p.said_social, company_share(cx.facts.get, d.target, p)), e.at, p)

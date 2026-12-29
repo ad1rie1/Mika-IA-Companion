@@ -118,6 +118,7 @@ class Matter:
     lineage: Lineage | None = None
     #: Le fil et la date du moment. Une redite garde la même clé, un report ouvre une nouvelle occurrence.
     key: str = ""
+    need: str = ""
 
 
 #: ``MATTER(adresse)`` : ce dont elle pourrait parler à cette adresse (``Matter``), ou ``None`` — sans

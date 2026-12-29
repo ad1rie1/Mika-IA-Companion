@@ -6,6 +6,7 @@ et ce qu'il y a à dire ; ce que son prompt lui en montre (la section ``matter``
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from mika.contracts import affect as affect_c
@@ -22,7 +23,6 @@ from mika.contracts import self_ as self_c
 from mika.contracts import social as social_c
 from mika.faculties.needs.faculty import (
     CONTENTLESS,
-    MATTER_PROVENANCE,
     NEEDS,
     URGES,
     NeedsState,
@@ -83,16 +83,21 @@ def _their_dream(d: Any, person: str, used: Mapping[str, int]) -> bool:
 
 def matter(s: NeedsState, person: str, now: int, p: NeedsParams, thoughts: Any, goals: Any,
            projects: Any, moments: Any = (), hard: bool = False, dream: Any = None,
-           drive: c.TalkDrive | None = None) -> c.Matter | None:
+           drive: c.TalkDrive | None = None, preferences: tuple[tuple[str, float], ...] = ()) -> c.Matter | None:
     """Comparer toutes les matières admissibles selon leur force et ce qu'elle a envie de faire.
     À poids égal, départager par proximité dans le temps puis par référence stable."""
     used = s.used
     weighed: list[tuple[tuple[float, int, str], c.Matter]] = []
 
+    bias = dict(preferences)
+    # Modifier les proportions du choix uniquement. Une envie absente reste absente.
+    social = drive.social * (1 + bias.get(c.SOCIAL, 0)) if drive else 0
+    expression = drive.expression * (1 + bias.get(c.EXPRESSION, 0)) if drive else 0
+
     def consider(item: c.Matter, strength: float, *, together: bool = False) -> None:
-        total = drive.social + drive.expression if drive else 0
-        fit = (drive.social if together else drive.expression) / total if drive and total else 0
-        weighed.append(((-strength * (1 + fit), abs(now - item.at), item.ref), item))
+        fit = (social if together else expression) / (social + expression) if social + expression else 0
+        candidate = replace(item, need=c.SOCIAL if together else c.EXPRESSION)
+        weighed.append(((-strength * (1 + fit), abs(now - item.at), item.ref), candidate))
 
     for t in thoughts:
         if t.intensity < p.matter_thought_from or not t.text_ref or t.text_ref in used:
@@ -136,7 +141,7 @@ def matter(s: NeedsState, person: str, now: int, p: NeedsParams, thoughts: Any, 
 
 
 @NEEDS.fact(c.MATTER, reads=[c.TALK_DRIVE, identity_c.PERSON, attention_c.THOUGHTS, goals_c.LIVE, projects_c.LIVE,
-                             memory_c.LIFE_EVENTS, memory_c.HARD_TIMES, self_c.DREAM_RESIDUE])
+                             memory_c.LIFE_EVENTS, memory_c.HARD_TIMES, self_c.DREAM_RESIDUE, self_c.PREFERENCES])
 def _matter(s: NeedsState, cx, handle: str) -> c.Matter | None:
     if not is_identifiable(handle):
         return None
@@ -145,7 +150,7 @@ def _matter(s: NeedsState, cx, handle: str) -> c.Matter | None:
                   cx.facts.get(goals_c.LIVE), cx.facts.get(projects_c.LIVE),
                   cx.facts.get(memory_c.LIFE_EVENTS(person)) or (),
                   hard=cx.facts.get(memory_c.HARD_TIMES(person)) > 0, dream=cx.facts.get(self_c.DREAM_RESIDUE),
-                  drive=cx.facts.get(c.TALK_DRIVE))
+                  drive=cx.facts.get(c.TALK_DRIVE), preferences=cx.facts.get(self_c.PREFERENCES(handle)))
 
 
 # ── Prendre la parole ─────────────────────────────────────────────────────
@@ -336,8 +341,7 @@ def _matter_section(s: NeedsState, frame: Frame, enrich: Mapping[str, Any]) -> S
     # une matière ne concerne que la personne en face, ou personne (anodin) : rien d'autrui à dire ici ; sa
     # provenance voyage dans l'énoncé (dite, elle ne resert pas) — un rêve dit ne revient pas non plus sous « CE QUE
     # TU AS RÊVÉ CETTE NUIT »
-    prefix = SUGGESTED if m.kind in (c.MOMENT_MATTER, c.TOLD_MATTER) else MATTER_PROVENANCE
-    provenance = (f"{prefix}{m.ref}",) + ((f"{prefix}{m.key}",) if m.key else ())
+    provenance = (f"{SUGGESTED}{m.ref}",) + ((f"{SUGGESTED}{m.key}",) if m.key else ())
     dream = frame.get(self_c.DREAM_RESIDUE)
     if m.kind == c.DREAM_MATTER and dream is not None and dream.text_ref == m.ref:
         provenance += (f"{DREAM_PROVENANCE}{dream.id}",)

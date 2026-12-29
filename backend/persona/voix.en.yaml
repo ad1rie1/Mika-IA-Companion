@@ -1841,6 +1841,7 @@ memory:
         with “remplace”: true if the old one is still true and this one makes it more precise or adds to it; false if it
         corrects or contradicts it
       promise_text: what she promised, in the infinitive
+      promise_reminder: "If this promise refers to a reminder already scheduled in the cited reply, give its number and cite the reply in messages. Leave empty if uncertain or for another task."
       promise_work: >-
         true if keeping it takes work — building a tool, researching, following or monitoring something over time —,
         false if it is a word to say or a simple gesture
@@ -1932,6 +1933,7 @@ memory:
       messages: "The messages:"
       day: — {day} —
       aside: " (between them)"
+      programmed: " (reminders scheduled in this turn — {ids})"
       lie: " (a lie)"
       felt: " (while writing it: {what})"
       pieces: " [attachments: {pieces}]"

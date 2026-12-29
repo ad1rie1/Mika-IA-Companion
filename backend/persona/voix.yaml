@@ -2329,6 +2329,7 @@ memory:
       # Le champ « texte » d'une promesse.
       promise_text: ce qu'elle a promis, à l'infinitif
       # Le champ « travail » d'une promesse (ADR 0104).
+      promise_reminder: "Si cette promesse est un rappel déjà programmé dans la réponse citée, donne son numéro et cite la réponse dans messages. Laisse vide en cas de doute ou pour une autre tâche."
       promise_work: >-
         vrai si la tenir demande un travail — fabriquer un outil, chercher, suivre ou surveiller quelque chose dans le
         temps —, faux si c'est un mot à dire ou un geste simple
@@ -2474,6 +2475,7 @@ memory:
       # adressé.
       aside: " (entre eux)"
       # Après une de ses répliques (avec son espace de tête) : elle l'a marquée mensonge ([MENSONGE]).
+      programmed: " (rappels programmés dans ce tour — {ids})"
       lie: " (un mensonge)"
       # Après une de ses répliques (avec son espace de tête) : ce qu'elle a déclaré ressentir en l'écrivant, sa
       # balise en mots (ADR 0107). {what} : ses facettes (memory.recall.felt : « tristesse et un peu d'inquiétude »).

@@ -346,3 +346,16 @@ def test_warning_of_an_urgent_mail_does_not_wait_out_being_ignored(tmp_path):
     assert warns.shift > ordinary.shift + 2.0  # … mais bien moins que l'allongement par les ignorées
     assert chat_after.veto == agency_c.CHANGED_MIND  # contre-exemple : bavarder attend
     assert warn_after.veto is None  # prévenir, non
+
+
+def test_revising_an_inclination_changes_the_suggestion_without_inventing_a_need():
+    state = NeedsState(told=FrozenDict({"ext_1": (Told("elle", MONDAY_10H, importance=0.6),)}),
+                       done=(Done("moi", MONDAY_10H, importance=0.6),))
+
+    def chosen(bias, expression=2):
+        return matter(state, "ext_1", MONDAY_10H, NeedsParams(), (), (), (),
+                      drive=needs_c.TalkDrive(2, expression, 9),
+                      preferences=((needs_c.EXPRESSION, bias),)).ref
+
+    assert chosen(0.7) == "moi"
+    assert chosen(-0.7) == chosen(0.7, 0) == "elle"

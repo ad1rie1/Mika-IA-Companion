@@ -20,10 +20,11 @@ La compagnie, s'exprimer, apprendre ; le vide ressenti quand plus rien ne se pas
 - **Une séance de travail l'occupe** : pas de vide tant qu'elle dure. La solitude se compte depuis que personne ne
   lui a parlé.
 - **Les sujets admissibles sont comparés ensemble** (ADR 0418). Leur force est pondérée par la part de
-  compagnie ou d’expression dans les envies du moment. La proximité dans le temps départage les ex æquo.
+  compagnie ou d’expression dans les envies du moment, modulée par les préférences privées encore
+  autorisées pour cette personne (ADR 0419). La proximité dans le temps départage les ex æquo.
   Une rêverie reste exclue. Un moment raconté par la personne peut concerner un proche (ADR 0360).
   Une confidence d’un tiers reste exclue.
-  Une suggestion personnelle reste disponible tant que ses mots n'ont pas été repris dans une initiative visible
+  Toute suggestion reste disponible tant que ses mots n'ont pas été repris dans une initiative visible
   (`needs.matter_mentioned`, ADR 0404).
 - **Le fait `needs.talk_drive`** donne les contributions de la compagnie et de l’expression, et leur
   somme rapportée à la capacité configurée. Une découverte en tient déjà compte dans `goals`.

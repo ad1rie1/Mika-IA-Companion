@@ -483,8 +483,9 @@ def _subject_section(s: GoalsState, frame: Frame, enrich: Mapping[str, Any]) -> 
     heading = phrase("goals.subject.reflected_title") if worry else phrase("goals.subject.achieved_title")
     if got is None or share == social_c.MENTION or not title:
         # une simple mention : le titre seulement s'il peut s'entendre, sinon rien de précis
-        shown = title if title and got is not None and g.sensitivity <= 1 else phrase("goals.subject.something")
-        return SectionBody(shown, level=0, title=heading)
+        if title and got is not None and g.sensitivity <= 1:
+            return SectionBody(title, level=0, title=heading, provenance=(goal_target(g.id),))
+        return SectionBody(phrase("goals.subject.something"), level=0, title=heading)
     result = texts.get(g.result_ref, "")
     if share == social_c.FULL:
         drawn = phrase("goals.subject.drawn_reflection", result=result) if worry else \
@@ -534,7 +535,7 @@ def _live_section(s: GoalsState, frame: Frame, enrich: Mapping[str, Any]) -> Sec
         elif g.kind == c.REMINDER:
             when = date_time(local(g.due, tz)) if g.due else phrase("goals.live.soon")
             lines.append("- " + phrase("goals.live.reminder", who=_who(frame, g.address), when=when, title=title))
-            theirs = theirs or (person is not None and g.owner == person and not g.delivered)
+            theirs = theirs or (person is not None and g.owner == person and not g.spoken and not g.delivered)
         else:
             waiting = ""
             if g.status == c.WAITING:

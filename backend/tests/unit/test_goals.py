@@ -22,10 +22,12 @@ from types import SimpleNamespace
 import pytest
 
 from mika.adapters.workshop import BwrapWorkshop
+from mika.app.composition import arbitration
 from mika.app.mindport import KernelPort
 from mika.contracts import agency as agency_c
 from mika.contracts import attention as attention_c
 from mika.contracts import body as body_c
+from mika.contracts import expression as expression_c
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import needs as needs_c
@@ -40,6 +42,7 @@ from mika.faculties.goals.tend import Seed, inherited, jitter_min
 from mika.faculties.goals.work import _share
 from mika.faculties.needs import NeedsParams
 from mika.kernel import schedule
+from mika.kernel.arbitration import pool
 from mika.kernel.clock import DAY, HOUR, MINUTE, US, local
 from mika.kernel.codec import digest
 from mika.kernel.events import Content, Origin
@@ -261,7 +264,9 @@ def _proposed(monkeypatch, company, *goals):
         assert included == (needs_c.NEED_EXPRESSION in candidate.includes_any)
         assert included == (candidate.reason == goals_c.DISCOVERY)
         assert included == (s.goals[gid].origin in goals_c.CURIOSITIES)
-    return [(x.args["subject"], x.evidence) for x in candidates]
+    assert len(candidates) == (len(goals) if company else sum(o not in goals_c.CURIOSITIES for o, _ in goals))
+    rows = pool([("goals", x) for x in candidates], arbitration(), lambda _: [])
+    return [(x.args["subject"], x.evidence) for x in rows]
 
 
 def test_a_reading_weighs_what_her_talk_drive_weighs(monkeypatch):
@@ -872,7 +877,7 @@ def test_telling_what_she_finished_counts_only_real_tries(ending, counts, why, r
 def test_a_follow_up_to_someone_who_does_not_answer_keeps_what_she_finished_for_later(reason):
     """Elle relance qui ne lui répond plus : la relance prend de ses nouvelles et ne raconte pas ce qu'elle a fini —
     qui reste à raconter, une fois qu'il aura répondu (2026-10-19). Vers qui lui répond, le raconter le consomme."""
-    from mika.faculties.goals.faculty import Goal, GoalsState, _set, _started, _uttered
+    from mika.faculties.goals.faculty import Goal, GoalsState, _accepted, _set, _started, _uttered
 
     done = Goal(id=1, kind=goals_c.EXPLORATION, authority=goals_c.SELF, title_ref="t", opened_at=0,
                 status=goals_c.ACHIEVED, notable=0.9, owner="user_1")
@@ -882,8 +887,12 @@ def test_a_follow_up_to_someone_who_does_not_answer_keeps_what_she_finished_for_
         at = at_paris(2026, 9, 28, 15, 0)
         s = _started(_set(GoalsState(), done), SimpleNamespace(correlation="c", at=at, data=rt.EpisodeStarted(
             kind="INITIATIVE", target="user_1", reason=f"{reason},need_social", subject=goal_target(1))), cx)
-        s = _uttered(s, SimpleNamespace(correlation="c", at=at + 40 * US, data=None), cx)
-        return s.goals[1].shared
+        ref = goal_target(1)
+        data = SimpleNamespace(visible=True, provenance=(ref,), annotation={expression_c.ADDRESSED: ref}.get)
+        s = _uttered(s, SimpleNamespace(correlation="c", seq=42, at=at + 40 * US, data=data), cx)
+        assert not s.goals[1].shared
+        ack = expression_c.HANDED_OVER.draft(utterance=42, subject=ref)
+        return _accepted(s, ack, cx).goals[1].shared
 
     assert told(0)  # elle le lui a raconté
     assert not told(1)  # une relance : elle a pris de ses nouvelles, le récit attend

@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict
 
 from mika.contracts import agency as agency_c
 from mika.contracts import attention as attention_c
+from mika.contracts import expression as expression_c
 from mika.contracts import goals as c
 from mika.contracts import identity as identity_c
 from mika.contracts import mcp as mcp_c
@@ -323,6 +324,8 @@ class Goal:
     #: les fichiers déposés dans son atelier par un opérateur : (nom, octets, référence de la note)
     deposits: tuple[tuple[str, int, str], ...] = ()
     # les rappels
+    #: Parole inscrite, en attente ou acceptée par le transport. Pas de deuxième initiative entre les deux.
+    spoken: int = 0
     delivered: bool = False
     attempts: int = 0
     retry_at: int = 0
@@ -430,8 +433,9 @@ def curious_today(s: GoalsState, day: str, local_date: Any) -> int:
 #: v7 : une lecture réussie au cours de l'exploration, même dans une séance antérieure (ADR 0406).
 #: v8 : le dernier bilan appartient à l'intérêt et les preuves de travail sont libérées à la clôture.
 #: v9 : refus de partager une découverte conservé à la clôture (ADR 0418).
+#: v10 : séparation entre parole et prise en charge par le canal (ADR 0419).
 GOALS = Faculty("goals", state=GoalsState, init=lambda p: GoalsState(), params=GoalsParams, derive=derive,
-                state_version=9,
+                state_version=10,
                 # les réglages des projets, quand ils étaient des buts (ADR 0031) : d'anciens journaux les portent
                 retired_params=("project_spacing_us", "project_steps", "project_evidence"))
 GOALS.declare(*c.ALL)
@@ -743,11 +747,29 @@ def _uttered(s: GoalsState, e, cx) -> GoalsState:
     if run is None or run.goal not in s.goals:
         return s
     g = s.goals[run.goal]
-    if run.purpose == "remind" and e.data.visible and goal_target(g.id) in e.data.provenance:
-        return _set(s, replace(g, delivered=True))
-    if run.purpose == "share":
-        return _set(s, replace(g, shared=True))
+    if run.purpose not in ("remind", "share") or not e.data.visible or g.spoken:
+        return s
+    proof = e.data.annotation(expression_c.ADDRESSED)
+    ref = goal_target(g.id)
+    if proof is None:  # avant 0419, aucun accusé de transport ne suivait ces écritures
+        if run.purpose == "remind" and ref in e.data.provenance:
+            return _set(s, replace(g, delivered=True))
+        if run.purpose == "share":
+            return _set(s, replace(g, shared=True))
+    if proof == ref and ref in e.data.provenance:
+        return _set(s, replace(g, spoken=e.seq))
     return s
+
+
+@GOALS.reducer(expression_c.HANDED_OVER)
+def _accepted(s: GoalsState, e, cx) -> GoalsState:
+    gid = goal_of(e.data.subject)
+    g = s.goals.get(gid) if gid else None
+    if not g or not g.spoken or g.spoken != e.data.utterance:
+        return s
+    if g.kind == c.REMINDER:
+        return _set(s, replace(g, delivered=True)) if g.status == c.ACTIVE else s
+    return _set(s, replace(g, shared=True)) if g.status == c.ACHIEVED else s
 
 
 #: Ce qui ne dit rien du pas : il n'a pas eu lieu, son crédit est rendu.
@@ -773,6 +795,8 @@ def _ended(s: GoalsState, e, cx) -> GoalsState:
             return _set(s, replace(g, steps=max(0, g.steps - 1), failures=g.failures + (1 if broke else 0)))
         return _set(s, replace(g, silent=g.silent + 1))  # le modèle a travaillé, mais n'a rien conclu
     renounced = cx.facts.get(agency_c.RENOUNCED(e.data.target)) if e.data.target else 0
+    if g.spoken:
+        return s
     if run.purpose == "remind" and not g.delivered:
         if not agency_c.tried(outcome, run.started, renounced):
             return _set(s, replace(g, retry_at=e.at + p.remind_retry_us))
@@ -910,7 +934,7 @@ def _reopened(s: GoalsState, e, cx) -> GoalsState:
     extra = max(1, e.data.extra)
     g = replace(g, status=c.ACTIVE, closed_at=0, silent=0, failures=0, unproven=0, waiting_until=0,
                 waiting_since=0, wait_for=None, max_steps=max(budget(g, p), g.steps + extra), notable=0.0,
-                result_ref="", shared=False, share_attempts=0, paused_at=0,
+                result_ref="", spoken=0, shared=False, share_attempts=0, paused_at=0,
                 # une exploration rouverte repart avec l'envie qu'on lui redonne (sinon elle s'userait aussitôt)
                 desire=max(g.desire, 0.6) if g.kind == c.EXPLORATION else g.desire, desire_at=e.at)
     s = _set(s, g)
@@ -1051,12 +1075,21 @@ def view(g: Goal, now: int) -> c.GoalView:
         tasks_done=sum(1 for t in g.tasks if t.status == c.TASK_DONE),
         tasks_blocked=sum(1 for t in g.tasks if t.status == c.TASK_BLOCKED), musing=musing(g), bundles=g.bundles,
         origin=g.origin, origin_at=g.origin_at, delivered=g.delivered,
+        pending_delivery=bool(g.spoken) and not (g.delivered or g.shared),
     )
 
 
 @GOALS.fact(c.LIVE)
 def _live(s: GoalsState, cx) -> tuple[c.GoalView, ...]:
     return tuple(view(g, cx.now) for g in sorted(s.goals.values(), key=lambda g: g.id) if live(g, cx.now))
+
+
+@GOALS.fact(c.SHARE_REFS)
+def _share_refs(s: GoalsState, cx, goal: int) -> tuple[str, ...]:
+    g = s.goals.get(goal)
+    if not g or not g.shareable or g.status != c.ACHIEVED or g.shared or g.spoken:
+        return ()
+    return g.title_ref, g.result_ref
 
 
 @GOALS.fact(c.STATUS)

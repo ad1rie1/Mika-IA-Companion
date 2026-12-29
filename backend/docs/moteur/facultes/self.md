@@ -113,6 +113,8 @@ Dans `faculties/self/motivations.py`, chaque ressenti s'atténue sur la durée c
 absent ou invalide laisse vieillir la version précédente. Deux intensités nulles sur un nouveau vécu
 l'abandonnent. L'oubli et le retrait des sources valent aussi pour les ressentis des récits précédents.
 Le fait `self.motivations_for` ne livre que des références encore actives. Les mots restent privés.
+Pour arbitrer les suggestions, `self.preferences` transmet l'inclination de chaque besoin autorisé
+pour cette personne. La préférence pour un sujet et le décalage du moment de parole restent séparés (ADR 0419).
 
 ## Ses aspirations (ADR 0417)
 

@@ -22,11 +22,12 @@ from mika.faculties.identity import IdentityParams
 from mika.faculties.needs import NeedsParams
 from mika.faculties.self import SelfState
 from mika.faculties.self.inner import _forgot_someone, _sources_withdrawn
-from mika.faculties.self.motivations import _active, _choice, _feelings, _inclination
-from mika.kernel.arbitration import Candidate, Modulation, RowView, pool
+from mika.faculties.self.motivations import _active, _choice, _feelings, _inclination, _preferences
+from mika.kernel.arbitration import Anyone, Candidate, Modulation, RowView, pool
 from mika.kernel.clock import DAY, HOUR, MINUTE, US
 from mika.kernel.episode import Outcome
 from mika.kernel.events import Content, Origin
+from mika.kernel.state import FrozenDict
 from mika.ports.llm import LLMResponse, ToolCall
 from mika.runtime.pipeline import EpisodeRequest
 from mika.sim.clock import run_virtual
@@ -350,3 +351,79 @@ def test_real_initiative_replay_revocation_during_writing_and_erasure(tmp_path, 
             await kernel.stop()
 
     run_virtual(clock, scenario)
+
+
+@pytest.mark.parametrize("pull,restraint", [(0.8, 0.1), (0.1, 0.8)])
+async def test_experience_can_choose_the_subject_before_the_single_draw(pull, restraint):
+    frame, db = Together(), her_life()
+    remember(db, 13, "J'ai partagé quelque chose de ma lecture.", INES)
+    state, _ = await tell(frame, db, SelfState(), 14,
+                          motivation=wish(13, besoin="expression", envie=pull, retenue=restraint))
+    frame.drive = needs_c.TalkDrive(1, 1, 9)
+    frame.matter = needs_c.Matter(needs_c.TOLD_MATTER, "elle", frame.now, need=needs_c.SOCIAL)
+    natural = {needs_c.NEED_SOCIAL, needs_c.NEED_EXPRESSION}
+    reading = Candidate(Kind.INITIATIVE, INES, goals_c.DISCOVERY, 2.1, FrozenDict({"subject": goal_target(8)}),
+                        includes_any=frozenset(natural), optional_subject=True, resources=frozenset({"book"}))
+    company = Candidate(Kind.INITIATIVE, INES, social_c.PRESENT_PERSON, 0, resources=frozenset({"floor"}))
+    offers = [("needs", Candidate(Kind.INITIATIVE, Anyone.ANY, r, 1)) for r in sorted(natural)]
+    offers += [("goals", reading), ("social", company)]
+
+    def choose(proposals, veto=False):
+        def mod(view):
+            return [("self", _inclination(state, frame, view)), ("agency", Modulation(veto="pause" if veto else None))]
+        row, = pool(proposals, arbitration(), mod)
+        return row
+
+    row = choose(offers)
+    assert row == choose(offers[::-1])
+    assert row.shift == pytest.approx(pull - restraint)
+    assert row.score == pytest.approx(row.evidence + row.shift - row.threshold)
+    assert choose(offers, veto=True).hazard == 0
+    if pull > restraint:
+        assert row.args == reading.args and row.evidence == 2.1 and row.resources == {"book", "floor"}
+    else:
+        assert not row.args and row.evidence == 2 and row.resources == {"floor"}
+    due = Candidate(Kind.INITIATIVE, INES, goals_c.REMIND, 0.1, FrozenDict({"subject": goal_target(7)}))
+    protected = choose([*offers, ("goals", due)])
+    assert protected.args == due.args and protected.shift == 0
+    cx = NS(now=frame.now, facts=frame)
+    assert dict(_preferences(state, cx, INES))[needs_c.EXPRESSION] == pytest.approx(pull - restraint)
+    assert not _preferences(state, cx, ALICE)
+    frame.allowed = False
+    assert choose(offers).args == reading.args and not _preferences(state, cx, INES)
+    frame.allowed = True
+    frame.waiting = 1
+    assert not _preferences(state, cx, INES)
+    frame.waiting = 0
+    frame.now += 15 * DAY
+    cx.now = frame.now
+    assert not _preferences(state, cx, INES) and choose(offers).args == reading.args
+
+
+async def test_an_experiment_can_change_which_specific_subject_wins_before_the_draw():
+    class Alternatives(Together):
+        def get(self, key):
+            if key.name == mc.TRIED.name:
+                return (16,) if key.arg[2] == goal_target(8) else ()
+            return super().get(key)
+
+    frame, db = Alternatives(), her_life()
+    remember(db, 13, "J'ai partagé quelque chose de ma lecture.", INES)
+    remember(db, 15, "On en a reparlé.", INES)
+    state, _ = await tell(frame, db, SelfState(), 16, motivation=wish(13))
+    source, = state.inner.motivations
+    trial = c.TrialRef(16, "test", ((13, 1), (15, 2)), (), source.lineage, source.about, shift=0.65)
+    a = Candidate(Kind.INITIATIVE, INES, goals_c.DISCOVERY, 3.2, FrozenDict({"subject": goal_target(7)}))
+    b = replace(a, args=FrozenDict({"subject": goal_target(8)}), evidence=3.0)
+
+    def winner(shift):
+        memory = replace(state, inner=replace(state.inner, trials=(replace(trial, shift=shift),), motivations=()))
+        row, = pool([("goals", a), ("goals", b)], arbitration(),
+                    lambda view: [("self", _inclination(memory, frame, view))])
+        return row
+
+    assert winner(-0.65).args == winner(0).args == a.args
+    assert winner(0.65).args == b.args
+    assert winner(0.65).score == pytest.approx(3.0 + 0.65 - 9)
+    frame.allowed = False
+    assert winner(0.65).args == a.args

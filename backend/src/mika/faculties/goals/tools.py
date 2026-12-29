@@ -395,10 +395,11 @@ async def goal_remind(args: RemindArgs, ctx: Any) -> Any:
     due = _due(args.when, ctx.frame)
     if isinstance(due, str):
         return ToolResult(ok=False, content=due)
-    await ctx.emit(reminder(args.what, person, due, urgent=args.urgent, source="tool", address=handle))
+    commit = await ctx.emit(reminder(args.what, person, due, urgent=args.urgent, source="tool", address=handle))
     when = date_time(local(due, ctx.frame.env.tz_of(ctx.frame.root)))
-    return phrase("goals.tools.remind.done_urgent", when=when) if args.urgent else \
+    text = phrase("goals.tools.remind.done_urgent", when=when) if args.urgent else \
         phrase("goals.tools.remind.done", when=when)
+    return ToolResult(content=text, provenance=(f"{c.REMINDER_PROVENANCE}{commit.seqs[0]}",))
 
 
 # ── Dans un réveil par API (ADR 0117) ─────────────────────────────────────
@@ -502,7 +503,7 @@ class RemindChangeArgs(BaseModel):
 
 def _reminders(s: GoalsState, person: str, now: int) -> list[Goal]:
     """Les rappels encore à dire que cette personne lui a demandés, du plus proche au plus lointain."""
-    return sorted((g for g in s.goals.values() if g.kind == c.REMINDER and g.owner == person and not g.delivered
+    return sorted((g for g in s.goals.values() if g.kind == c.REMINDER and g.owner == person and not g.spoken and not g.delivered
                    and workable(g, now)), key=lambda g: (g.due or 0, g.id))
 
 

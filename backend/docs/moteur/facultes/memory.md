@@ -191,6 +191,9 @@ peut entendre.
   préliminaire vécu mal (son ressenti, jugé par la relecture) et peu de messages d'elle, elle reste un peu sur la
   réserve (`recall.reserve`, `reserve_messages`) : une ligne sans contenu, sans source, sans même dire qu'on lui a
   parlé d'elle. Son avis forgé l'éteint ; la console le dit par la même règle (`recall.wary`) (ADR 0361).
+- Un rappel identifié dans la réponse citée peut porter une promesse reformulée. Deux heures précises
+  distinctes séparent deux tâches. La promesse dite attend la confirmation du canal. Le retour après
+  une diversion reste associé à la parole, sans créditer le sujet écarté (ADR 0419).
 - Une promesse datée se tient le jour dit (`promises.py`). Sous condition, elle n'est jamais en retard et s'éteint sans
   avoir été manquée ; un rappel programmé ne remplace que celle qui dit la même chose (ADR 0382). Un mensonge pour botter en touche se garde, étiqueté,
   devant la personne seulement (`lies.py`). L'oubli emporte promesses et temps durs.

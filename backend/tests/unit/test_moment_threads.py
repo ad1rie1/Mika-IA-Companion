@@ -19,6 +19,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
+from mika.app.composition import arbitration
 from mika.contracts import memory as memory_c
 from mika.contracts import others as others_c
 from mika.contracts import runtime as rt
@@ -40,6 +41,7 @@ from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.speakers import People
 from mika.faculties.needs import NeedsParams
 from mika.faculties.others.initiative import _cheer, _follow_up
+from mika.kernel.arbitration import pool
 from mika.kernel.clock import DAY, HOUR, US
 from mika.kernel.events import Content, Origin
 from mika.kernel.guards import check, combine
@@ -309,7 +311,9 @@ def test_a_pending_question_tracks_only_the_selected_occurrence(tmp_path, change
         second = await _append(kernel, _note("son entretien chez Ubisoft", when, SAM))
         now = MONDAY + 7 * HOUR
         basis = kernel.mind.frame(now=now)
-        question, = _follow_up(basis.state("others"), basis)
+        offers = _follow_up(basis.state("others"), basis)
+        assert {c.args["subject"] for c in offers} == {f"moment:{first}", f"moment:{second}"}
+        question, = pool([("others", c) for c in offers], arbitration(), lambda _: [])
         assert question.args["subject"] == f"moment:{second}"
         guard = combine(*question.guards)
 

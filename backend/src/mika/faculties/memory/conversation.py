@@ -75,6 +75,7 @@ class Line:
     trial_shown: int = 0
     aspiration_shown: int = 0
     motivations_shown: tuple[int, ...] = ()
+    reminders: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,8 +175,11 @@ def render(conv: Conversation, *, now: datetime, beliefs: Sequence[tuple[int, st
                 else phrase("memory.extraction.render.unkept") if ln.unkept else ln.text)
         felt = [(e, x) for e, x in ln.felt if e != A.Emotion.NEUTRAL.value] if not ln.veiled and not ln.unkept else []
         felt_said = phrase("memory.extraction.render.felt", what=facet_words(felt)) if felt else ""
+        programmed = ""
+        if ln.reminders and not (ln.unkept or ln.veiled or ln.lie):
+            programmed = phrase("memory.extraction.render.programmed", ids=", ".join(map(str, ln.reminders)))
         out.append(f"[#{ln.seq}] {moment:%H:%M} {ln.speaker}{aside}{COLON}{text}{lie}{felt_said}"
-                   f"{'' if ln.unkept else pieces_words(ln.pieces)}")
+                   f"{'' if ln.unkept else pieces_words(ln.pieces)}{programmed}")
     return "\n".join(out)
 
 

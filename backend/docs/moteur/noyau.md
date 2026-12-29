@@ -43,8 +43,9 @@ après le commit. Le prompt et les outils : `docs/moteur/prompt.md` ; les modèl
 - Des preuves en log-odds par (type d'épisode, cible), des modulations ou des vetos, un déclenchement de Poisson
   indépendant de la cadence. « Prendre la parole » et « Se mettre au travail » (`RuntimeParams`) y modulent ses
   initiatives et son travail seule, jamais un réveil par API.
-- Un épisode porte sur un seul **sujet**. Pour une initiative, la politique `focus` écarte les sujets concurrents
-  avant le cumul, gardes comprises (ADR 0405). Pour les autres types, seuls les arguments du sujet le plus fort
+- Un épisode porte sur un seul **sujet**. La politique `focus` compare les sujets du premier rang avec leurs
+  soutiens et leurs préférences. Seule la ligne retenue fournit ses gardes, ses vetos et son taux au tirage (ADR 0419).
+  Pour les autres types, seuls les arguments du sujet le plus fort
   passent. Ce candidat peut apporter ce que sa parole emportera (`attach` : des
   références opaques, comme `ToolResult.attach`) — une carte du coffre qu'elle fait passer (ADR 0329) — si elle parle.
 - `Candidate.includes_any` précise les soutiens déjà comptés dans la preuve. L'arbitre partage entre les cibles

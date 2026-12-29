@@ -49,6 +49,7 @@ from sqlalchemy import select
 
 from mika.contracts import attention as attention_c
 from mika.contracts import body as body_c
+from mika.contracts import expression as expression_c
 from mika.contracts import forge as forge_c
 from mika.contracts import goals as c
 from mika.contracts import identity as identity_c
@@ -607,7 +608,7 @@ def closures(s: GoalsState, frame: Frame) -> list[tuple[Goal, str, str]]:
             elif g.attempts >= p.remind_attempts:
                 out.append((g, c.FAILED, f"pas pu le dire ({g.attempts} tentatives)"))
             elif g.due is not None and now - g.due > p.remind_too_late_us:
-                out.append((g, c.FAILED, "trop tard pour le dire"))
+                out.append((g, c.FAILED, "transmission non confirmée" if g.spoken else "trop tard pour le dire"))
             continue
         if _busy(s, g):
             continue
@@ -643,7 +644,7 @@ def _worn_out_at(g: Goal, p: Any) -> int | None:
 
 
 @GOALS.process("goals.tend", wake_on=[*c.ALL, GOAL_PAUSED, GOAL_RESUMED, rt.EPISODE_STARTED, rt.EPISODE_ENDED,
-                                      rt.UTTERANCE, rt.PERCEPTION_RECEIVED],
+                                      rt.UTTERANCE, expression_c.HANDED_OVER, rt.PERCEPTION_RECEIVED],
                catch_up=CatchUp.ONCE, max_quantum_s=3600, priority=40)
 class Tend:
     def next_due(self, s: GoalsState, frame: Frame, last_run: int | None) -> int | None:

@@ -293,7 +293,7 @@ class RescheduleArgs(BaseModel):
 
 def can_reschedule(s: GoalsState, frame: Frame, key: str) -> bool:
     g = goal_at(s, key)
-    return g is not None and g.kind == c.REMINDER and live(g, frame.now) and not g.delivered
+    return g is not None and g.kind == c.REMINDER and live(g, frame.now) and not g.spoken and not g.delivered
 
 
 def _reschedule_initial(s: GoalsState, frame: Frame, key: str, ports: Mapping[str, Any]) -> dict[str, Any]:

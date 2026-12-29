@@ -164,7 +164,7 @@ def _remind(s: GoalsState, frame: Frame) -> list[Candidate]:
     p = params(frame.env.params_of("goals", frame.root))
     out = []
     for g in sorted(s.goals.values(), key=lambda g: g.id):
-        if g.kind != c.REMINDER or status(g, frame.now) != c.ACTIVE or g.delivered:
+        if g.kind != c.REMINDER or status(g, frame.now) != c.ACTIVE or g.spoken or g.delivered:
             continue
         if g.due is None or g.due > frame.now or g.retry_at > frame.now or g.attempts >= p.remind_attempts:
             continue
@@ -187,7 +187,7 @@ def _same_reminder(g: Goal, until: int) -> Guard:
     def current(view):
         return view.now <= until and any(
             v.id == g.id and v.status == c.ACTIVE and v.due == g.due and v.owner == g.owner
-            and v.title_ref == g.title_ref and not v.delivered for v in view.get(c.LIVE))
+            and v.title_ref == g.title_ref and not v.delivered and not v.pending_delivery for v in view.get(c.LIVE))
 
     return Guard("rappel toujours dû", predicate=current)
 
@@ -258,9 +258,8 @@ def curiosity(g: Goal) -> bool:
 def _share(s: GoalsState, frame: Frame) -> list[Candidate]:
     p = params(frame.env.params_of("goals", frame.root))
     out = []
-    finds: dict[str, tuple[tuple[float, int], Candidate]] = {}  # par adresse, sa trouvaille la plus notable
     for g in sorted(s.goals.values(), key=lambda g: g.id):
-        if g.status != c.ACHIEVED or g.kind == c.REMINDER or g.shared or g.share_attempts >= p.share_attempts:
+        if g.status != c.ACHIEVED or g.kind == c.REMINDER or g.spoken or g.shared or g.share_attempts >= p.share_attempts:
             continue
         if not g.shareable or g.notable < p.share_notable_from or frame.now - g.closed_at > p.share_within_us:
             continue
@@ -280,12 +279,10 @@ def _share(s: GoalsState, frame: Frame) -> list[Candidate]:
         told = Candidate(
             Kind.INITIATIVE, address, c.DISCOVERY if discovery else c.SHARE, round(push, 4), resources=frozenset({floor(address)}),
             includes_any=frozenset({needs_c.NEED_SOCIAL, needs_c.NEED_EXPRESSION}) if discovery else frozenset(),
-            accompanies=others_c.CHECK_IN if worry else "",
+            accompanies=others_c.CHECK_IN if worry else "", optional_subject=discovery,
+            tie_break=(g.notable, g.id) if discovery else (),
             guards=(_still(g.id, (c.ACHIEVED,)),),
             args=FrozenDict({"brief:goals": share_brief(g, person, address, frame), "subject": goal_target(g.id),
                              "share": level}))
-        if not discovery:
-            out.append(told)
-        elif address not in finds or (g.notable, g.id) > finds[address][0]:
-            finds[address] = ((g.notable, g.id), told)  # deux lectures ne poussent pas deux fois
-    return [*out, *(told for _rank, told in finds.values())]
+        out.append(told)
+    return out

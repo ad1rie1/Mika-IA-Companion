@@ -3,7 +3,23 @@ le murmure, tel que son épisode le dit."""
 
 from __future__ import annotations
 
+from mika.kernel.events import Payload, event_type
+
 OWNER = "expression"
+
+#: Référence du sujet retrouvé dans la parole finale. Vide si la conversation a bifurqué.
+ADDRESSED = "addressed"
+
+
+class HandedOver(Payload):
+    """Le transport a accepté cette parole. Aucune présomption de lecture."""
+
+    utterance: int
+    subject: str
+
+
+HANDED_OVER = event_type("expression.handed_over", OWNER, HandedOver, public=True)
+
 
 #: Clé d'annotation d'un énoncé : ``"sad:0.800"``, ou ses facettes ``"sad:0.600,anxious:0.300"``
 #: (``vocab.affect.Declared``, ADR 0093).

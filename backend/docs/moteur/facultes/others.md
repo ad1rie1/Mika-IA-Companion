@@ -32,6 +32,8 @@ l'inquiétude, et les motifs d'initiative qui en naissent.
   gradué par l'importance et se tait les jours durs. Un moment d'un proche que la personne a raconté est un des
   siens (ADR 0360) : « alors, ta mère ? » ; sa consigne dit alors « dans la vie de Sam », pas « pour Sam »
   (`others.initiative.*_close`).
+- Les suivis admissibles se comparent avec l'essai relatif à chaque sujet. À force égale,
+  l'importance puis la date départagent les moments (ADR 0419).
 - Pour un moment important annoncé à l'avance, un message sur un autre sujet diffère le suivi. L'initiative
   garde son fil et vérifie que le moment reste d'actualité avant l'envoi (ADR 0404).
   Une personne qui veut reprendre elle-même le sujet peut le préciser après l'annonce, puis changer d'avis.

@@ -5,13 +5,16 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping, Sequence
 
+from mika.contracts import agency as agency_c
+from mika.contracts import expression as expression_c
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
+from mika.contracts import social as social_c
 from mika.kernel.frame import Frame
 from mika.kernel.text import fold
 from mika.vocab.episodes import goal_of, goal_target
-from mika.vocab.words import stems
+from mika.vocab.words import stems, takes_up
 
 # Dire « comme promis » ou « ton rappel de demain » ne précise pas de quoi on parle.
 _GENERIC = stems(
@@ -34,8 +37,29 @@ def on_topic(topic: str, said: str, name: str) -> bool:
     return bool(anchors & stems(said, min_len=3))
 
 
+def _mentioned(frame: Frame, text: str, shown: tuple[str, ...], subject: str | None,
+               content: Callable[[Sequence[str]], Mapping[str, str]]) -> str:
+    """Ne pas empêcher un détour. Seuls les mots de la partie présentée peuvent attester le partage."""
+    ep = frame.episode
+    gid = goal_of(subject)
+    if not ep or not gid or not subject or subject not in shown:
+        return ""
+    refs = frame.get(goals_c.SHARE_REFS(gid))
+    if not refs:
+        return ""
+    level = (ep.attrs.get("args") or {}).get("share", social_c.MENTION)
+    title, result = refs
+    texts = content([title, result] if result and level != social_c.MENTION else [title])
+    detail = texts.get(result, "")
+    if level != social_c.FULL:
+        detail = detail.split(". ")[0]
+    person = frame.get(identity_c.PERSON(ep.target))
+    names = (frame.get(identity_c.IDENTITY(person)).name,)
+    return subject if takes_up(f"{texts.get(title, '')} {detail}", text, names) else ""
+
+
 def review(frame: Frame, text: str, shown: tuple[str, ...],
-           content: Callable[[Sequence[str]], Mapping[str, str]]) -> str:
+           content: Callable[[Sequence[str]], Mapping[str, str]]) -> str | Mapping[str, str]:
     """Seul l'engagement retenu et effectivement montré peut être tenu par ce message.
 
     La garde de la proposition vérifie en parallèle que l'engagement existe toujours. Une abstention
@@ -44,9 +68,11 @@ def review(frame: Frame, text: str, shown: tuple[str, ...],
     ep = frame.episode
     if not ep or not ep.target:
         return ""
-    subject = ep.attrs.get("subject")
-    reasons = set(ep.attrs.get("reasons") or str(ep.attrs.get("reason") or "").split(","))
+    raw, subject = agency_c.reasons_and_subject(ep.attrs)
+    reasons = set(raw)
     if not reasons & {goals_c.REMIND, memory_c.KEEP_PROMISE}:
+        if reasons & goals_c.SHARES:
+            return {expression_c.ADDRESSED: _mentioned(frame, text, shown, subject, content)}
         return ""
     person = frame.get(identity_c.PERSON(ep.target))
     ref = ""
@@ -55,7 +81,7 @@ def review(frame: Frame, text: str, shown: tuple[str, ...],
         if goal is not None and goal_target(goal) in shown:
             ref = next((g.title_ref for g in frame.get(goals_c.LIVE)
                         if g.id == goal and g.kind == goals_c.REMINDER and g.status == goals_c.ACTIVE
-                        and g.owner == person and not g.delivered), "")
+                        and g.owner == person and not g.delivered and not g.pending_delivery), "")
     else:
         pid = memory_c.promise_of(subject)
         if pid is not None and memory_c.provenance_of(pid) in shown:
@@ -65,4 +91,4 @@ def review(frame: Frame, text: str, shown: tuple[str, ...],
         return "engagement non présenté"
     if not on_topic(topic, text, frame.get(identity_c.IDENTITY(person)).name):
         return "engagement hors sujet"
-    return ""
+    return {expression_c.ADDRESSED: subject}

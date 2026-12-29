@@ -12,16 +12,18 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 
 ## Les règles à ne pas casser
 
-- Un rappel reporté, annulé, déjà dit ou périmé pendant la rédaction ne part plus. `delivered` indique
-  un énoncé visible avec la référence du rappel après relecture, sans garantie de lecture (ADR 0405).
+- Un rappel reporté, annulé, déjà dit ou périmé pendant la rédaction ne part plus. La parole visible
+  portant la preuve du sujet suspend les initiatives. Le canal confirme la transmission par le numéro de
+  la parole et celui du but. Le même suivi vaut pour les découvertes. En cas de détour, la parole part
+  et le partage reste sans confirmation (ADR 0419).
 
 - **« Fini » n'est cru qu'avec une preuve** : un outil qui a réellement produit quelque chose pendant ce but.
 - **Un but garde la filiation de la pensée d'où il est né** (`faculties/goals/faculty.py`, `audible`).
 - **Une rêverie n'est jamais une nouvelle** : elle se vit d'un trait, se dissipe sans affect, naît de ce qu'on lui a
   dit, en nombre borné par jour.
 - **Une découverte personnelle** (`discovery`, ADR 0418) suit la part active des deux besoins de parole
-  (`needs.talk_drive`). Le noyau ne les rajoute pas. Par adresse, seule la découverte admissible la
-  plus notable est proposée. En initiative, une découverte terminée sort aussi de la liste de fond.
+  (`needs.talk_drive`). Le noyau ne les rajoute pas. Les découvertes admissibles se comparent sans cumul.
+  À force égale, la plus notable l'emporte (ADR 0419). En initiative, une découverte terminée sort aussi de la liste de fond.
   Un bilan explicitement écarté reste absent des deux sections de conversation.
   Les résultats attendus et les anciens partages gardent leur motif `share` et leurs règles de suivi.
 - **Une réflexion ne « bloque » jamais** : elle tient en une séance et apaise quand elle est menée au bout, sans être

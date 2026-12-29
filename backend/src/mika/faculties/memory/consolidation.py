@@ -30,6 +30,7 @@ from typing import Any
 from sqlalchemy import func, select
 
 from mika.contracts import expression as expression_c
+from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as c
 from mika.contracts import runtime as rt
@@ -348,6 +349,8 @@ def _her_lines(store: Any, conv: Conversation) -> Conversation:
     def note(d: Mapping[str, Any], key: str) -> str | None:
         return next((str(v) for k, v in d.get("annotations") or () if k == key), None)
 
+    # La réponse à un détour porte sur les mots prononcés. Ne pas l'attribuer au partage resté en tête.
+    diverted = {seq for seq in sent if note(said[seq], expression_c.ADDRESSED) == ""}
     lied = {seq for seq, d in said.items() if note(d, expression_c.LIE_ANNOTATION) is not None}
     # ce qu'elle a raconté sans nommer personne (ADR 0091) : la relecture n'en voit pas le texte
     veiled = {seq for seq, d in said.items()
@@ -369,10 +372,11 @@ def _her_lines(store: Any, conv: Conversation) -> Conversation:
             floors[int(s)] = max(floors.get(int(s), 0), floor)
     return replace(conv, lines=tuple(
         replace(ln, lie=ln.seq in lied, veiled=ln.seq in veiled, felt=felt.get(ln.seq, ()),
-                scopes=scopes.get(ln.seq, ()), decision=ln.seq in decisions,
-                trial_shown=single(ln.seq, c.TRIAL_PROVENANCE),
+                scopes=() if ln.seq in diverted else scopes.get(ln.seq, ()), decision=ln.seq in decisions,
+                reminders=shown(ln.seq, goals_c.REMINDER_PROVENANCE, 3) if ln.seq not in sent else (),
+                trial_shown=0 if ln.seq in diverted else single(ln.seq, c.TRIAL_PROVENANCE),
                 aspiration_shown=single(ln.seq, self_c.ASPIRATION_PROVENANCE),
-                motivations_shown=shown(ln.seq, self_c.MOTIVATION_PROVENANCE, 2),
+                motivations_shown=() if ln.seq in diverted else shown(ln.seq, self_c.MOTIVATION_PROVENANCE, 2),
                 unkept=ln.seq in unkept, floor=floors.get(ln.seq, 0))
         if ln.person is None
         else replace(ln, unkept=ln.seq in unkept, floor=floors.get(ln.seq, 0))
