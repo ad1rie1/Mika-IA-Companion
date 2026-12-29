@@ -559,6 +559,7 @@ a.now-tag:hover { color: var(--accent); text-decoration: none; }
 .hm-replay-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .hm-tool-intro { display: grid; gap: 6px; }
 .hm-tool-intro p { margin: 0; }
+.hm-tool-intro .now-tag { white-space: normal; overflow-wrap: anywhere; }
 .hm-login { display: grid; gap: 16px; }
 .hm-login-title { margin: 0; font-family: var(--display); font-size: 1.9rem; font-weight: 600; }
 

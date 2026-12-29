@@ -32,6 +32,10 @@ async function open(t, { file = 'accueil.html', width = 1440, html, vitalsStatus
   if (clock) await page.clock.install();
   await page.route('http://console.test/**', async route => {
     const url = new URL(route.request().url());
+    // Un export ne peut pas exécuter les actions du serveur, y compris le classement de courrier en arrière-plan.
+    if (route.request().method() === 'POST' && url.pathname.startsWith('/admin/action/')) {
+      return route.fulfill({ status: 405, headers: { Allow: 'GET' } });
+    }
     // les fichiers de la console (feuilles des pages dessinées, scripts, polices), depuis les sources
     // (l'export les appelle « ../static/… », le cadre « /admin/static/… »)
     const at = url.pathname.indexOf('/static/');
@@ -244,7 +248,10 @@ test('fil : lecture directe, détails et explication accessibles au clavier', as
 test('validation : la file, une demande ouverte, aperçu relisible, blocage visible et Entrée sans décision', async t => {
   const page = await open(t, { file: 'approbations_en_attente.html' });
   const rows = page.locator('.apv-list a');
-  assert.equal(await rows.count(), 10);
+  // La file inclut aussi les rapprochements d'identité et les accords du coffre.
+  const announced = Number(await page.locator('nav.tabs a[aria-current=page] .count').textContent());
+  assert.equal(await rows.count(), announced);
+  assert.equal(new Set(await rows.evaluateAll(links => links.map(a => a.href))).size, announced);
   assert.equal(await rows.first().getAttribute('aria-current'), 'true');
   const card = page.locator('article.hm-approval');
   assert.equal(await card.count(), 1);
