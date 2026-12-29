@@ -56,6 +56,7 @@ class Inner:
     reflection_ref: str = ""
     reflection_sources: tuple[int, ...] = ()
     trial_ref: str = ""
+    trial_id: int = 0
     observations: tuple[tuple[int, int], ...] = ()
 
 

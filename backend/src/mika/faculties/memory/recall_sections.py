@@ -34,6 +34,7 @@ from mika.kernel.prompt import Fragment, SectionBody
 from mika.vocab.episodes import CONVERSATIONAL, Kind
 from mika.vocab.people import clean_tokens, read_source
 from mika.vocab.phrasebook import family, phrase
+from mika.vocab.privacy import Sensitivity
 
 #: une croyance apprise il y a plus longtemps dit depuis quand (« ma sœur vient ce week-end » n'est plus vrai)
 DATED_AFTER_US = 7 * DAY
@@ -89,7 +90,7 @@ def _plain_lines(recalled: list[Recalled], now: int, *, beliefs: bool,
                          + (f" ({r.faded})" if r.faded else ""))
             if r.lesson:
                 lines[-1] += " " + lesson_words(r.lesson, initiative=r.initiative)
-                if r.trial:
+                if r.trial and not r.initiative:
                     lines[-1] += " " + phrase("memory.recall.trial", text=r.trial)
     return lines
 
@@ -114,7 +115,8 @@ def _body(recall: Recall, frame: Frame, *, witness: bool) -> SectionBody | None:
             for r, line in zip(bucket, lines, strict=True):
                 sources = tuple(c.provenance_of(i) for i in (r.evidence or (r.item.id,)))
                 effects = tuple(c.provenance_of(i, c.FEEDBACK_PROVENANCE) for i in r.reactions)
-                parts.append(Fragment(line, sources + effects))
+                trial = (c.provenance_of(r.trial_id, c.TRIAL_PROVENANCE),) if r.trial_id and not r.initiative else ()
+                parts.append(Fragment(line, sources + effects + trial))
     if hidden:
         # sonde réelle du 2026-10-02 : sans cette ligne, interrogée là-dessus, elle mentait (« il ne m'a rien dit »)
         parts.append(Fragment(phrase("memory.recall.unsaid"), heading=True))
@@ -151,6 +153,33 @@ def _acquainted(s: MemoryState, frame: Frame, enrich: Mapping[str, Any]) -> Sect
 def _memories(s: MemoryState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody | None:
     recall = enrich.get("recall")
     return _body(recall, frame, witness=False) if recall else None
+
+
+@MEMORY.section("own_choice", zone=Zone.VOLATILE, episodes=[Kind.INITIATIVE], trim_rank=29,
+                title=phrase("memory.recall.choice_title"))
+def _own_choice(s: MemoryState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody | None:
+    """Un essai admis par le rappel vient au moment de choisir. Il tombe en entier avant les souvenirs."""
+    recall: Recall | None = enrich.get("recall")
+    ep, aud = frame.episode, frame.audience
+    if not recall or not ep or ep.kind != Kind.INITIATIVE or not aud or not aud.private_ok or aud.public or aud.room:
+        return None
+    r = next((r for r in recall.memories if r.initiative and r.trial and r.trial_id and r.lesson), None)
+    if r is None:
+        return None
+    chosen = c.moment_of(ep.attrs.get("subject"))
+    current = next((m for m in recall.moments if m.event.key == chosen and not m.verdict.witness), None)
+    lines = [phrase("memory.recall.choice_trial", text=r.trial)]
+    sources = [c.provenance_of(r.trial_id, c.TRIAL_PROVENANCE),
+               *(c.provenance_of(i, c.FEEDBACK_PROVENANCE) for i in r.trial_reactions)]
+    level = max(r.verdict.level, int(Sensitivity.PERSONAL))
+    if current and aud.person and c.can_raise(current.event, aud.person):
+        ev = current.event
+        lines.append(phrase("memory.recall.invited") if ev.guidance_source else phrase("memory.recall.unknown"))
+        sources.append(c.provenance_of(ev.id))
+        level = max(level, current.verdict.level)
+    lines.append(phrase("memory.recall.weigh"))
+    text = "\n".join(lines)
+    return SectionBody(text, level=level, provenance=tuple(sources), fragments=(Fragment(text, tuple(sources)),))
 
 
 @MEMORY.section("shared_memories", zone=Zone.VOLATILE, episodes=CONVERSATIONAL, trim_rank=31,

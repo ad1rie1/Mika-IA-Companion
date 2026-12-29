@@ -74,14 +74,17 @@ def _narrated(s: SelfState, e, cx) -> SelfState:
     d = e.data
     # Une réécriture indépendante sans retour nouveau conserve la même référence, sans recopier la note.
     trial_ref = d.trial.ref if d.trial else ""
+    trial_id = e.seq if trial_ref else 0
     if (not d.trial and d.observations and d.observations == s.inner.observations and d.lineage == s.inner.lineage
             and d.keeper == s.inner.keeper and not s.inner.stale and not s.inner.masked):
         trial_ref = s.inner.trial_ref
+        trial_id = s.inner.trial_id
     return replace(s, inner=Inner(
         text_ref=d.text.ref or "", at=e.at, keeper=d.keeper, about=d.about, lineage=d.lineage, sources=d.sources,
         souvenirs=s.souvenirs, self_beliefs=s.self_beliefs, changes=s.changes, revised=s.revised, lived=s.lived,
         knows=d.knows, interests=d.interests, reflection_ref=d.reflection.ref if d.reflection else "",
-        reflection_sources=d.reflection_sources, trial_ref=trial_ref or "", observations=d.observations))
+        reflection_sources=d.reflection_sources, trial_ref=trial_ref or "", observations=d.observations,
+        trial_id=trial_id))
 
 
 @SELF.fact(c.TRIAL_FOR)
@@ -90,7 +93,7 @@ def _trial_for(s: SelfState, cx, person: str) -> tuple:
     i = s.inner
     if not i.trial_ref or i.stale or i.masked or i.keeper != person or not i.lineage:
         return ()
-    return i.trial_ref, i.observations, i.lineage
+    return i.trial_ref, i.observations, i.lineage, i.trial_id
 
 
 @SELF.reducer(*memory_c.WITHDRAWING)
@@ -126,12 +129,20 @@ def _forgot_someone(s: SelfState, e, cx) -> SelfState:
 # ── Sa matière ────────────────────────────────────────────────────────────
 
 
+@dataclass(frozen=True, slots=True)
+class Observation:
+    item: int
+    at: int
+    text: str
+    trial_shown: int = 0
+
+
 @dataclass
 class Matter:
     """Ce que verrait son prochain récit intime."""
 
     told: list[Known] = field(default_factory=list)
-    feedback: list[tuple[int, int, str]] = field(default_factory=list)
+    feedback: list[Observation] = field(default_factory=list)
     felt: list[str] = field(default_factory=list)
     notes: list[Known] = field(default_factory=list)
     opinions: list[Known] = field(default_factory=list)
@@ -194,16 +205,18 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, keeper: str) -
                   lineage=merged(*(k.lineage for k in (*told, *defining, *opinions)), *(x[2] for x in changed)))
 
 
-def _observations(told: Sequence[Known], keeper: str, frame: Frame, store: Any) -> list[tuple[int, int, str]]:
+def _observations(told: Sequence[Known], keeper: str, frame: Frame, store: Any, *,
+                  only: tuple[tuple[int, int], ...] = ()) -> list[Observation]:
     """Le récit intime ne découvre ni souvenir ni personne à travers une interprétation."""
     allowed = {k.id for k in told if k.about == k.heard_by == k.told_by == (keeper,) and not k.secret
                and k.sensitivity < Sensitivity.CONFIDENCE and k.status == memory_c.ACTIVE_STATUS
                and k.lineage == lineage_of(k.id, k.about, k.sensitivity, told_by=k.told_by, heard_by=k.heard_by)}
     if not allowed:
         return []
-    notes = [f for f in frame.get(memory_c.FEEDBACK_TO(keeper)) if f.item in allowed][-2:]
+    notes = [f for f in frame.get(memory_c.FEEDBACK_TO(keeper))
+             if f.item in allowed and (not only or (f.item, f.at) in only)][-2:]
     texts = store.content([f.ref for f in notes]) if notes else {}
-    return [(f.item, f.at, phrase("memory.recall.requested", text=text) if f.requested else text)
+    return [Observation(f.item, f.at, phrase("memory.recall.requested", text=text) if f.requested else text, f.trial_shown)
             for f in notes if (text := texts.get(f.ref))]
 
 
@@ -225,11 +238,11 @@ def inner_changes(s: SelfState, frame: Frame, p: SelfParams) -> float:
 
 def _fresh(m: Matter, since: int) -> set[int]:
     """Les mêmes preuves pour le texte montré et pour la question qui en revient."""
-    return {k.id for k in m.told if k.born_at > since} | {i for i, at, _ in m.feedback if at > since}
+    return {k.id for k in m.told if k.born_at > since} | {f.item for f in m.feedback if f.at > since}
 
 
 def prompt_of(m: Matter, frame: Frame, previous: str | None, reflection: str | None = None,
-              since: int = 0, trial: str | None = None) -> str:
+              since: int = 0, trial: str | None = None, trial_id: int = 0) -> str:
     lines = [phrase("self.narrative.previous", previous=previous), ""] if previous else []
     if reflection:
         lines += [phrase("self.inner.reflection", text=quoted(neutral(reflection))), ""]
@@ -237,9 +250,11 @@ def prompt_of(m: Matter, frame: Frame, previous: str | None, reflection: str | N
         lines += [phrase("self.inner.previous_trial", text=quoted(neutral(trial))), ""]
     if m.told:
         lines += [phrase("self.inner.lived"), *(_moment(k, frame) for k in m.told), ""]
-    for item, at, text in m.feedback:
-        lines.append(phrase("self.inner.feedback", id=item, age=memory_c.age_words(at, frame.now),
-                            text=quoted(neutral(text))))
+    for f in m.feedback:
+        lines.append(phrase("self.inner.feedback", id=f.item, age=memory_c.age_words(f.at, frame.now),
+                            text=quoted(neutral(f.text))))
+        if trial and trial_id and f.at > since and f.trial_shown == trial_id:
+            lines.append(phrase("self.inner.after_trial", id=f.item))
     if since:
         recent = _fresh(m, since)
         fresh = ", ".join(f"#{k.id}" for k in m.told if k.id in recent)
@@ -296,6 +311,7 @@ class Reflection(BaseModel):
 
 class Trial(BaseModel):
     tendance: str = Field(min_length=1, max_length=280, description=phrase("self.inner.fields.tendency"))
+    repere: str = Field(default="", max_length=220, description=phrase("self.inner.fields.cue"))
     tentative: str = Field(min_length=1, max_length=280, description=phrase("self.inner.fields.attempt"))
     souvenirs: list[Annotated[int, Field(strict=True, gt=0)]] = Field(min_length=2, max_length=2)
 
@@ -387,20 +403,23 @@ def _reflection(note: Reflection | None, m: Matter, inner: Inner, frame: Frame,
 def _trial(note: Trial | None, m: Matter, inner: Inner, frame: Frame,
            keeper: str) -> tuple[Content | None, tuple[tuple[int, int], ...]]:
     """Deux souvenirs distincts éclairés par des retours montrés. Une question seule ne fait pas une preuve."""
-    observations = tuple((item, at) for item, at, _ in m.feedback)
-    ids = {i for i, _ in observations}
+    if not any(f.at > inner.at for f in m.feedback):
+        keep = (inner.trial_ref and inner.keeper == keeper and inner.lineage == m.lineage
+                and not inner.masked and not inner.stale
+                and set(inner.observations) <= {(f.item, f.at) for f in m.feedback})
+        return None, inner.observations if keep else ()
+    if not note:
+        return None, ()
+    ids = set(note.souvenirs)
     if len(ids) != 2 or not ids <= {k.id for k in m.told}:
         return None, ()
-    if not any(at > inner.at for _, at in observations):
-        keep = (inner.trial_ref and inner.keeper == keeper and observations == inner.observations
-                and inner.lineage == m.lineage
-                and not inner.masked and not inner.stale)
-        return None, observations if keep else ()
-    if not note or set(note.souvenirs) != ids:
+    observations = tuple((f.item, f.at) for f in m.feedback if f.item in ids)
+    if len(observations) != 2 or {i for i, _ in observations} != ids or not any(at > inner.at for _, at in observations):
         return None, ()
     names = [*known_names(frame), frame.get(identity_c.IDENTITY(keeper)).name]
-    parts = [" ".join(untagged(visible(t)).split()) for t in (note.tendance, note.tentative)]
-    if not all(parts) or mentions(" ".join(parts), names) or same_words(*parts):
+    fields = (note.tendance, note.repere, note.tentative) if note.repere else (note.tendance, note.tentative)
+    parts = [" ".join(untagged(visible(t)).split()) for t in fields]
+    if not all(parts) or mentions(" ".join(parts), names) or same_words(parts[0], parts[-1]):
         return None, ()
     return Content.of(" ".join(parts), level=int(Sensitivity.PERSONAL)), observations
 
@@ -451,16 +470,21 @@ class Confide:
         previous, question = _reread(state.inner, keeper, m, store, frame)
         trial_ref = state.inner.trial_ref
         prior = None
-        if previous and trial_ref and any(at > state.inner.at for _, at, _ in m.feedback):
-            sources = {i for i, _ in state.inner.observations}
-            told = [k for k in m.told if k.id in sources]
-            valid = {(i, at) for i, at, _ in _observations(told, keeper, frame, store)}
-            if state.inner.observations and set(state.inner.observations) <= valid:
-                prior = store.content([trial_ref]).get(trial_ref)
+        sources = state.inner.observations
+        if previous and trial_ref and sources:
+            valid = _observations(m.told, keeper, frame, store, only=sources)
+            if tuple((f.item, f.at) for f in valid) == sources:
+                # L'un des deux retours récents peut éclairer le choix en le confrontant à un plus ancien.
+                # Un même souvenir ne désigne qu'une réaction à la fois, la plus récente déjà montrée.
+                latest = {f.item: f for f in (*valid, *m.feedback)}
+                m.feedback = sorted(latest.values(), key=lambda f: f.at)
+                if any(f.at > state.inner.at for f in m.feedback):
+                    prior = store.content([trial_ref]).get(trial_ref)
         persona = persona_for(frame, "full")
+        prompt = prompt_of(m, frame, previous, question, state.inner.at, prior, state.inner.trial_id)
         request = LLMRequest(role="narrative", call_id=f"{ctx.run_id}#0", persona=persona,
                              system_stable=f"{persona.text}\n\n{phrase('self.inner.system')}",
-                             messages=(Message("user", prompt_of(m, frame, previous, question, state.inner.at, prior)),),
+                             messages=(Message("user", prompt),),
                              tools=(tool(),),
                              max_tokens=1500, lane="background", priority=4)
         response = await ctx.llm.call(request)

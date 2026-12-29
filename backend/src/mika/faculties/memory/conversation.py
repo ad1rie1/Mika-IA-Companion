@@ -72,6 +72,7 @@ class Line:
     work: bool = False
     scopes: tuple[int, ...] = ()
     decision: bool = True
+    trial_shown: int = 0
 
 
 @dataclass(frozen=True, slots=True)

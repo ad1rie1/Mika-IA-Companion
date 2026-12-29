@@ -215,8 +215,8 @@ READING = (
     "app_consignes", "app_signals", "task_mail", "edits", "task_ask", "teams_task", "teams_ask",
     # l'invitation dont elle prépare la réponse (ADR 0309)
     "agenda_invitation",
-    # sa parole : ce qu'elle se répète, puis sa réponse
-    "journey", "habits", "answer",
+    # sa parole : ce qu'elle se répète, l'essai qu'elle envisage, puis sa réponse
+    "journey", "habits", "own_choice", "answer",
 )
 
 

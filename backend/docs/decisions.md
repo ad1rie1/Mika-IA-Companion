@@ -1,6 +1,6 @@
 # Les décisions de Mika
 
-Voir `docs/decisions/0050.md`. Archives dans `backendv2/docs/adr/`.
+Archives dans `backendv2/docs/adr/`.
 
 « Révise » et « Révisée par » relient les versions. La dernière fait foi.
 
@@ -169,6 +169,7 @@ Classer ici par thème.
 - 0411 — Reprendre sans réapprendre
 - 0412 — Retrouver la bonne occasion
 - 0413 — Éprouver sa manière de prendre des nouvelles
+- 0414 — Confronter un essai à la situation
 
 ## Buts, projets, Forge et atelier
 

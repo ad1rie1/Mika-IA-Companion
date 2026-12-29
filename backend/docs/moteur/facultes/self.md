@@ -77,13 +77,17 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   rêve lui laisse (`[RÊVE: …]`) ; la couleur se pose au réveil (`self.woke_with`). Un moment déjà rêvé ne revient pas
   de sitôt (ADR 0390).
 
-## Un essai dans une relation (ADR 0413)
+## Un essai dans une relation (ADR 0413, 0414)
 
 Deux réactions explicites sur des souvenirs distincts peuvent justifier de reprendre le récit intime.
 Quand la personne avait demandé des nouvelles, ce contexte accompagne aussi le retour dans le récit.
 Mika peut y reconnaître une tendance chez elle et imaginer un essai. Les références aux retours permettent
 de le revoir sans confondre l'intention et ce qu'elle a réellement fait. Le rappel contrôle les droits
 avant de laisser cette piste éclairer un échange. Sa personnalité de départ reste indépendante.
+Mika peut préciser quel indice changerait son choix. Si une réaction concerne une intervention où elle
+avait cette piste sous les yeux, elle en retrouve la trace à la prochaine réflexion autorisée. Elle peut
+confronter l'un des deux retours récents à un retour plus ancien déjà cité par cet essai, tant que les deux
+sources d'origine restent accessibles. Avoir envisagé un geste ne prouve pas qu'elle l'a accompli.
 
 ## Où le code influence encore son jugement (ADR 0408, 0409, 0410)
 

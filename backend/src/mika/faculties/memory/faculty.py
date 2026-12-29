@@ -93,6 +93,7 @@ class Feedback:
     scopes: tuple[int, ...]
     moment: int = 0
     requested: bool = False
+    trial_shown: int = 0
 
 
 def initiative_scopes(reasons: Collection[str], subject: str | None) -> tuple[int, ...]:
@@ -192,7 +193,8 @@ class MemoryState:
 #: v28 : dernier retrait d'une source, pour les reprises et les récits en cours (ADR 0411).
 #: v29 : dernière consigne de suivi par occurrence (ADR 0412).
 #: v30 : sujet effectivement abordé par l'initiative qui a reçu un retour (ADR 0413).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=30,
+#: v31 : l'essai effectivement montré lors du choix qui a reçu une réaction (ADR 0414).
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=31,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -552,7 +554,7 @@ def _feedback(s: MemoryState, e, cx) -> MemoryState:
     if moment and not scopes and requested:
         scopes = initiative_scopes((others_c.FOLLOW_UP,), f"{c.MOMENT_SUBJECT}{moment.key}")
     note = Feedback(e.seq, item, d.about[0], reaction, d.lesson.ref, d.reaction_at or e.at, scopes,
-                    moment.id if moment else 0, requested)
+                    moment.id if moment else 0, requested, d.trial_shown if 0 < d.trial_shown < action else 0)
     # Une reprise tardive conserve la place de l'expérience, même après un redémarrage.
     notes = sorted((*s.feedback, note), key=lambda f: f.reaction)
     return replace(s, feedback=tuple(notes[-FEEDBACK_KEPT:]))
@@ -691,7 +693,7 @@ def _resolved(s: MemoryState, e, cx) -> MemoryState:
 
 @MEMORY.fact(c.FEEDBACK_TO)
 def _feedback_to(s: MemoryState, cx, person: str) -> tuple[c.ReactionRef, ...]:
-    return tuple(c.ReactionRef(f.item, f.at, f.ref, f.requested) for f in s.feedback if f.person == person)
+    return tuple(c.ReactionRef(f.item, f.at, f.ref, f.requested, f.trial_shown) for f in s.feedback if f.person == person)
 
 
 @MEMORY.fact(c.CHECKPOINT)

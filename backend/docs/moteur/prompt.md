@@ -26,6 +26,8 @@ budget ; puis une seule boucle d'outils, que la même porte offre partout.
   divulgation. L'ordre : persona, zone stable, historique, son état, le moment, la personne, sa parole en dernier.
 - Le fil porte des repères de temps perçus et, en salon, « Nom : » ; son résumé est épinglé (ADR 0041).
 - Ce que le fil montre déjà ne se redit pas (`Fragment.covered_by`, ADR 0263).
+- En initiative privée, l'essai lié au souvenir peut revenir juste avant le choix de parler (`own_choice`,
+  ADR 0414). Ce fragment indivisible tombe avant les souvenirs si la place manque.
 - `ChatPrompt.bodies` garde le texte de chaque section : la seconde passe y lit qui est l'autre.
 - Cinq textes du composeur restent en dur, exprès : `docs/moteur/voix.md`.
 

@@ -335,6 +335,13 @@ def _her_lines(store: Any, conv: Conversation) -> Conversation:
             if start.get("kind") == Kind.INITIATIVE and start.get("target") == said[seq].get("target"):
                 scopes[seq] = initiative_scopes(start.get("reason", "").split(","), start.get("subject"))
 
+    def trial_shown(seq: int) -> int:
+        if seq not in decisions:
+            return 0
+        ids = {i for p in said[seq].get("provenance") or ()
+               if (i := c.cited_item(p, c.TRIAL_PROVENANCE)) and 0 < i < seq}
+        return ids.pop() if len(ids) == 1 else 0
+
     def note(d: Mapping[str, Any], key: str) -> str | None:
         return next((str(v) for k, v in d.get("annotations") or () if k == key), None)
 
@@ -359,7 +366,7 @@ def _her_lines(store: Any, conv: Conversation) -> Conversation:
             floors[int(s)] = max(floors.get(int(s), 0), floor)
     return replace(conv, lines=tuple(
         replace(ln, lie=ln.seq in lied, veiled=ln.seq in veiled, felt=felt.get(ln.seq, ()),
-                scopes=scopes.get(ln.seq, ()), decision=ln.seq in decisions,
+                scopes=scopes.get(ln.seq, ()), decision=ln.seq in decisions, trial_shown=trial_shown(ln.seq),
                 unkept=ln.seq in unkept, floor=floors.get(ln.seq, 0))
         if ln.person is None
         else replace(ln, unkept=ln.seq in unkept, floor=floors.get(ln.seq, 0))

@@ -204,6 +204,8 @@ class Recalled:
     faded: str = ""
     lesson: str = ""
     trial: str = ""
+    trial_id: int = 0
+    trial_reactions: tuple[int, ...] = ()
     initiative: bool = False
     reactions: tuple[int, ...] = ()
 
@@ -955,13 +957,13 @@ def _feedback(s: MemoryState, frame: Frame, store: Any, out: Recall, matches: tu
 def _trial(s: MemoryState, frame: Frame, store: Any, out: Recall) -> None:
     """Un essai n'ouvre aucun souvenir. Il éclaire un retour déjà admis, si les deux preuves restent valides."""
     notes = _private_notes(s, frame)
-    if not notes or not any(r.reactions for r in out.memories):
+    if not notes or frame.audience.level < Sensitivity.PERSONAL or not any(r.reactions for r in out.memories):
         return
     person = notes[0].person
     trial = frame.get(self_c.TRIAL_FOR(person))
     if not trial:
         return
-    ref, observations, lineage = trial
+    ref, observations, lineage, trial_id = trial
     resolve, presumed = identity_c.resolvers(frame.get)
     if person not in {resolve(owner) for owner in frame.get(identity_c.OWNERS)}:
         return
@@ -969,10 +971,15 @@ def _trial(s: MemoryState, frame: Frame, store: Any, out: Recall) -> None:
             and admits(lineage, person, frame.audience, resolve=resolve, presumed=presumed).ok):
         return
     ids = {i for i, _ in observations}
-    sources = [f for f in notes if f.item in ids][:2]
-    if len(ids) != 2 or tuple((f.item, f.at) for f in reversed(sources)) != observations:
+    # Un souvenir peut recevoir plusieurs retours. Comparer le dernier de chacun des deux, même si
+    # les deux plus récents du fil portaient sur le même souvenir.
+    latest = {f.item: f for f in reversed(notes) if f.item in ids}
+    if len(ids) != 2 or len(observations) != 2 or {(i, f.at) for i, f in latest.items()} != set(observations):
         return
-    pos = next((i for i, r in enumerate(out.memories) if r.item.id in ids and r.reactions), None)
+    sources = latest.values()
+    evidence = {f.reaction for f in sources}
+    pos = next((i for i, r in enumerate(out.memories)
+                if any(f.item == r.item.id and f.reaction in r.reactions for f in sources)), None)
     if pos is None:
         return
     memo: dict[str, str] = {}
@@ -983,8 +990,9 @@ def _trial(s: MemoryState, frame: Frame, store: Any, out: Recall) -> None:
     texts = store.content([ref, *(f.ref for f in sources)])
     if texts.get(ref) and all(texts.get(f.ref) for f in sources):
         r = out.memories[pos]
-        reactions = tuple(sorted(set(r.reactions) | {f.reaction for f in sources}))
-        out.memories[pos] = replace(r, trial=quoted(neutral(texts[ref])), reactions=reactions)
+        reactions = r.reactions if r.initiative else tuple(sorted(set(r.reactions) | evidence))
+        out.memories[pos] = replace(r, trial=quoted(neutral(texts[ref])), reactions=reactions,
+                                    trial_id=trial_id, trial_reactions=tuple(sorted(evidence)))
 
 
 def told_here(frame: Frame, store: Any, recall: Recall) -> dict[int, int]:

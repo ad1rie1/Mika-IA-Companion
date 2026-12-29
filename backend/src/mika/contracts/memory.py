@@ -233,6 +233,8 @@ class Remembered(Payload):
     lesson: Content | None = None
     reaction_at: int = 0
     scopes: tuple[int, ...] = ()
+    #: Numéro du récit dont l'essai figurait dans le contexte de cette intervention.
+    trial_shown: int = 0
 
     @model_validator(mode="after")
     def _inherited_subjects(self):
@@ -369,6 +371,7 @@ class Reinforced(Payload):
     lesson: Content | None = None
     reaction_at: int = 0
     scopes: tuple[int, ...] = ()
+    trial_shown: int = 0
     #: les pensées restées fortes une nuit qui viennent de ce souvenir (ADR 0388) : y avoir repensé le renforce ; vide,
     #: c'est qu'on le lui a redit
     thoughts: tuple[int, ...] = ()
@@ -837,6 +840,7 @@ class ReactionRef:
     at: int
     ref: str
     requested: bool = False
+    trial_shown: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -1251,6 +1255,8 @@ CHUNK_PROVENANCE = "chunk:"
 VEILED_PROVENANCE = "veiled:"
 #: Réaction dont l'interprétation accompagnait le souvenir dans le fragment effectivement montré.
 FEEDBACK_PROVENANCE = "feedback:"
+#: L'essai dont le texte figurait dans la décision. Sa présence ne prouve pas qu'elle l'a suivi.
+TRIAL_PROVENANCE = "trial:"
 
 
 def provenance_of(item: int, prefix: str = PROVENANCE) -> str:

@@ -394,7 +394,9 @@ self:
       Si une question te paraît féconde, exprime en une phrase courte ce qui te fait hésiter. Dans cette note intime, ne nomme personne, même si tu as écrit son nom dans le récit. Cite les numéros des souvenirs qui motivent cette question, dont un moment nouveau ou éclairé par une réaction récente. Garde la question à part du récit et des révisions.
 
       Quand deux retours sur tes choix t'éclairent l'un l'autre, tu peux proposer un essai. Quelle tendance
-      reconnais-tu chez toi dans cette relation ? Que voudrais-tu tenter ou observer une autre fois, selon le contexte ?
+      reconnais-tu chez toi dans cette relation ? Quel détail observable distingue ces expériences et pourrait te
+      faire choisir autrement ? Imagine ce que tu aimerais essayer et ce qui te ferait abandonner cette idée.
+      Distingue ce que la personne a exprimé de ce que tu supposes. Un retour peut nuancer ton idée précédente.
       Cite les deux souvenirs associés aux retours. Au moins un retour doit être nouveau. Aucun nom, ordre ni
       réplique prête à l'emploi. Si le rapprochement te semble fragile ou sans rapport, laisse essai à null.
 
@@ -404,12 +406,17 @@ self:
     # les descriptions de ses champs (self/inner.py)
     reflection: "Je m’interrogeais sur ma façon de réagir, sans certitude — {text}"
     previous_trial: "J’avais envisagé ceci — {text}. Qu’est-ce que les nouveaux retours changent ? Envisager cet essai ne prouve pas que je l’ai fait."
+    after_trial: >-
+      Au moment d’écrire, j’avais cette piste à l’esprit. Le nouveau retour est celui du souvenir #{id}.
+      Qu’ai-je vraiment fait et qu’est-ce que ce retour m’apprend ? Si je propose un essai à partir de lui,
+      je cite le souvenir #{id} et celui dont il éclaire ou nuance la leçon. Je peux aussi laisser tomber cette piste.
     fresh: "Souvenirs vécus ou éclairés par un nouveau retour depuis ton dernier récit — {ids}"
     no_fresh: "Aucun nouveau souvenir ni retour depuis ton dernier récit."
     fields:
       recul: "Interrogation intime facultative sur ta manière de réagir, ou null"
       trial: "Essai facultatif tiré de deux retours distincts. Dans souvenirs, cite les deux numéros, sinon laisse essai à null."
       tendency: "Ce que je crois remarquer dans ma façon d'agir avec cette personne, en une phrase courte."
+      cue: "Une question pour moi, sur le signe concret que je pourrais reconnaître avant de choisir. Vide si rien ne le justifie."
       attempt: "Ce que je voudrais essayer et ce qui pourrait me faire changer d'avis, en une phrase courte."
       piste: "Une impression et ce que tu te demandes à son sujet, avec tes mots, sans nom ni consigne"
       causes: "Numéros des souvenirs à l’origine de cette question, dont un nouveau ou éclairé par un nouveau retour"
@@ -2615,6 +2622,14 @@ memory:
     observed: "{age} — {text}"
     before_contact: "À une autre occasion, j’ai interprété ainsi la réaction reçue — {text}. En quoi les circonstances et ce qu’on me demande aujourd’hui sont-ils comparables ou différents ? Je peux écarter cette impression, écrire autrement ou garder le silence."
     trial: "À partir de deux retours, je me demandais si je pouvais faire autrement — {text}. Ce que cette personne me dit maintenant peut me faire revoir cet essai."
+    choice_title: "AVANT DE PRENDRE LA PAROLE"
+    choice_trial: "Voici ce que j’avais envisagé après deux expériences avec cette personne — {text}"
+    invited: "Pour cette occasion, j’ai noté que la personne m’a demandé de prendre de ses nouvelles."
+    unknown: "Pour cette occasion, je n’ai noté aucune demande de suivi. Ce qu’elle souhaite peut encore se lire dans ses mots."
+    weigh: >-
+      Est-ce que cette piste s’applique aujourd’hui ? Compare ce que lui apporterait un message maintenant et ce
+      que lui laisserait le fait d’attendre. Ses mots les plus récents comptent. Tu peux aussi revoir ton intuition.
+      Fais ton choix avant de chercher les mots, sans raconter cette réflexion.
     requested: "Cette fois-là, la personne m’avait expressément demandé des nouvelles. {text}"
     # L'en-tête de ce qu'elle sait (une ligne « - croyance (comment elle le sait) » chacune).
     beliefs: "Ce que tu sais (tes notes) :"
