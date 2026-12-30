@@ -41,6 +41,7 @@ from mika.faculties.expression import ExpressionParams
 from mika.faculties.goals.faculty import Goal, GoalsParams, GoalsState, _closed, _set
 from mika.faculties.goals.prompt import _recent, _step_exchange, _step_life, _subject_section
 from mika.faculties.goals.tend import Seed, inherited, jitter_min
+from mika.faculties.goals.tools import proves
 from mika.faculties.goals.work import _share
 from mika.faculties.needs import NeedsParams
 from mika.kernel import schedule
@@ -360,6 +361,19 @@ def test_a_reading_waits_for_the_drive_and_respects_the_unanswered_question(tmp_
 # ── « Fini » sans preuve ──────────────────────────────────────────────────
 
 
+def test_internal_tools_do_not_prove_an_external_result(tmp_path):
+    async def scenario(kernel, llm):
+        ctx = SimpleNamespace(mind=kernel.mind)
+        for name in ("goal_note", "goal_reflect", "goal_drop", "goal_task_add", "goal_task_update",
+                     "report_step", "memory_search", "start_project", "project_close"):
+            assert name in kernel.mind.registry.tools
+            assert not proves(ctx, name)
+        assert not proves(ctx, "inconnu")
+        assert proves(ctx, "rss_read")
+
+    run(tmp_path, scenario, start=at_paris(2026, 9, 28, 14, 0))
+
+
 def test_done_without_proof_is_no_pride_then_she_blocks_and_does_not_reopen(tmp_path):
     """Une exploration (ce qu'elle a remarqué dans ses flux) où elle dit « fini » sans rien avoir fait : aucune
     fierté ; à bout de séances, elle bloque — frustration, estime en baisse, « Je bloque sur… »."""
@@ -644,7 +658,8 @@ def test_a_raw_headline_title_from_an_old_journal_is_split_and_quoted(tmp_path):
 # ── Ce que devient une exploration, où part un rappel, quand commence sa journée ──
 
 
-def test_an_exploration_that_became_a_project_closes_without_feelings(tmp_path):
+@pytest.mark.parametrize("verdict", ["continue", "blocked"])
+def test_an_exploration_that_became_a_project_closes_without_feelings(tmp_path, verdict):
     """Plus grosse qu'une envie, elle devient un projet (start_project pendant une séance) : elle continue là-bas,
     et l'exploration se clôt ici — annulée, sans fierté ni regret, sans autre séance (PRJ-23)."""
     def becomes_a_project(req):
@@ -652,13 +667,13 @@ def test_an_exploration_that_became_a_project_closes_without_feelings(tmp_path):
             return LLMResponse("fin")
         return llm_call(req, ("start_project", {"title": "Un herbier numérique",
                                                 "objectives": ["Photographier dix plantes"]}),
-                        ("report_step", {"verdict": "continue", "summary": "C'est devenu un vrai projet."}))
+                        ("report_step", {"verdict": verdict, "summary": "Le projet est encore à faire."}))
 
     async def scenario(kernel, llm):
         llm._step = becomes_a_project
         opened = await kernel.mind.append([goals_c.GOAL_OPENED.draft(
             kind=goals_c.EXPLORATION, authority=goals_c.SELF, title=Content.of("Fouiller du côté des herbiers"),
-            bundles=("goals", "projects"), max_steps=6, source="interest:botanique", sensitivity=0, desire=1.0,
+            bundles=("goals", "projects", "rss"), max_steps=6, source="interest:botanique", sensitivity=0, desire=1.0,
             origin=goals_c.FROM_INTEREST)], emitter="goals", correlation="genese", origin=Origin.GENESIS)
         await asyncio.sleep(3 * HOUR / US)
         return opened.seqs[-1]
@@ -825,6 +840,7 @@ def test_an_exploration_born_of_a_signal_inherits_only_reading_from_its_source()
     """Un titre de flux lui laisse ses flux (lire) ; un mail ne lui laisse pas son courrier (écrire, envoyer) ; les
     outils d'une app (qui appellent ses domaines) ne passent jamais (PRJ-3)."""
     assert "rss" in inherited("rss") and "camera" in inherited("camera")
+    assert "forge" not in inherited("forge")
     assert "email" not in inherited("email") and "forge_apps" not in inherited("forge_apps")
     # et le web, comme quand elle parle (ADR 0105)
     assert set(inherited("email")) == set(inherited("")) == {"goals", "memory", "projects", "mcp.web"}

@@ -178,7 +178,7 @@ def test_what_a_friend_made_her_discover_is_the_seed_of_her_next_daydream(tmp_pa
         await connect(kernel, "user_1", "Inès")
         await (await kernel.perceive(said("user_1", "je le note, merci"))).reply
         await (await kernel.perceive(said("user_1", "tu devrais écouter de la city pop japonaise, Mariya Takeuchi "
-                                                    "c'est trop beau"))).reply
+                                                    "c'est trop beau !!!"))).reply
         await kernel.set_params("goals", GoalsParams(seed_curiosity_from=0.0))
         await asyncio.sleep(3 * HOUR / US)
 

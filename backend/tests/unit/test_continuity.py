@@ -23,8 +23,10 @@ from mika.contracts import transcript as tc
 from mika.faculties.attention.silence import _lines
 from mika.faculties.expression.faculty import ExpressionParams
 from mika.faculties.expression.habits import _own_openings, _own_words
-from mika.faculties.goals.faculty import Goal, GoalsState
-from mika.faculties.goals.prompt import _continuity, exchange_of
+from mika.faculties.goals.faculty import Goal, GoalsParams, GoalsState
+from mika.faculties.goals.prompt import _continuity, _texts, exchange_of
+from mika.faculties.goals.tend import talk_subjects
+from mika.faculties.goals.tools import DropArgs, ReportArgs, goal_drop, report_step
 from mika.faculties.identity import IdentityParams
 from mika.faculties.transcript import Thread
 from mika.faculties.transcript.thread import private_thread, recent
@@ -37,10 +39,11 @@ from mika.kernel.state import FrozenDict
 from mika.ports.llm import LLMResponse
 from mika.runtime.pipeline import EpisodeRequest
 from mika.sim.clock import run_virtual
-from mika.vocab.episodes import Kind
+from mika.vocab.episodes import Kind, goal_target
 from tests.fixtures.memory import Script, chat, event
 from tests.fixtures.mika import befriend, boot, build, connect
 from tests.fixtures.sqldb import SqlDB
+from tests.unit.test_projects import _context, live
 
 ALICE = "user_1"
 BOB = "user_2"
@@ -61,6 +64,8 @@ class Conversation:
             return ALICE
         if ref.name == attention_c.AWAITING.name:
             return NS(initiatives=self.unanswered)
+        if ref.name == soc.CLOSENESS.name:
+            return soc.FRIEND
         if ref.name == mc.PACE_FOR.name:
             return None
         raise AssertionError(ref)
@@ -175,6 +180,58 @@ def compare(frame, *goals):
     thread = ex.Openings(through=LAST, shared=((DAY, "Ma première gravure"),))
     texts = {g.title_ref: f"Piste {g.id}" for g in goals}
     return _continuity(state, frame, {"own_openings": thread, "goals": {"texts": texts}})
+
+
+def test_the_reaction_she_conveyed_decides_what_touched_her_in_any_language():
+    db = SqlDB()
+    Thread().create(db, "")
+    frame = Conversation()
+
+    def exchange(i, text, emotion, strength, **fields):
+        common = dict(at=frame.now - MINUTE, person=ALICE)
+        db.execute(insert(tc.thread_table()), [dict(**common, id=i, role="user", text=text)])
+        row = dict(**common, id=i + 1, role="assistant", text="…", reply_to=i, emotion=emotion,
+                   emotion_intensity=strength, tracked=True, handed_seq=i + 2, handed_at=frame.now) | fields
+        db.execute(insert(tc.thread_table()), [row])
+
+    exchange(1, "金継ぎ", "curious", 0.9)
+    exchange(4, "Tu devrais écouter cet album ce soir", "curious", 0.6)
+    exchange(7, "Je te conseille cette autre piste", "neutral", 0.9)
+    exchange(10, "You should read this", "curious", 0.2)
+    exchange(13, "Pas transmis", "excited", 1, handed_seq=None, handed_at=None)
+    exchange(16, "Privé", "excited", 1, restricted=True)
+    exchange(19, "Professionnel", "excited", 1, mode="pro")
+    exchange(22, "  ", "excited", 1)
+    assert [t.message for t in talk_subjects(GoalsState(), frame, db, GoalsParams())] == [1, 4]
+
+
+def test_real_stops_leave_only_the_public_title_in_the_next_private_exchange(tmp_path):
+    async def scenario(kernel, llm):
+        frame = Conversation()
+        thread = ex.Openings(through=kernel.mind.clock.now() - MINUTE)
+        cases = [("Piste bloquée", {}), ("Piste délaissée", {}),
+                 ("Piste réservée", {"evolution": {"direction": "pause", "shareable": False}}),
+                 ("Piste illisible", {"evolution": {"direction": "inconnue"}})]
+        for title, notes in cases:
+            draft = gc.GOAL_OPENED.draft(kind=gc.EXPLORATION, authority=gc.SELF, title=Content.of(title),
+                bundles=("goals", "rss"), max_steps=3, source="interest:dessin", origin=gc.FROM_INTEREST, sensitivity=0)
+            gid = (await kernel.mind.append([draft], emitter="goals", origin=Origin.GENESIS,
+                                            correlation="recherche")).seqs[-1]
+            if title == "Piste délaissée":
+                ctx = _context(kernel, "goal_drop", Kind.STEP, goal_target(gid), Audience(owner=True))
+                await goal_drop(DropArgs(why="motif intime"), ctx)
+            else:
+                ctx = _context(kernel, "report_step", Kind.STEP, goal_target(gid), Audience(owner=True))
+                await report_step(ReportArgs(verdict="blocked", summary="motif intime", **notes), ctx)
+            assert not kernel.mind.frame().get(gc.SHARE_REFS(gid))
+        frame.now = kernel.mind.clock.now()
+        state = kernel.mind.frame().state("goals")
+        loaded = await _texts(state, frame, kernel.ports)
+        assert set(loaded["texts"].values()) == {"Piste bloquée", "Piste délaissée"}
+        return _continuity(state, frame, {"own_openings": thread, "goals": loaded})
+
+    text = live(tmp_path, scenario).content
+    assert "difficulté" in text and "laissé cette piste" in text and "motif intime" not in text
 
 
 def test_an_attempt_has_an_age_but_does_not_prove_a_discovery():

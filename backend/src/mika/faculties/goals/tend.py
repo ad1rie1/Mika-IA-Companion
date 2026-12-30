@@ -40,7 +40,6 @@ from __future__ import annotations
 
 import math
 import random
-import re
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -119,22 +118,9 @@ REFLECTING_ORIGINS = frozenset({attention_c.EXCHANGE, attention_c.REVISION})
 INTERESTED = frozenset({"curious", "excited"})
 #: …au moins aussi fort
 INTERESTED_FROM = 0.5
-#: un message qui porte un sujet (« moi je suis à fond dans la city pop japonaise »), pas un « je le note, merci »
-TALK_MIN_WORDS = 6
-#: ce qu'on lui fait découvrir (« tu devrais écouter… », « je te conseille… ») : une graine, quel que soit son ton
-RECOMMENDS = re.compile(
-    r"\b(?:tu devrais|il faut que tu|faut que tu|faut absolument que tu)\s+(?:absolument\s+)?(?:écouter|regarder|"
-    r"lire|essayer|tester|jouer|voir|découvrir|écoutes|regardes|lises|essaies|testes|joues|voies|découvres)\b|"
-    r"\bje te (?:conseille|recommande)\b|"
-    r"\b(?:you should|you(?:['’]ve| have)? (?:really )?(?:got to|gotta|have to|must)|you need to)\s+(?:really\s+|definitely\s+)?"
-    r"(?:listen|watch|read|try|play|see|check|discover)\b|\bi(?:['’]d)? (?:really |highly )?recommend\b",
-    re.IGNORECASE)
-_TALK_WORD = re.compile(r"[\wÀ-ÿ']+")
-#: ce qu'une exploration peut garder de sa source : la lecture (ses flux, la caméra), et la Forge pour réparer
-#: une app (son écriture a son propre sas : une app qui a des secrets ou une promotion ne change qu'avec l'accord
-#: d'un opérateur) — jamais un outil qui envoie (un brouillon de mail, les outils d'une app qui appellent ses
-#: domaines)
-READ_ONLY_SOURCES = frozenset({"rss", "camera", "forge"})
+#: Une curiosité hérite seulement des sources qu'elle peut lire. La réparation des apps
+#: passe par ses propres outils (REPAIR_BUNDLES).
+READ_ONLY_SOURCES = frozenset({"rss", "camera"})
 #: ce que ses apps lui signalent ne s'explore pas : leurs trouvailles se lisent dans l'app (et se racontent à qui son
 #: projet concerne), leur panne a son propre chemin, direct (ADR 0104 — par une pensée, elle attendait un seuil et
 #: devenait « en savoir plus »).
@@ -173,9 +159,7 @@ def _live_self(s: GoalsState, now: int) -> int:
 
 
 def inherited(source: str) -> tuple[str, ...]:
-    """Les lots d'une exploration née d'un signal : les siens, et de sa source seulement de quoi lire (ses flux,
-    la caméra) ou réparer une app à elle — jamais un outil qui écrit au-dehors ou envoie (un brouillon de mail, les
-    outils d'une app)."""
+    """Les lots d'une exploration née d'un signal, sans emprunter les outils d'envoi de la source."""
     return tuple(sorted({*EXPLORE_BUNDLES, *({source} & READ_ONLY_SOURCES)}))
 
 
@@ -485,18 +469,13 @@ class Talk:
     person: str
     text: str
     public: bool
-    #: on le lui a fait découvrir (« tu devrais écouter… »)
-    recommended: bool
+    interest: float
     #: une amie ou une proche
     close: bool
 
 
 def talk_subjects(s: GoalsState, frame: Frame, store: Any, p: Any) -> list[Talk]:
-    """Ce dont on lui a parlé ces derniers jours et qui l'a intéressée, pas encore rêvassé : ce qu'une amie lui a
-    fait découvrir d'abord, puis ce qu'une amie lui a dit qui l'a enthousiasmée, puis n'importe qui — du plus récent
-    au plus ancien. « Intéressée », c'est ce qu'elle a déclaré en répondant (curieuse, enthousiaste), sur un message
-    qui porte un sujet ; « faire découvrir », une recommandation (« tu devrais écouter… ») qui ne l'a pas
-    attristée. Lu dans le fil, jamais deviné par un modèle."""
+    """Ce qui l'a intéressée en répondant. À intensité égale, la proximité puis la date départagent."""
     if store is None or p.talk_lookback_us <= 0:
         return []
     a, u = alias_of(transcript_c.thread_table(), "a"), alias_of(transcript_c.thread_table(), "u")
@@ -519,17 +498,15 @@ def talk_subjects(s: GoalsState, frame: Frame, store: Any, p: Any) -> list[Talk]
         seen.add(mid)
         if not handle or not is_identifiable(handle):
             continue
-        said = str(text or "")
+        said = str(text or "").strip()
         felt = A.emotion_of(emotion or "")
-        recommended = bool(RECOMMENDS.search(said)) and (felt is None or A.valence(felt) > -0.15)
-        interested = felt is not None and felt.value in INTERESTED and float(intensity or 0) >= INTERESTED_FROM \
-            and len(_TALK_WORD.findall(said)) >= TALK_MIN_WORDS
-        if not (recommended or interested):
+        strength = float(intensity or 0)
+        if not said or felt not in INTERESTED or strength < INTERESTED_FROM:
             continue
         person = frame.get(identity_c.PERSON(handle))
         close = frame.get(social_c.CLOSENESS(person)) in (social_c.FRIEND, social_c.CLOSE)
-        out.append(Talk(int(mid), int(at), person, said, room is not None, recommended, close))
-    return sorted(out, key=lambda x: (not (x.recommended and x.close), not x.close, not x.recommended, -x.at))
+        out.append(Talk(int(mid), int(at), person, said, room is not None, strength, close))
+    return sorted(out, key=lambda x: (-x.interest, not x.close, -x.at))
 
 
 def _talk_musing(frame: Frame, talk: Talk, p: Any) -> Any:

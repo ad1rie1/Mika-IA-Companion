@@ -14,7 +14,8 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 
 - **Entre deux échanges privés** (ADR 0422), une initiative libre rapproche ses mots transmis de ses
   démarches personnelles récentes. Une lecture effective ou un bilan date son travail.
-  Le début de séance règle seulement l’espacement. Un blocage et un abandon gardent leur sens propre.
+  Le début de séance règle seulement l’espacement. D'une recherche personnelle bloquée ou abandonnée sans
+  bilan, elle retrouve le titre et la date de l'arrêt. Le motif reste hors de la comparaison (ADR 0427).
   Elle retrouve aussi la place de la personne dans ce fil (ADR 0423). Une précision reçue pendant
   la rédaction sur une des adresses confirmées peut rendre l’initiative caduque.
   Seule la découverte choisie reçoit un repère de clôture. Son résultat reste dans la section du sujet.
@@ -27,7 +28,8 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 - **« Fini » n'est cru qu'avec une preuve** : un outil qui a réellement produit quelque chose pendant ce but.
 - **Un but garde la filiation de la pensée d'où il est né** (`faculties/goals/faculty.py`, `audible`).
 - **Une rêverie n'est jamais une nouvelle** : elle se vit d'un trait, se dissipe sans affect, naît de ce qu'on lui a
-  dit, en nombre borné par jour.
+  dit, en nombre borné par jour. Pour retrouver les sujets qui l'ont intéressée, elle relit sa propre
+  réaction transmise. L'intensité départage ces sujets, puis la proximité et la date (ADR 0427).
 - **Une découverte personnelle** (`discovery`, ADR 0418) suit la part active des deux besoins de parole
   (`needs.talk_drive`). Le noyau ne les rajoute pas. Les découvertes admissibles se comparent sans cumul.
   À force égale, la plus notable l'emporte (ADR 0419). En initiative, une découverte terminée sort aussi de la liste de fond.

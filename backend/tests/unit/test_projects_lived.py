@@ -27,6 +27,7 @@ import asyncio
 import json
 
 from mika.app.mindport import KernelPort
+from mika.contracts import goals as goals_c
 from mika.contracts import projects as c
 from mika.contracts import runtime as rt
 from mika.faculties.projects.faculty import (
@@ -49,7 +50,7 @@ from mika.ports.workshop import RunResult, argv_lines
 from mika.runtime.operations import perform
 from mika.runtime.tools import ToolContext
 from mika.sim.llm.persona import _section
-from mika.vocab.episodes import Kind, project_target
+from mika.vocab.episodes import Kind, goal_target, project_target
 from tests.fixtures.atelier import Atelier
 from tests.fixtures.mika import connect, effect_preview, said
 from tests.unit.test_projects import create, events, form, live, llm_call, row_form, wait
@@ -187,15 +188,21 @@ def test_an_archived_project_pushes_nothing_even_asked_after_and_restoring_sends
 # ── Ses projets à elle ────────────────────────────────────────────────────
 
 
-def _start(kernel, title: str, kind: str = Kind.REPLY):
+async def _start(kernel, title: str, kind: str = Kind.REPLY):
     """Elle ouvre un projet en répondant à Adrien (start_project) — il le lui demande — ou d'elle-même, pendant une
     de ses séances (``Kind.STEP``)."""
     mind = kernel.mind
     spec = mind.registry.tools["start_project"]
-    episode = EpisodeRef(f"ep-{title}-{kind}", kind, target="user_1")
+    target = "user_1"
+    if kind == Kind.STEP:
+        draft = goals_c.GOAL_OPENED.draft(kind=goals_c.EXPLORATION, authority=goals_c.SELF,
+            title=Content.of(title), bundles=("goals", "projects"), max_steps=3)
+        commit = await mind.append([draft], emitter="goals", correlation="source", origin=Origin.GENESIS)
+        target = goal_target(commit.seqs[-1])
+    episode = EpisodeRef(f"ep-{title}-{target}", kind, target=target)
     frame = Frame(mind.frame().root, mind.clock.now(), mind.registry, Audience(owner=True), episode)
-    return spec.handler(spec.args(title=title), ToolContext(mind, spec, f"appel-{title}", episode.id, frame,
-                                                            ports=kernel.ports))
+    ctx = ToolContext(mind, spec, f"appel-{title}", episode.id, frame, ports=kernel.ports)
+    return await spec.handler(spec.args(title=title), ctx)
 
 
 def _close(kernel, project: int, ending: str):

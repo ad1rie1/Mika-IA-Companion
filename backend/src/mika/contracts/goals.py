@@ -283,6 +283,8 @@ class GoalView:
 
 #: Les buts vivants (actifs ou en attente), du plus ancien au plus récent.
 LIVE = FactKey("goals.live", type=tuple, time_varying=True)
+#: L'exploration qui peut encore ouvrir ou clore un projet pendant ce pas, ou rien.
+PROJECT_STEP = FactFamily("goals.project_step", arg=int, type=GoalView, time_varying=True)
 #: Le statut d'un but (``""`` : inconnu).
 STATUS = FactFamily("goals.status", arg=int, type=str)
 #: Références du titre et du résultat d'un partage. Le niveau réellement montré borne la relecture.

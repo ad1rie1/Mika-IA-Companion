@@ -757,12 +757,23 @@ def owner_speaks(frame: Frame) -> bool:
     return aud is not None and aud.owner
 
 
-def _talking_to_owner(frame: Frame) -> bool:
+def _requester(frame: Frame) -> str | None:
     """En conversation, elle ne s'engage (ou ne se dégage) que devant quelqu'un qui s'occupe d'elle."""
+    who = speaker(frame)
+    return who[1] if who and owner_speaks(frame) else None
+
+
+def _project_step(frame: Frame) -> tuple[goals_c.GoalView, Guard] | None:
+    """Vérifier l'exploration au départ et à l'écriture, même si sa séance n'est pas encore terminée."""
     ep = frame.episode
-    if ep is None or ep.kind != Kind.REPLY:
-        return True
-    return speaker(frame) is not None and owner_speaks(frame)
+    gid = goal_of(ep.target) if ep is not None and ep.kind == Kind.STEP else None
+    if gid is None:
+        return None
+    ref = goals_c.PROJECT_STEP(gid)
+    goal = frame.get(ref)
+    if goal is None:
+        return None
+    return goal, Guard("exploration encore disponible", predicate=lambda view: view.get(ref) == goal)
 
 
 @PROJECTS.tool("start_project", acts=True, description=phrase("projects.tools.start.description"),
@@ -773,30 +784,30 @@ async def start_project(args: StartArgs, ctx: Any) -> Any:
     s: ProjectsState = frame.state("projects")
     pm = params(frame.env.params_of("projects", frame.root))
     ep = frame.episode
-    who = speaker(frame)
-    # en conversation, seulement avec quelqu'un qui s'occupe d'elle : un inconnu ne fixe pas le travail de ses
-    # heures creuses
-    if not _talking_to_owner(frame):
-        return ToolResult(ok=False, content=phrase("projects.tools.start.stranger"))
-    asking = ep is not None and ep.kind == Kind.REPLY  # en réponse : qui lui parle le lui demande
-    gid = goal_of(ep.target) if ep is not None else None
-    source = goal_target(gid) if gid is not None else "conversation"
-    twin = next((p for p in s.projects.values() if live(p) and gid is not None and p.source == source), None)
-    if twin is not None:
-        return ToolResult(ok=False, content=phrase("projects.tools.start.twin", id=twin.id))
-    about: tuple[str, ...] = (who[1],) if who is not None else ()
-    level = int(Sensitivity.PERSONAL) if about else int(Sensitivity.NONE)
+    asked_by = _requester(frame)
+    asking = asked_by is not None
     inherited: tuple[str, ...] = ()
-    # en conversation, il naît à cadrer, avec la conversation qui l'a demandé (ADR 0145, 0161)
-    request, asked_by = (their_request(ctx), who[1] if who is not None else None) if asking else ("", None)
-    if gid is not None:
-        goal = next((g for g in frame.get(goals_c.LIVE) if g.id == gid), None)
-        about = goal.about if goal is not None else ()
-        # ce que le but disait d'autrui reste au moins aussi protégé dans le projet
-        level = max(goal.sensitivity if goal is not None else 0, int(Sensitivity.PERSONAL) if about else 0)
-        # l'exploration devenue projet garde ses mains (la Forge d'une app à réparer, ses flux…)
-        inherited = goal.bundles if goal is not None else ()
-        if goal is not None and goal.origin == goals_c.FROM_PROMISE and goal.owner:
+    guard = None
+    if asked_by is not None:
+        # La demande de la propriétaire reste attachée au cadrage (ADR 0145, 0161).
+        source, request = "conversation", their_request(ctx)
+        about, level = (asked_by,), int(Sensitivity.PERSONAL)
+    else:
+        if ep is None or ep.kind != Kind.STEP:
+            return ToolResult(ok=False, content=phrase("projects.tools.start.stranger"))
+        twin = next((p for p in s.projects.values() if live(p) and p.source == ep.target), None)
+        if twin is not None:
+            return ToolResult(ok=False, content=phrase("projects.tools.start.twin", id=twin.id))
+        if (step := _project_step(frame)) is None:
+            return ToolResult(ok=False, content=phrase("projects.tools.start.failed"))
+        goal, guard = step
+        source, request = goal_target(goal.id), ""
+        about = goal.about
+        if goal.owner and goal.owner not in about:
+            about = (*about, goal.owner)
+        level = max(goal.sensitivity, int(Sensitivity.PERSONAL) if about else 0)
+        inherited = goal.bundles
+        if goal.origin == goals_c.FROM_PROMISE and goal.owner:
             # une promesse de travail faite à quelqu'un : il l'a demandé — à cadrer, avec la conversation qui y a
             # mené, comme en réponse (ADR 0161) ; une exploration à elle a déjà réfléchi
             handles = list(frame.get(identity_c.HANDLES(goal.owner)) or (goal.owner,))
@@ -814,8 +825,8 @@ async def start_project(args: StartArgs, ctx: Any) -> Any:
     commit = await ctx.emit(opened(
         title=args.title, description=args.description, authority=c.SELF, mode=c.PERSONA, owner=None, address=None,
         about=about, level=level, source=source, bundles=own_bundles(args.tools, inherited), request=request,
-        asked_by=asked_by, framing=(asking or asked_by is not None) and not here,
-        schedule_rule=ON_DEMAND if here else ""))
+        asked_by=asked_by, framing=asked_by is not None and not here,
+        schedule_rule=ON_DEMAND if here else ""), guard=guard)
     pid = commit.seqs[-1] if commit.seqs else None
     if pid is None:
         return ToolResult(ok=False, content=phrase("projects.tools.start.failed"))
@@ -824,9 +835,9 @@ async def start_project(args: StartArgs, ctx: Any) -> Any:
     if here:
         await ctx.emit(entering(frame, pid))
         return phrase("projects.strand.created", id=pid) + phrase("projects.strand.on_demand")
-    if gid is not None and asked_by is None:
-        return phrase("projects.tools.start.done", id=pid, more=phrase("projects.tools.start.from_goal"))
-    more = phrase("projects.tools.start.from_goal") if gid is not None else ""
+    more = "" if asking else phrase("projects.tools.start.from_goal")
+    if asked_by is None:
+        return phrase("projects.tools.start.done", id=pid, more=more)
     return phrase("projects.tools.start.framing", id=pid) + more
 
 
@@ -851,13 +862,18 @@ async def project_close(args: CloseArgs, ctx: Any) -> Any:
         return ToolResult(ok=False, content=phrase("projects.tools.close.unknown", id=args.project))
     if p.authority != c.SELF:
         return ToolResult(ok=False, content=phrase("projects.tools.close.confided"))
-    if not _talking_to_owner(frame):
-        return ToolResult(ok=False, content=phrase("projects.tools.close.stranger"))
+    guard = Guard("projet encore ouvert", reads=(c.STATUS(p.id),))
+    if _requester(frame) is None:
+        if (step := _project_step(frame)) is None:
+            if frame.episode and frame.episode.kind == Kind.STEP:
+                return ToolResult(ok=False, content=phrase("goals.tools.gone"))
+            return ToolResult(ok=False, content=phrase("projects.tools.close.stranger"))
+        guard = guard & step[1]
     level = written(p)
     # sa raison va dans son carnet (un contenu, que l'oubli atteint) ; l'archivage n'en garde qu'une étiquette
     await ctx.emit(NOTED.draft(project=p.id, text=Content.of(phrase("projects.tools.close.note", why=args.why.strip()),
                                                              level=level),
                                owner=p.owner, about=p.about, read_about=p.read_about),
                    ARCHIVED.draft(project=p.id, reason=ENDING_REASON[args.ending], by="self", ending=args.ending,
-                                  owner=p.owner, about=p.about))
+                                  owner=p.owner, about=p.about), guard=guard)
     return phrase("projects.tools.close.done") if args.ending == "done" else phrase("projects.tools.close.dropped")

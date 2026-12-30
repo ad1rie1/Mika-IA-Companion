@@ -73,9 +73,6 @@ TASK_ADD, TASK_UPDATE = "goal_task_add", "goal_task_update"
 #: les comptes rendus d'une séance, au plus : un « fini » sans preuve est noté (``STEP_REPORTED``) sans clore la
 #: séance, qui peut en rendre un autre ; la fiche d'un but les lit tous, page par page
 REPORTS_PER_EPISODE = 3
-#: ce qui n'est pas du travail : dire où on en est, renoncer, tenir son plan, noter, fouiller sa mémoire, ouvrir
-#: un projet (l'exploration continue alors là-bas)
-NOT_WORK = frozenset({REPORT, DROP, TASK_ADD, TASK_UPDATE, NOTE, REFLECT, "memory_search", "start_project"})
 #: une réflexion se prouve par quelques phrases à elle
 REFLECT_MIN_WORDS = 15
 _WORD = re.compile(r"[\wÀ-ÿ']+")
@@ -83,8 +80,6 @@ _WORD = re.compile(r"[\wÀ-ÿ']+")
 
 def proves(ctx: Any, name: str) -> bool:
     """Ce que fait cet outil prouve-t-il un travail (il touche autre chose que sa tête) ?"""
-    if name in NOT_WORK:
-        return False
     spec = ctx.mind.registry.tools.get(name) if getattr(ctx, "mind", None) is not None else None
     return spec is not None and spec.bundle not in INNER_BUNDLES
 
@@ -114,7 +109,8 @@ def _goal(ctx: Any) -> Goal | None:
     gid = goal_of(ep.target) if ep is not None else None
     s: GoalsState = ctx.frame.state("goals")
     g = s.goals.get(gid) if gid is not None else None
-    return g if g is not None and workable(g, ctx.frame.now) else None
+    # Après le transfert, seule la clôture silencieuse de l'exploration reste à inscrire.
+    return g if g is not None and not g.became and workable(g, ctx.frame.now) else None
 
 
 #: un ancien journal mettait dans le titre d'une exploration le texte d'où elle venait (« En savoir plus — « Jeux
@@ -159,8 +155,11 @@ def closing(ctx: Any, g: Goal, status: str, *, result: str | None = None, notabl
         # Une note mal formée a été écartée. Seule l'absence de note autorise un simple résumé.
         if report.evolution is not None or "evolution" not in report.model_fields_set:
             notes = outcome(g, ctx, report.evolution, result or "")
-    if not notes and g.origin == c.FROM_INTEREST and not musing(g):
-        notes = {"readings": ()}  # un refus ne doit pas revenir comme un ancien résumé
+    # Seul un bilan peut être refusé. Un arrêt sans bilan laisse la trace de la démarche
+    # (ADR 0422), sans résultat ni motif à raconter. Une note privée ou illisible reste écartée.
+    submitted = report is not None and "evolution" in report.model_fields_set
+    if not notes and g.origin == c.FROM_INTEREST and not musing(g) and (status == c.ACHIEVED or submitted):
+        notes = {"readings": ()}
     return c.GOAL_CLOSED.draft(
         goal=g.id, status=status, kind=g.kind, authority=g.authority, title=title_of(ctx, g),
         result=Content.of(result, level=g.sensitivity) if result else None, notable=notable, reason=reason[:300],
@@ -223,7 +222,7 @@ async def report_step(args: ReportArgs, ctx: Any) -> Any:
         # rêvasser, repenser à ce qu'on lui a confié : ça ne se rate pas — elle en reste là, sans « je bloque »
         drafts.append(closing(ctx, g, c.ABANDONED, reason=c.DISSIPATED if musing(g) else c.LET_GO))
     elif args.verdict == c.BLOCKED:
-        drafts.append(closing(ctx, g, c.STUCK, reason=args.summary))
+        drafts.append(closing(ctx, g, c.STUCK, reason=args.summary, report=args))
     await ctx.emit(*drafts)
     if proven:
         left = [t.id for t in g.tasks if t.status not in (c.TASK_DONE,)]

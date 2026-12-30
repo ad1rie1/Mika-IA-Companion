@@ -74,7 +74,7 @@ def next_step_at(g: Goal, s: GoalsState, frame: Frame) -> int | None:
     p = params(frame.env.params_of("goals", frame.root))
     if g.kind != c.EXPLORATION or status(g, frame.now) != c.ACTIVE:
         return None if g.kind != c.EXPLORATION or status(g, frame.now) != c.WAITING else g.waiting_until
-    if g.steps >= budget(g, p) or any(r.goal == g.id and r.purpose == "step" for r in s.running.values()):
+    if g.became or g.steps >= budget(g, p) or any(r.goal == g.id and r.purpose == "step" for r in s.running.values()):
         return None
     if g.nudged_at > g.last_step_at:
         return g.nudged_at

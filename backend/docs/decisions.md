@@ -176,8 +176,9 @@ Archives `backendv2/docs/adr/`.
 - 0424 — Du vécu à la réaction
 - 0425 — De la rédaction au partage
 - 0426 — Essais privés
+- 0427 — Autonomie
 
-## Buts, projets et atelier
+## Buts et projets
 
 - 0005 — La Forge hors du processus
 - 0020 — Buts et travail : entreprendre, prouver, raconter

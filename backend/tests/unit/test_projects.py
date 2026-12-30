@@ -291,6 +291,99 @@ def _context(kernel, name: str, kind: str, target: str | None, audience: Audienc
     return ToolContext(mind, mind.registry.tools[name], f"appel-{n}", f"ep-{n}", frame, ports=kernel.ports)
 
 
+@pytest.mark.parametrize("change", ["closed", "promoted", "paused"])
+def test_a_step_cannot_start_a_project_once_its_source_has_changed(tmp_path, change):
+    from mika.faculties.goals.faculty import GOAL_PAUSED
+    from mika.faculties.projects.tools import StartArgs, start_project
+    from mika.kernel.guards import Superseded
+
+    async def scenario(kernel, llm):
+        draft = goals_c.GOAL_OPENED.draft(kind=goals_c.EXPLORATION, authority=goals_c.SELF,
+            title=Content.of("Les couleurs"), bundles=("goals", "projects"), max_steps=3,
+            owner="user_1", about=("user_2",), sensitivity=0)
+        gid = (await kernel.mind.append([draft], emitter="goals", correlation="source",
+                                        origin=Origin.GENESIS)).seqs[-1]
+
+        def step():
+            return _context(kernel, "start_project", Kind.STEP, goal_target(gid), Audience(owner=True))
+
+        stale = step()
+        args = StartArgs(title="Étude de la couleur")
+        if change == "promoted":
+            await start_project(args, step())
+        else:
+            end = GOAL_PAUSED.draft(goal=gid) if change == "paused" else goals_c.GOAL_CLOSED.draft(
+                goal=gid, status=goals_c.CANCELLED, title=Content.of("Les couleurs"))
+            await kernel.mind.append([end], emitter="goals", correlation="arrêt", origin=Origin.GENESIS)
+        with pytest.raises(Superseded):
+            await start_project(args, stale)
+        assert not (await start_project(args, step())).ok
+        return events(kernel, c.PROJECT_CREATED), events(kernel, OBJECTIVE_ADDED)
+
+    created, objectives = live(tmp_path, scenario)
+    if change == "promoted":
+        [project], [objective] = created, objectives
+        assert project.data.about == objective.data.about == ("user_2", "user_1")
+        assert project.data.sensitivity >= 2
+    else:
+        assert not created and not objectives
+
+
+def test_only_a_current_step_can_archive_a_project(tmp_path):
+    from mika.faculties.projects.tools import CloseArgs, StartArgs, project_close, start_project
+    from mika.kernel.guards import Superseded
+
+    async def scenario(kernel, llm):
+        reply = _context(kernel, "start_project", Kind.REPLY, "user_1", Audience(owner=True))
+        await start_project(StartArgs(title="Herbier"), reply)
+        [project] = kernel.mind.frame().get(c.LIVE)
+        args = CloseArgs(project=project.id, ending="done", why="Le dossier est complet.")
+
+        async def step():
+            draft = goals_c.GOAL_OPENED.draft(kind=goals_c.EXPLORATION, authority=goals_c.SELF,
+                title=Content.of("Le printemps"), bundles=("goals", "projects"), max_steps=2)
+            gid = (await kernel.mind.append([draft], emitter="goals", correlation="source",
+                                            origin=Origin.GENESIS)).seqs[-1]
+            return gid, _context(kernel, "project_close", Kind.STEP, goal_target(gid), Audience(owner=True))
+
+        gid, stale = await step()
+        end = goals_c.GOAL_CLOSED.draft(goal=gid, status=goals_c.CANCELLED, title=Content.of("Le printemps"))
+        await kernel.mind.append([end], emitter="goals", correlation="fin", origin=Origin.GENESIS)
+        with pytest.raises(Superseded):
+            await project_close(args, stale)
+        gone = _context(kernel, "project_close", Kind.STEP, goal_target(gid), Audience(owner=True))
+        assert not (await project_close(args, gone)).ok
+        assert kernel.mind.frame().get(c.STATUS(project.id)) == c.ACTIVE
+        _, current = await step()
+        await project_close(args, current)
+        assert kernel.mind.frame().get(c.STATUS(project.id)) == c.ARCHIVED
+
+    live(tmp_path, scenario)
+
+
+def test_a_step_without_a_transferable_exploration_cannot_open_an_unrelated_project(tmp_path):
+    from mika.faculties.projects.tools import StartArgs, start_project
+    from mika.vocab.lineage import Lineage
+
+    async def scenario(kernel, llm):
+        targets = ["absent", goal_target(99999)]
+        for fields in (dict(bundles=("goals", "memory"), origin=goals_c.FROM_TALK),
+                       dict(bundles=("goals", "projects"), origin=goals_c.FROM_INTEREST),
+                       dict(bundles=("goals", "projects"), origin=goals_c.FROM_EXCHANGE),
+                       dict(bundles=("goals", "projects"), lineage=Lineage())):
+            draft = goals_c.GOAL_OPENED.draft(kind=goals_c.EXPLORATION, authority=goals_c.SELF,
+                title=Content.of("Confidence"), max_steps=1, **fields)
+            gid = (await kernel.mind.append([draft], emitter="goals", correlation="source",
+                                            origin=Origin.GENESIS)).seqs[-1]
+            targets.append(goal_target(gid))
+        for target in targets:
+            step = _context(kernel, "start_project", Kind.STEP, target, Audience(owner=True))
+            assert not (await start_project(StartArgs(title="Détour"), step)).ok
+        assert not events(kernel, c.PROJECT_CREATED, OBJECTIVE_ADDED)
+
+    live(tmp_path, scenario)
+
+
 def test_she_opens_her_own_projects_but_not_one_too_many(tmp_path):
     from mika.faculties.projects.tools import StartArgs, start_project
 

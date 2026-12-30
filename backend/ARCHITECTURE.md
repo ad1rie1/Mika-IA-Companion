@@ -141,6 +141,9 @@ n'émettent aucun événement. `projects` a une fiche d'entrée et une fiche par
 
 ### Ses liens et ce qu'elle entreprend
 
+[De l'envie à l'action](docs/moteur/autonomie.md) suit une aspiration, une lecture et un projet
+jusqu'à ce que Mika en retient ou en raconte.
+
 | Faculté | Ce qu'elle fait | Fiche |
 |---|---|---|
 | `social` | Proximité, cercle, profils, réciprocité ; le lien dit dans le prompt | `docs/moteur/facultes/social.md` |

@@ -109,6 +109,7 @@ def test_a_work_promise_opens_a_framed_project_asked_by_who_received_it(tmp_path
         commit = await kernel.mind.append([goals_c.GOAL_OPENED.draft(
             kind=goals_c.EXPLORATION, authority=goals_c.SELF, title=Content.of("Ce que j'ai promis à Adrien", level=2),
             details=Content.of("une veille des prix", level=2), owner=adrien, about=(adrien,), max_steps=3,
+            bundles=("goals", "memory", "projects", "forge"),
             source="promise:1", sensitivity=2, desire=0.8, origin=goals_c.FROM_PROMISE,
             origin_at=kernel.mind.clock.now())], emitter="goals", correlation="promesse", origin=Origin.KERNEL)
         gid = commit.seqs[-1]

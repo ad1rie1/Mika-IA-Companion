@@ -1093,6 +1093,16 @@ def _live(s: GoalsState, cx) -> tuple[c.GoalView, ...]:
     return tuple(view(g, cx.now) for g in sorted(s.goals.values(), key=lambda g: g.id) if live(g, cx.now))
 
 
+@GOALS.fact(c.PROJECT_STEP)
+def _project_step(s: GoalsState, cx, goal: int) -> c.GoalView | None:
+    """Le projet hérite des personnes et du niveau, mais ne sait pas porter une filiation plus fine."""
+    g = s.goals.get(goal)
+    if (g is None or g.kind != c.EXPLORATION or status(g, cx.now) != c.ACTIVE or g.became
+            or "projects" not in g.bundles or g.lineage is not None or musing(g) or g.origin in c.REFLECTIONS):
+        return None
+    return view(g, cx.now)
+
+
 @GOALS.fact(c.SHARE_REFS)
 def _share_refs(s: GoalsState, cx, goal: int) -> tuple[str, ...]:
     g = s.goals.get(goal)
