@@ -5,8 +5,12 @@ disent pareil, et l'ordre de leurs sections ne dépend pas de qui importe ce mod
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy import select
+
+from mika.contracts import memory as memory_c
 from mika.contracts import self_ as c
 from mika.faculties.self.faculty import SelfState
 from mika.vocab.interests import ASLEEP, PERSONA, VIVID, InterestView, subject_of
@@ -71,9 +75,37 @@ def journey(s: SelfState, since: int, *, until: int | None = None) -> list[tuple
     return sorted(pairs, reverse=True)[:2]
 
 
-def change_lineage(was: int, item: int, sensitivity: int, secret: Any, was_told_by: Any, told_by: Any) -> Lineage:
-    """Ce qu'exige un changement d'avis sur elle pour se dire, l'avant comme le maintenant — chacun, de qui sait déjà
-    ce qui l'a fait naître (ADR 0391)."""
-    return Lineage(sources=(int(was), int(item)), requirements=(
-        requirement(int(was), (), int(sensitivity), secret=bool(secret), told_by=keys(was_told_by)),
-        requirement(int(item), (), int(sensitivity), secret=bool(secret), told_by=keys(told_by))))
+@dataclass(frozen=True, slots=True)
+class Change:
+    """Un changement d'avis sur elle-même (memory_self_changes) : ce qu'elle pensait, ce qu'elle pense."""
+
+    was: int
+    was_text: str
+    item: int
+    text: str
+    at: int
+    sensitivity: int
+    lineage: Lineage
+
+
+def changes_from(store: Any, since: int, limit: int) -> list[Change]:
+    """La conversation et les deux récits relisent les mêmes droits, séparément pour chaque version."""
+    v = memory_c.SELF_CHANGES
+    rows = store.query_mind(select(*(v.c[n] for n in memory_c.SELF_CHANGES_COLUMNS))
+                            .where(v.c.changed_at >= since)
+                            .order_by(v.c.changed_at.desc(), v.c.item.desc(), v.c.was.desc()).limit(limit))
+    out = []
+    for row in rows:
+        d = dict(zip(memory_c.SELF_CHANGES_COLUMNS, row, strict=True))
+        if not d["was_text"] or not d["text"]:
+            continue
+        was, item = int(d["was"]), int(d["item"])
+        inherited = (int(i) for i in (*keys(d["was_context"]), *keys(d["context"])) if i.isdecimal())
+        lineage = Lineage(sources=tuple(dict.fromkeys((was, item, *inherited))), requirements=(
+            requirement(was, keys(d["was_about"]), int(d["was_level"]), secret=bool(d["was_secret"]),
+                        told_by=keys(d["was_told_by"])),
+            requirement(item, keys(d["about"]), int(d["level"]), secret=bool(d["now_secret"]),
+                        told_by=keys(d["told_by"]))))
+        out.append(Change(was, str(d["was_text"]), item, str(d["text"]), int(d["changed_at"]),
+                          int(d["sensitivity"]), lineage))
+    return out

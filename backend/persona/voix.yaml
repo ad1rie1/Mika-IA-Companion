@@ -543,6 +543,13 @@ self:
       deux numéros d’aspiration et dans appui, explique avec tes mots le lien et ce que ce moment change.
       Cite dans souvenirs le nouveau moment qui t’y fait penser. Tu peux proposer une question pour l’éprouver.
       Garde reprendre à 0, ebauche et partage vides. Tu peux aussi garder tes deux pistes indépendantes.
+    distinguish: |-
+      En quoi cette envie diffère-t-elle de tes aspirations actuelles ? Si elle prolonge une piste, tu peux
+      indiquer son numéro dans reprendre et garder son cap. Si elle ouvre une autre voie, précise ce qui change.
+    same_observation: "Cette lecture a donné la même observation et le même bilan que pour l’aspiration {id}."
+    common_reading: |-
+      Ces deux expériences viennent du même document. Qu’as-tu compris de différent dans chacune ?
+      Une seule observation peut t’inspirer plusieurs idées sans te donner deux confirmations indépendantes.
     connect_reviews: |-
       Ces deux bilans te révèlent-ils une recherche commune dont tu n’avais pas encore idée ?
       Une ressemblance de thèmes ne suffit pas. Si tu en tires une direction nouvelle, formule-la dans cap,

@@ -178,8 +178,8 @@ peut entendre.
   non plus (ADR 0361).
 - Un avis né d'une lecture tient aussi longtemps, sans la définir (`FROM_READING`) : repris en parlant, ou à la place
   d'un avis qui la définissait, il la définit. Ce qu'elle revoit d'elle en écrivant son récit intime
-  (`self.reconsidered`) devient ici une note qui remplace ou précise l'ancienne (`hindsight.py`, sans modèle), et ne se
-  dit qu'à qui sait ce qui l'a fait changer (ADR 0391).
+  (`self.reconsidered`) remplace ou précise l'ancienne note (`hindsight.py`, ADR 0391). Elle reste privée et suit
+  les personnes et les sources du contexte entier, y compris celles qu’elle n’a pas citées (ADR 0433).
 - Son avis sur quelqu'un est une croyance d'une origine à elle, dont le contrat tient la forme : une opinion sur une
   seule personne, sans porteur ni lien, jamais sur elle ; préliminaire, le secret de qui l'a fait naître ; forgé, au
   moins personnel. Aucun témoignage, aucune jointure ni la parole d'un autre ne le rouvrent ou ne le remplacent ;

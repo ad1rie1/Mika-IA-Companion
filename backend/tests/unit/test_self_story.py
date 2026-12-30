@@ -202,15 +202,15 @@ def test_forgetting_someone_she_lived_through_silences_her_story():
 
 
 class Voice:
-    def __init__(self, text: str):
+    def __init__(self, text: str | LLMResponse):
         self.text, self.requests = text, []
 
     async def call(self, request):
         self.requests.append(request)
-        return NS(text=self.text, model="haiku")
+        return self.text if isinstance(self.text, LLMResponse) else LLMResponse(self.text, model="haiku")
 
 
-async def write(frame: Frame, text: str = "Je suis quelqu'un qui écoute.", store=None) -> tuple[Voice, list]:
+async def write(frame: Frame, text: str | LLMResponse = "Je suis quelqu'un qui écoute.", store=None) -> tuple[Voice, list]:
     emitted: list = []
 
     async def emit(*drafts, guard):
@@ -245,3 +245,10 @@ async def test_her_story_keeps_no_tag_of_her_voice():
     assert emitted[0].data.text.text == "Je suis quelqu'un qui écoute."
     _, nothing = await write(Her(), "[EMOTION: happy 0.4]")
     assert nothing == []  # une balise seule n'est pas un récit
+
+
+async def test_failed_or_silent_public_narration_cannot_replace_the_previous_story():
+    for response in (LLMResponse("Je ne peux pas.", stop="refusal"), LLMResponse("Je crois", stop="max_tokens"),
+                     LLMResponse("Une phrase.", truncated_tool_call=True), LLMResponse("[SILENCE]")):
+        _, emitted = await write(Her(), response)
+        assert not emitted

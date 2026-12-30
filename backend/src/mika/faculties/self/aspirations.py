@@ -66,7 +66,7 @@ class Work:
 
 def private(text: str, names: list[str]) -> Content | None:
     clean = " ".join(untagged(visible(text)).split())
-    if not clean or mentions(clean, names):
+    if not any(ch.isalnum() for ch in clean) or mentions(clean, names):
         return None
     return Content.of(clean, level=int(Sensitivity.PERSONAL))
 
@@ -101,6 +101,9 @@ class Workshop:
     full: bool = False
     lines: list[str] = field(default_factory=list)
     shown: dict[int, c.AspirationRef] = field(default_factory=dict)
+    aims: dict[int, str] = field(default_factory=dict)
+    assessments: dict[int, str] = field(default_factory=dict)
+    readings: dict[tuple[int, str, str], int] = field(default_factory=dict)
     reactions: dict[int, set[int]] = field(default_factory=dict)
     sketches: list[str] = field(default_factory=list)
     seen: list[int] = field(default_factory=list)
@@ -108,6 +111,7 @@ class Workshop:
 
     def show(self, a: c.AspirationRef, aim: str, sketch: str, replies: list[int]) -> None:
         self.shown[a.id] = a
+        self.aims[a.id] = _words(aim)
         self.sketches.append(aim)
         self.lines.append(phrase("self.inner.prior_aim", id=a.id, text=quoted(neutral(aim))))
         if sketch:
@@ -134,7 +138,17 @@ class Workshop:
             self.sketches.extend(texts[r] for r in result.private_refs())
             if not result.pending and result != a.comparison:
                 continue
-            # Seuls les bilans présentés au récit sont acquittés. Les pièces restent dans l'atelier.
+            # Seuls les bilans présentés au récit sont acquittés. Une lecture identique n’est racontée qu’une fois.
+            self.seen.append(result.id)
+            assessment = _words(texts[result.assessment]) if result.assessment else ""
+            if result == a.comparison and assessment:
+                self.assessments[a.id] = assessment
+            if isinstance(result, c.Study) and assessment:
+                key = result.document, _words(texts[result.finding]) if result.finding else "", assessment
+                prior = self.readings.setdefault(key, a.id)
+                if prior != a.id:
+                    self.lines.append(phrase("self.inner.same_observation", id=prior))
+                    continue
             if result.finding:
                 finding = quoted(neutral(texts[result.finding]))
                 if isinstance(result, c.Study):
@@ -143,7 +157,6 @@ class Workshop:
                     self.lines.append(phrase("self.inner.finding", text=finding))
             if result.assessment:
                 self.lines.append(phrase("self.inner.assessment", text=quoted(neutral(texts[result.assessment]))))
-            self.seen.append(result.id)
 
     def offer(self, a: c.AspirationRef, books: tuple[Book, ...]) -> None:
         if not books:
@@ -168,13 +181,23 @@ class Workshop:
         words = f" {_words(text)} "
         return any(f" {part} " in words for draft in self.sketches if (part := _words(draft)))
 
+    def distinct_assessments(self) -> bool:
+        # Les textes effaçables sont comparés à la lecture, sans conserver d’empreinte au journal.
+        return (assessed_together(tuple(self.shown.values()))
+                and len({text for text in self.assessments.values() if text}) == 2)
+
     def possibilities(self, days: dict[int, int]) -> None:
         works = tuple(self.shown.values())
+        if days and works and not self.full:
+            self.lines.append(phrase("self.inner.distinguish"))
         if self.full or not independent(works):
             return
+        a, b = (w.comparison for w in works)
+        if isinstance(a, c.Study) and isinstance(b, c.Study) and (a.reading == b.reading or a.document == b.document):
+            self.lines.append(phrase("self.inner.common_reading"))
         if any(later(works, i, day) for i, day in days.items()):
             self.lines.append(phrase("self.inner.connect"))
-        elif assessed_together(works):
+        elif self.distinct_assessments():
             self.lines.append(phrase("self.inner.connect_reviews"))
 
     def connect(self, note: Direction, days: dict[int, int], names: list[str], today: int) -> Work:
@@ -188,7 +211,7 @@ class Workshop:
                 return Work()
             day = max(days[i] for i in sources)
         else:
-            if not assessed_together(works) or note.question.strip():
+            if not self.distinct_assessments() or note.question.strip():
                 return Work()
             day = today
         aim, support = private(note.cap, names), private(note.appui, names)
@@ -228,7 +251,10 @@ class Workshop:
 
         aim = private(note.cap, names)
         question = private(note.question, names)
-        if not aim or (note.question.strip() and (not question or note.delai >= note.jours)):
+        # Le même cap peut mûrir dans son propre fil, sans ouvrir de nouvelles places ni de nouveaux budgets.
+        direction = _words(note.cap)
+        if (not aim or any(direction == cap for ident, cap in self.aims.items() if ident != note.reprendre)
+                or (note.question.strip() and (not question or note.delai >= note.jours))):
             return Work()
         # Une piste neuve mûrit en privé avant toute tentative de partage. L'ouverture est toujours à réécrire.
         sketch = private(note.ebauche, names) if prior else None

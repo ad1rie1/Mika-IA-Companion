@@ -265,3 +265,68 @@ def test_a_connection_reaches_a_real_workshop_with_both_rights_and_can_be_retrac
             await kernel.stop()
 
     run_virtual(clock, scenario)
+
+
+@pytest.mark.parametrize("change", [dict(aspiration=LINK | dict(jours=91)),
+                                    dict(aspiration=LINK, relecture=dict(reprendre=16, lecture=8, attente="Autre."))])
+async def test_an_invalid_choice_cannot_export_its_private_fields(change):
+    frame, db, state = await occasion()
+    for private in (REASON, NEW, TRY):
+        data = dict(recit=private, **change)
+        _, drafts = await write(response("record_story", data), frame=frame, db=db, state=state)
+        assert not drafts
+        data.update(recit="Mon récit.", revisions=[dict(note=5, maintenant=private, souvenirs=[12])],
+                    recul=dict(piste=private, souvenirs=[17]))
+        _, (story,) = await write(response("record_story", data), frame=frame, db=db, state=state)
+        assert not story.data.reflection and not story.data.aspiration
+
+
+async def test_a_failed_story_leaves_both_assessments_for_the_next_successful_attempt():
+    frame, db, state = await assessed()
+    proposal = LINK | dict(souvenirs=[], question="")
+    valid = response("record_story", dict(recit="Je revois ces deux expériences.", aspiration=proposal))
+    for failure in (LLMResponse("Je ne peux pas.", stop="refusal"), LLMResponse("Je crois", stop="max_tokens"),
+                    replace(valid, truncated_tool_call=True), replace(valid, stop="refusal"),
+                    replace(valid, tool_calls=valid.tool_calls * 2), LLMResponse("...", stop="tool_use"),
+                    response("record_story", dict(recit=["Un texte"], aspiration=proposal))):
+        _, drafts = await write(failure, frame=frame, db=db, state=state)
+        assert not drafts
+    assert inner_changes(state, frame, P) > 0
+    followup, _ = await tell(frame, db, state, 22, aspiration=proposal)
+    assert followup.inner.aspirations[0].inspiration and all(not a.pending_review for a in followup.inner.aspirations)
+
+
+async def test_a_different_route_cannot_duplicate_a_direction_but_its_author_can_keep_working_on_it():
+    frame, db, state = await occasion()
+    for proposal in (idea(17, cap=FIRST.upper().rstrip(".") + "!"), idea(17, 16, cap=FIRST),
+                     idea(17, cap="…"), idea(17, question="?"), LINK | dict(appui="."), LINK | dict(question="…")):
+        result, _ = await tell(frame, db, state, 18, aspiration=proposal)
+        assert result.inner.aspirations == state.inner.aspirations
+    renewed, _ = await tell(frame, db, state, 18, aspiration=idea(17, 14, cap=FIRST))
+    assert renewed.inner.aspirations[0].previous == (14,)
+    assert len(renewed.inner.aspirations) == 2
+
+
+@pytest.mark.parametrize("distinct", [False, True])
+async def test_two_readings_of_the_same_passage_must_contribute_different_assessments(distinct):
+    from tests.unit.test_personal_readings import PLAN, RESULT, ready
+
+    frame, db, state = await two(questions=True)
+    reader, library, _ = await ready()
+    frame.views = reader.views
+    db.texts.update({r: library.texts[r] for r in ("title", "body")})
+    db.get_events = library.get_events
+    frame.now += 2 * DAY
+    for seq in (17, 19):
+        review = RESULT if not distinct or seq == 17 else RESULT | dict(bilan="Le vide réveille un souvenir précis.")
+        _, (result,) = await run(Experiment(), frame, db, state, pair=PLAN, review=review, seq=seq)
+        state = apply(state, db, frame, result, seq=seq + 1)
+        frame.works = state.inner.aspirations
+    proposal = LINK | dict(souvenirs=[], question="")
+    updated, prompt = await tell(frame, db, state, 21, aspiration=proposal)
+    assert "même document" in prompt
+    assert prompt.count(RESULT["impression"]) == (2 if distinct else 1)
+    assert ("la même observation" in prompt) != distinct
+    assert ("Ces deux bilans" in prompt) == distinct
+    assert bool(updated.inner.aspirations[0].inspiration) == distinct
+    assert all(not a.pending_review for a in updated.inner.aspirations)

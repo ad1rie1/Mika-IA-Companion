@@ -13,8 +13,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from sqlalchemy import select
-
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
@@ -22,7 +20,7 @@ from mika.contracts import self_ as c
 from mika.contracts import social as social_c
 from mika.faculties.self.company import already_knows, listener
 from mika.faculties.self.faculty import SELF, SelfState
-from mika.faculties.self.lines import KNOWN_LINES, change_lineage, interest_labels, journey, passion_lines
+from mika.faculties.self.lines import KNOWN_LINES, changes_from, interest_labels, journey, passion_lines
 from mika.faculties.self.params import SelfParams, params
 from mika.faculties.self.persona import persona_for
 from mika.faculties.self.records import Dream
@@ -33,7 +31,7 @@ from mika.kernel.faculty import CatchUp, Zone
 from mika.kernel.frame import Audience, Frame
 from mika.kernel.guards import Guard, Superseded
 from mika.kernel.prompt import neutral
-from mika.ports.llm import LLMRequest, Message
+from mika.ports.llm import LLMRequest, LLMResponse, Message
 from mika.vocab import affect as A
 from mika.vocab.episodes import CONVERSATIONAL
 from mika.vocab.knowledge import Known, knowns
@@ -42,6 +40,7 @@ from mika.vocab.people import mentions
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import PUBLIC_FLOOR, Sensitivity
 from mika.vocab.reading import untagged
+from mika.vocab.tag import SILENCE_TOKEN
 
 
 @SELF.reducer(memory_c.REMEMBERED)
@@ -68,6 +67,9 @@ def _said_of_herself(s: SelfState, e, cx) -> SelfState:
 @SELF.reducer(c.NARRATED)
 def _narrated(s: SelfState, e, cx) -> SelfState:
     d = e.data
+    # Un ancien récit de tous a pu relire une révision aux sources incomplètes, puis se recopier.
+    if s.revised and not d.protected_revisions:
+        return replace(s, narrative_ref="", narrative_stale=True, narrative_masked=True)
     return replace(s, narrative_ref=d.text.ref or "", narrated_at=e.at, narrated_souvenirs=d.souvenirs,
                    narrative_about=d.about, narrative_sources=d.sources, narrative_stale=False,
                    narrative_masked=False, narrated_self_beliefs=s.self_beliefs, narrated_changes=s.changes,
@@ -253,16 +255,7 @@ def notes(store: Any, sort: int) -> list[Known]:
 
 def changes_of_mind(store: Any, since: int) -> list[tuple[str, str, Lineage]]:
     """Ce sur quoi elle a changé d'avis depuis : avant, maintenant, et ce qu'exigent l'un et l'autre pour se dire."""
-    v = memory_c.SELF_CHANGES
-    out = []
-    for was, was_text, item, text, sensitivity, secret, was_told_by, told_by in store.query_mind(
-            select(v.c.was, v.c.was_text, v.c.item, v.c.text, v.c.sensitivity, v.c.secret, v.c.was_told_by, v.c.told_by)
-            .where(v.c.changed_at > since).order_by(v.c.changed_at.desc(), v.c.item.desc(), v.c.was.desc())
-            .limit(CHANGES_SHOWN)):
-        if was_text and text:
-            out.append((str(was_text), str(text), change_lineage(was, item, sensitivity, secret, was_told_by,
-                                                                        told_by)))
-    return out
+    return [(ch.was_text, ch.text, ch.lineage) for ch in changes_from(store, since + 1, CHANGES_SHOWN)]
 
 
 def lived_through(frame: Frame, lived: Iterable[tuple[Known, str]]) -> tuple[list[tuple[str, str]], tuple[str, ...]]:
@@ -374,6 +367,20 @@ def around(*, changes: Sequence[tuple[str, str]], passions: Sequence[str], knows
     return lines
 
 
+def complete(response: LLMResponse, tool: str = "") -> bool:
+    """N’acquitter le vécu qu’après une réponse terminée, sans ambiguïté sur l’appel reçu."""
+    if response.truncated_tool_call or response.stop not in ("end", "tool_use"):
+        return False
+    if not response.tool_calls:
+        return response.stop == "end"
+    return bool(tool and len(response.tool_calls) == 1 and response.tool_calls[0].name == tool)
+
+
+def story_text(text: str) -> str:
+    cleaned = untagged(text).strip()
+    return cleaned if cleaned != SILENCE_TOKEN and any(ch.isalnum() for ch in cleaned) else ""
+
+
 async def record_story(ctx: Any, *drafts: Draft[Any], guard: Guard | None = None) -> None:
     """Une source retirée pendant la rédaction annule le récit et les révisions qui en dépendent."""
     try:
@@ -427,7 +434,7 @@ class Narrate:
         response = await ctx.llm.call(request)
         # le texte seul : une balise que sa voix y aurait posée par habitude se montrerait dans la console et lui
         # reviendrait sous « QUI TU ES DEVENUE »
-        text = untagged(response.text or "")
+        text = story_text(response.text or "") if complete(response) else ""
         if not text:
             return
         if mentions(text, known_names(frame)):
@@ -436,7 +443,7 @@ class Narrate:
             return
         self.retry_at = 0
         await record_story(ctx, c.NARRATED.draft(
-            text=Content.of(text[:1200], level=0), souvenirs=state.souvenirs, about=m.about,
+            text=Content.of(text[:1200], level=0), souvenirs=state.souvenirs, about=m.about, protected_revisions=True,
             sources=tuple(k.id for k in m.told), knows=tuple(frame.get(c.KNOWS)),
             interests=tuple((i.key, i.level) for i in frame.get(c.INTERESTS)),
             voice=VoiceProvenance(call_id=request.call_id, persona_hash=persona.hash, role="narrative",

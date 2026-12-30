@@ -39,6 +39,7 @@ from mika.kernel.clock import DAY, MINUTE, US
 from mika.kernel.codec import digest
 from mika.kernel.events import Content, Origin, VoiceProvenance
 from mika.kernel.forms import RENDERED
+from mika.ports.llm import LLMResponse
 from mika.runtime.effects import with_content
 from mika.runtime.operations import FIXED_FIELD, perform
 from mika.sim.clock import run_virtual
@@ -343,7 +344,7 @@ def test_a_denial_during_writing_also_blocks_the_not_yet_published_story(tmp_pat
                 assert text in request.messages[-1].content
                 done = await perform(kernel, "memory.dementir", _form(item=item), by=OPERATOR)
                 assert done.ok
-                return NS(text="J’aime parler devant un public.", model="test")
+                return LLMResponse("J’aime parler devant un public.", model="test")
 
             async def emit(*drafts, guard):
                 await mind.append(drafts, emitter="self", correlation="récit", basis=frame.root, guard=guard)

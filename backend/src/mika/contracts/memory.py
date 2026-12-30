@@ -179,8 +179,9 @@ PRECISIONS = (DAY, MONTH, SEASON, YEAR, RANGE)
 #: quelqu'un, à un service qui le garde en confidence (ADR 0128) ; ou, sans demande, il en laisse **deviner** un — la
 #: relecture le juge, ou il ressemble à un secret demandé. Seul un secret demandé en ferme d'autres par ressemblance.
 #: Vide : un secret d'avant, ou sa propre discrétion sur un avis (ADR 0361)
-ASKED, SERVED, GUESSED = "asked", "served", "guessed"
-SecretFrom = Literal["", "asked", "served", "guessed"]
+#: Une révision issue du récit intime reste réservée à sa personne, même si on lève les secrets devinés.
+ASKED, SERVED, GUESSED, INNER = "asked", "served", "guessed", "inner"
+SecretFrom = Literal["", "asked", "served", "guessed", "inner"]
 
 
 def closes(d: Any) -> bool:
@@ -1322,7 +1323,8 @@ def cited_item(provenance: str, prefix: str = PROVENANCE) -> int | None:
 #: (``was_told_by``, ``told_by``, ADR 0391) et quand elle a changé (``changed_at``).
 SELF_CHANGES_VIEW = "memory_self_changes"
 SELF_CHANGES_COLUMNS = ("was", "was_text", "item", "text", "knowledge_kind", "sensitivity", "secret", "changed_at",
-                        "was_told_by", "told_by")
+                        "was_told_by", "told_by", "was_about", "about", "was_context", "context",
+                        "was_level", "level", "was_secret", "now_secret")
 #: Ce qu'elle a vécu à travers quelqu'un (ADR 0086) et qui se dit en bref, sans personne (ADR 0087) : les colonnes de
 #: ``KNOWLEDGE_VIEW`` et ``gist`` (« un concert de jazz »). Les mêmes droits que l'élément : on passe par le verdict.
 LIVED_VIEW = "memory_lived"
@@ -1355,7 +1357,7 @@ def shown_by_thread(sources: Sequence[int], touched_at: int, now: int, *, last: 
 
 KNOWN_COLUMNS = ("id", "kind", "text", "about", "sensitivity", "importance", "confidence", "origin", "source",
                  "emotion", "born_at", "touched_at", "status", "recipient", "due", "sources", "told_by", "heard_by",
-                 "secret", "about_self", "between_us", "knowledge_kind", "holder", "constraints", "internal_only")
+                 "secret", "about_self", "between_us", "knowledge_kind", "holder", "constraints", "internal_only", "secret_from")
 # Les statuts d'un élément : la colonne ``status`` de ``memory_items`` et des vues de la porte (``Item.status``). La
 # projection les écrit (``faculties.memory.projections``), la porte les publie, la console les dit en mots
 # (``faculties.memory.inspect.STATUS_FR``) et l'onglet dessiné les lit par la clé de leur étiquette (``Badge.key``) ;
@@ -1399,7 +1401,7 @@ KIND_MAX = STATUS_MAX = 32
 _INTEGERS = frozenset({"id", "sensitivity", "born_at", "touched_at", "recalled_at", "recalls", "replaces", "due",
                        "secret", "about_self", "shown_at", "between_us", "internal_only", "superseded_by",
                        "superseded_at", "refines", "as_of", "valid_until", "until", "felt_from", "item", "at", "was",
-                       "changed_at"})
+                       "changed_at", "was_level", "level", "was_secret", "now_secret"})
 _REALS = frozenset({"importance", "confidence", "likelihood", "intensity"})
 _KEYS = {"kind": KIND_MAX, "status": STATUS_MAX, "fingerprint": 64, "person": HANDLE_MAX, "handle": HANDLE_MAX}
 

@@ -367,6 +367,13 @@ self:
       Use appui to explain the connection and what this moment changes in your own words.
       Cite the new moment that brought this to mind in souvenirs. You can propose a question to test the idea.
       Keep reprendre at 0 and ebauche and partage empty. You can also keep the two paths independent.
+    distinguish: |-
+      How does this wish differ from your current aspirations? If it continues a path, you can give its
+      number in reprendre and keep its direction. If it opens another path, explain what changes.
+    same_observation: "This reading led to the same observation and assessment as for aspiration {id}."
+    common_reading: |-
+      These two experiences draw on the same document. What did you learn differently from each?
+      A single observation can inspire several ideas without giving you two independent confirmations.
     connect_reviews: |-
       Do these two assessments reveal something you were seeking without realizing it?
       Similar themes alone are not enough. If they inspire a new direction, express it in cap,

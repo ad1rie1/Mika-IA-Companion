@@ -128,7 +128,8 @@ class SelfState:
 #: v34 : parcours des expériences et raisons de poursuivre ou de s’arrêter (ADR 0430).
 #: v35 : occasions de reprendre une piste suspendue (ADR 0431).
 #: v36 : filiations distinctes de l’historique des reprises (ADR 0432).
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=36,
+#: v37 : document effectivement confronté dans chaque bilan et protection des anciens récits.
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=37,
                retired_params=("achieved_knock",))
 SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.COMPARED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN, c.EXPERIMENT_STARTED, c.INQUIRED,

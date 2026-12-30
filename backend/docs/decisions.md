@@ -130,7 +130,7 @@
 - 0088 — Ce qu'elle sait d'elle
 - 0089 — Ce qui la passionne
 - 0090 — Qui elle devient
-- 0391 — Son récit intime part de sa vie avec les siens, et elle y revoit ce qu'elle pensait d'elle
+- 0391 — Récit intime et changements d’avis
 - 0093 — Le modèle lit la personne ; ses émotions ont des facettes
 - 0373 — Sa seconde couleur déclarée se dit telle qu'elle l'a déclarée
 - 0375 — Ce qu'une relation a installé de sombre colore encore son matin
@@ -180,6 +180,7 @@
 - 0430 — Bilans
 - 0431 — Reprises
 - 0432 — Rapprochements
+- 0433 — Droits des révisions et valeur des bilans
 
 ## Buts et projets
 

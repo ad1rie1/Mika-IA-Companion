@@ -92,6 +92,12 @@ def known_of(row: Mapping[str, Any]) -> Known:
         constraints = tuple(Restriction.model_validate(v) for v in json.loads(row.get("constraints") or "[]"))
     except ValueError:
         constraints = (Restriction(sensitivity=3, secret=True),)  # illisible : rien ne s'ouvre
+    sources = _ints(row.get("sources"))
+    lineage = lineage_of(item, about, sensitivity, told_by=told_by, heard_by=heard_by, secret=secret, holder=holder,
+                         constraints=constraints, internal_only=bool(row.get("internal_only")))
+    if row.get("secret_from") == "inner":
+        # Contrairement aux messages d’une extraction, ces sources sont elles-mêmes des éléments révocables.
+        lineage = lineage.model_copy(update={"sources": tuple(dict.fromkeys((item, *sources)))})
     return Known(
         id=item, kind=str(row["kind"]), text=str(row.get("text") or ""), about=about, sensitivity=sensitivity,
         importance=float(row.get("importance") or 0.0),
@@ -99,11 +105,10 @@ def known_of(row: Mapping[str, Any]) -> Known:
         source=row.get("source"), emotion=row.get("emotion"), born_at=int(row.get("born_at") or 0),
         touched_at=int(row.get("touched_at") or 0), status=str(row.get("status") or ""),
         recipient=row.get("recipient"), due=None if row.get("due") is None else int(row["due"]),
-        sources=_ints(row.get("sources")), told_by=told_by, heard_by=heard_by, secret=secret,
+        sources=sources, told_by=told_by, heard_by=heard_by, secret=secret,
         about_self=int(row.get("about_self") or 0), between_us=bool(row.get("between_us")),
         knowledge_kind=str(row.get("knowledge_kind") or "claim"), holder=holder,
-        lineage=lineage_of(item, about, sensitivity, told_by=told_by, heard_by=heard_by, secret=secret, holder=holder,
-                           constraints=constraints, internal_only=bool(row.get("internal_only"))))
+        lineage=lineage)
 
 
 def _said(keys: Sequence[str], names: Mapping[str, str]) -> tuple[str, bool]:

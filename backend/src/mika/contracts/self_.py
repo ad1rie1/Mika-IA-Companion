@@ -228,6 +228,7 @@ class Narrated(Payload):
     text: Content
     voice: VoiceProvenance
     souvenirs: int = 0  # combien de souvenirs elle avait en l'écrivant
+    protected_revisions: bool = False  # récit écrit après la mise à l’écart des anciennes révisions sans contexte
     #: les personnes à travers qui elle a vécu ce qu'il reprend (sans les nommer) : l'oubli l'atteint
     about: tuple[str, ...] = ()
     #: les souvenirs qu'elle a relus pour l'écrire : l'un devenu secret, remplacé, il se réécrit (ADR 0082)
@@ -384,6 +385,8 @@ class Reconsidered(Payload):
     voice: VoiceProvenance
     #: les souvenirs qui l'ont fait changer
     because: tuple[int, ...] = ()
+    #: Les sources montrées, y compris celles qu’elle n’a pas citées. Vide avant la protection des révisions.
+    context: tuple[int, ...] = ()
     #: l'ancienne note reste vraie : celle-ci la précise
     refines: bool = False
     sensitivity: int = 0
@@ -606,6 +609,7 @@ class Study:
     reading: int
     inquiry: int
     searched: bool
+    document: int
     pending: bool = True
 
     def private_refs(self) -> tuple[str, ...]:

@@ -43,7 +43,7 @@ def row(item: int, text: str, born_at: int, *, importance: float = 0.5, emotion:
               "source": None, "emotion": emotion, "born_at": born_at, "touched_at": born_at, "status": "active",
               "recipient": None, "due": None, "sources": json.dumps(list(sources)), "told_by": json.dumps(list(about)),
               "heard_by": "[]", "secret": int(secret), "about_self": 0, "between_us": 0, "knowledge_kind": "claim",
-              "holder": None, "constraints": "[]", "internal_only": 0}
+              "holder": None, "constraints": "[]", "internal_only": 0, "secret_from": ""}
     return tuple(values[c] for c in memory_c.KNOWN_COLUMNS)
 
 

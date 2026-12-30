@@ -62,7 +62,8 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   (`narrative.py`), où personne n'est ; l'intime (`inner.py`), fait de ce qu'elle a vécu avec sa propriétaire, qui
   prend sa place dans son prompt devant qui sait déjà tout ce qu'il reprend (`company.py`, la même règle que son
   journal), et que les clients ne montrent jamais. En l'écrivant, elle dit celle de ses notes sur elle qu'elle ne
-  dirait plus pareil, et pourquoi (`self.reconsidered`). Sa mémoire la note. Une interrogation provisoire sur ses
+  dirait plus pareil, et pourquoi (`self.reconsidered`). La révision garde les droits de ce qu’elle a lu (ADR 0433).
+  Une réponse interrompue ou un refus laisse le récit et les bilans à reprendre. Une interrogation provisoire sur ses
   réactions peut aussi revenir au récit intime suivant avec ses sources (ADR 0408). Pour les souvenirs déjà
   retenus avec sa propriétaire, Mika peut y confronter deux interprétations de ses propres gestes avec elle
   (ADR 0410). Une réaction nouvelle à un souvenir admis peut renouveler sa réflexion, à la date du retour.
@@ -143,7 +144,9 @@ elles. L’atelier retrouve cette hypothèse au fil des reprises et conserve les
 Les essais et les réactions restent attachés à leur propre fil. Aucune piste n’est évincée à l’atelier.
 
 Un nouveau moment à deux, vécu un jour ultérieur, peut nourrir cette découverte et un premier essai.
-Sans nouvel échange, les bilans vérifiés des deux versions peuvent suffire si l’un vient d’arriver.
+Sans nouvel échange, deux bilans distincts des versions actuelles peuvent suffire si l’un vient d’arriver.
+Mika sait quand ils viennent du même document et apprécie ce que chacun apporte. Une copie littérale
+ne compte pas double. Reprendre le même cap reste possible dans son propre fil (ADR 0433).
 L’intuition reste alors privée et sans essai jusqu’à une reprise sur un nouveau jour vécu. Elle expire
 au plus tard avec la première des deux échéances d’origine.
 

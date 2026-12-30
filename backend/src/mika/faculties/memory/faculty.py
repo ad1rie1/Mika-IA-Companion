@@ -75,11 +75,11 @@ class Reconsideration:
     seq: int
     item: int
     text_ref: str
-    because: tuple[int, ...] = ()
-    refines: bool = False
-    sensitivity: int = 0
-    secret: bool = False
-    told_by: tuple[str, ...] = ()
+    context: tuple[int, ...]
+    about: tuple[str, ...]
+    refines: bool
+    sensitivity: int
+    told_by: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,7 +204,8 @@ class MemoryState:
 #: v34 : engagements en attente du transport (ADR 0419).
 #: v35 : la dernière demande de rythme reste attachée au retour qui la justifie.
 #: v36 : les engagements et les mensonges du fil suivi attendent la transmission (ADR 0425).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=36,
+#: v37 : personnes et sources effectivement présentées lors d’une révision intime.
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=37,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -540,6 +541,7 @@ def _forget_life(s: MemoryState, e, cx) -> MemoryState:
     person = e.data.subject
     gone = {i for i, pr in s.promises.items() if pr.to == person}
     return replace(s, withdrawal_seq=e.seq, feedback=tuple(f for f in s.feedback if f.person != person),
+                   reconsidered=tuple(r for r in s.reconsidered if person not in r.about),
                    events=FrozenDict((i, item) for i, item in s.events.items()
                                         if person not in (*item.about, *item.told_by)),
                    track=s.track.delete(person) if person in s.track else s.track,
@@ -616,7 +618,8 @@ def _withdrawn(s: MemoryState, e, cx) -> MemoryState:
     gone = {w.item for w in c.withdrawals(e.type.name, e.data, e.seq)}
     if not gone:
         return s
-    return replace(s, withdrawal_seq=e.seq, feedback=tuple(f for f in s.feedback if f.item not in gone))
+    return replace(s, withdrawal_seq=e.seq, feedback=tuple(f for f in s.feedback if f.item not in gone),
+                   reconsidered=tuple(r for r in s.reconsidered if gone.isdisjoint(r.context)))
 
 
 @MEMORY.reducer(c.REMEMBERED, c.BELIEVED)
@@ -693,9 +696,11 @@ def _rethought(s: MemoryState, e, cx) -> MemoryState:
 def _reconsidered(s: MemoryState, e, cx) -> MemoryState:
     """Elle est revenue sur ce qu'elle pensait d'elle : sa mémoire doit le noter (``memory.reconsider``)."""
     d = e.data
-    if not d.text.ref:
+    # Une révision antérieure sans contexte vérifiable ne peut pas ressusciter pendant le rejeu.
+    if (not d.text.ref or not d.told_by or not d.secret or not set(d.told_by) <= set(d.about)
+            or not d.because or not {d.item, *d.because} <= set(d.context)):
         return s
-    new = Reconsideration(e.seq, d.item, d.text.ref, d.because, d.refines, d.sensitivity, d.secret, d.told_by)
+    new = Reconsideration(e.seq, d.item, d.text.ref, d.context, d.about, d.refines, d.sensitivity, d.told_by)
     return replace(s, reconsidered=(*s.reconsidered, new)[-RECONSIDERED_KEPT:])
 
 

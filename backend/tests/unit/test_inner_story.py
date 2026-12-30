@@ -26,8 +26,10 @@ from mika.faculties.memory import recall, recall_sections
 from mika.faculties.memory.faculty import (
     Feedback,
     MemoryState,
+    _forget_life,
     _reconsideration_noted,
     _reconsidered,
+    _withdrawn,
     initiative_scopes,
 )
 from mika.faculties.memory.hearing import items_by_id
@@ -236,8 +238,8 @@ def test_she_changes_her_mind_about_herself_only_because_of_what_she_lived():
     assert (d.item, d.text.text, d.because) == (5, now, (10,))
     # né d'un secret que quelqu'un lui a confié : seul ce quelqu'un peut l'entendre
     assert d.secret and d.told_by == (INES,) and d.sensitivity >= Sensitivity.PERSONAL and d.about == (INES,)
-    (open_,) = revise(rev(5, now, 12))
-    assert not open_.secret and open_.told_by == () and open_.sensitivity == Sensitivity.ANODYNE
+    (mixed,) = revise(rev(5, now, 12))
+    assert mixed.secret and mixed.told_by == (INES,) and mixed.context == d.context
     for refused in (rev(5, now), rev(5, now, 999), rev(5, now, 5), rev(999, now, 10), rev(5, ALONE, 10),
                     rev(5, "J'aime qu'Inès reste", 10), rev(5, "  ", 10)):
         assert revise(refused) == []
@@ -425,6 +427,10 @@ def test_what_someone_does_for_her_changes_who_she_says_she_is(tmp_path):
             assert kernel.mind.frame().state("self").inner == inner
             await kernel.forget("user_1")
             assert not kernel.mind.store.content([inner.reflection_ref]).get(inner.reflection_ref)
+            await kernel.mind.rebuild(["self", "memory"])
+            assert not kernel.mind.store.query_mind(f"SELECT item FROM {mc.SELF_CHANGES_VIEW}")
+            assert not kernel.mind.store.query_mind(
+                f"SELECT id FROM {mc.KNOWLEDGE_VIEW} WHERE about_self = {mc.DEFINES}")
         finally:
             await kernel.stop()
 
@@ -432,7 +438,7 @@ def test_what_someone_does_for_her_changes_who_she_says_she_is(tmp_path):
     assert all(DOUBT not in prompt for prompt in seen.values())
     assert "RÉCIT-INTIME" in seen["user_1"] and "RÉCIT-DE-TOUS" not in seen["user_1"]
     assert "RÉCIT-DE-TOUS" in seen["user_2"] and "RÉCIT-INTIME" not in seen["user_2"]
-    assert [tuple(row) for row in changes] == [(ALONE, "J'aime qu'on reste avec moi.", 0)]
+    assert [tuple(row) for row in changes] == [(ALONE, "J'aime qu'on reste avec moi.", 1)]
     assert sum(r.role == "narrative" and bool(r.tools) for r in llm.calls) == 1  # ce qu'elle y a revu ne le relance pas
 
 
@@ -874,3 +880,45 @@ async def test_two_independent_experiments_coexist_and_only_the_relevant_one_ret
     assert "Le nouveau retour est celui du souvenir #33" in second and not final.inner.pending_feedback
     assert inner_changes(final, frame, P) == 0
     db.conn.close()
+
+
+def test_a_harmless_citation_cannot_release_another_memory_or_outlive_its_retraction():
+    db = her_life()
+    private = "On me fabrique une marionnette à moi."
+    (d,) = revise(rev(5, private, 12), db=db)
+    assert d.because == (12,) and 10 in d.context and INES in d.about
+    e = event(NS(type=c.RECONSIDERED, data=d.model_copy(update={"text": Content(ref="r")})), 40, NOW)
+    state = _reconsidered(MemoryState(), e, None)
+    (pending,) = state.reconsidered
+    noted = revised(pending, items_by_id(db, [5])[5], private, db)
+    db.put(noted, 41, NOW)
+    assert 10 in noted.data.sources and noted.data.told_by == (INES,)
+    assert private not in gather_for_all(Close(), db, SelfState(), P).beliefs
+    assert not gather_for_all(Close(), db, SelfState(), P).changes
+    materials = gather(Close(), db, SelfState(), P, INES)
+    assert private in [k.text for k in materials.notes]
+    assert materials.changes == [(ALONE, private)] and 10 in materials.lineage.sources
+    db.put(mc.ATTESTED.draft(item=41, told_by=(ALICE,), sensitivity=1), 42, NOW)
+    db.put(mc.UNSEALED.draft(items=(41,)), 43, NOW)
+    item = items_by_id(db, [41])[41]
+    assert item.secret and item.told_by == (INES,) and len(item.testimonies) == 1
+    assert not _forget_life(state, NS(data=NS(subject=INES), seq=44), None).reconsidered
+    denial = db.put(mc.RETRACTED.draft(item=10), 44, NOW)
+    assert not _withdrawn(state, denial, None).reconsidered
+    assert private not in [k.text for k in gather(Close(), db, SelfState(), P, INES).notes]
+
+
+def test_replay_quarantines_legacy_revisions_and_rewrites_the_public_narrative_without_them():
+    from mika.faculties.self import narrative
+
+    db = her_life()
+    old = db.put(opinion("Une révision sans droits vérifiables.", reconsiders=40, replaces=5), 41, NOW)
+    assert not items_by_id(db, [41])
+    assert not gather_for_all(Close(), db, SelfState(), P).changes
+    updated = _said_of_herself(SelfState(), old, None)
+    exposed = c.NARRATED.draft(text=Content(ref="ancien"), voice=VOICE)
+    masked = narrative._narrated(updated, event(exposed, 42, NOW), None)
+    assert masked.narrative_stale and masked.narrative_masked and not masked.narrative_ref
+    clean = c.NARRATED.draft(text=Content(ref="neuf"), voice=VOICE, protected_revisions=True)
+    ready = narrative._narrated(masked, event(clean, 43, NOW), None)
+    assert ready.narrative_ref == "neuf" and not ready.narrative_masked and not ready.narrative_stale

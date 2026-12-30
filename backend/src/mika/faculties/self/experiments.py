@@ -121,7 +121,7 @@ def compared(s: SelfState, e, cx) -> SelfState:
             expectation = d.expectation.ref
         documents = (*documents, (a.id, d.document))
         result = c.Study(e.seq, expectation, a.test_question, finding, assessment, d.reading, d.inquiry,
-                         searched=bool(q and not q.local))
+                         searched=bool(q and not q.local), document=d.document)
     else:
         if a.inquiry or not d.first.ref or not d.second.ref:
             return s

@@ -60,7 +60,7 @@ import math
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import case, delete, func, or_, select, update
 
 from mika.contracts import expression as expression_c
 from mika.contracts import mcp as mcp_c
@@ -142,6 +142,8 @@ def brought(d: Any) -> int:
 def kept_reason(secret: Any, before: str | None, now: str) -> str:
     """Ce qui ferme un élément déjà secret (``secret``, ``before``) quand un autre secret lui vient : ce qui le fermait,
     sauf qu'une demande de silence l'emporte."""
+    if before == c.INNER:
+        return c.INNER  # une révision reste rattachée à ses sources, même après une demande de discrétion
     return (before or "") if secret and now != c.ASKED else now
 
 
@@ -261,7 +263,12 @@ def create_views(sql: Sql, sfx: str) -> None:
                        n.c.knowledge_kind.label("knowledge_kind"),
                        greatest(o.c.sensitivity, n.c.sensitivity).label("sensitivity"),
                        greatest(o.c.secret, n.c.secret).label("secret"), o.c.superseded_at.label("changed_at"),
-                       o.c.told_by.label("was_told_by"), n.c.told_by.label("told_by"))
+                       o.c.told_by.label("was_told_by"), n.c.told_by.label("told_by"),
+                       o.c.about.label("was_about"), n.c.about.label("about"),
+                       case((o.c.secret_from == c.INNER, o.c.sources), else_="[]").label("was_context"),
+                       case((n.c.secret_from == c.INNER, n.c.sources), else_="[]").label("context"),
+                       o.c.sensitivity.label("was_level"), n.c.sensitivity.label("level"),
+                       o.c.secret.label("was_secret"), n.c.secret.label("now_secret"))
                 .select_from(o.join(n, n.c.id == o.c.superseded_by))
                 .where(o.c.status == c.SUPERSEDED_STATUS, o.c.about_self > 0, n.c.about_self > 0, n.c.status == c.ACTIVE_STATUS,
                        (n.c.knowledge_kind != "preference") | (n.c.about_self == c.DEFINES),
@@ -347,6 +354,10 @@ class Items:
             for attr in ("item", "replaces", "promise", "event"):
                 if (item_id := getattr(d, attr, None)) is not None:
                     changed.add(item_id)
+            if name == c.RETRACTED.name:
+                derived = [i for (i,) in sql.query(select(t.c.id).where(
+                    t.c.secret_from == c.INNER, t.c.status == c.ACTIVE_STATUS, json_has(t.c.sources, d.item)))]
+                changed.update(derived)
             if name == c.NIGHT_SORTED.name:
                 changed.update(i for pair in d.merges for i in pair)
             if name == c.JOINED.name:
@@ -356,6 +367,12 @@ class Items:
             upsert(sql, changes(sfx), [{"item": i, "seq": e.seq} for i in sorted(changed)], keys=["item"])
             if name in _CREATES and forgotten(d.text):
                 continue  # relu après un oubli (une reconstruction) : ce qui a été oublié ne revient pas
+            if name == c.BELIEVED.name and d.reconsiders is not None and d.secret_from != c.INNER:
+                # Ne pas réexposer les anciennes révisions dont les sources ne peuvent plus être établies.
+                # La note remplacée reste ancienne, même si on ne peut plus montrer la nouvelle.
+                if d.replaces is not None:
+                    _supersede(sql, sfx, d.replaces, e.seq, e.at)
+                continue
             if name in _CREATES and d.text is not None and d.text.ref:
                 # la référence de son texte : l'oubli d'une personne rattachée depuis (un renfort) l'atteint aussi
                 upsert(sql, refs(sfx), {"item": e.seq, "ref": d.text.ref}, keys=["item"])
@@ -421,7 +438,7 @@ class Items:
             elif name == c.RETRACTED.name:
                 # démenti par l'opératrice (ADR 0230) : un statut d'avant, son texte gardé ; seulement un souvenir ou
                 # une croyance qu'elle tient encore
-                sql.execute(update(t).where(t.c.id == d.item, t.c.kind.in_((c.EPISODE_MEMORY, c.BELIEF)),
+                sql.execute(update(t).where(t.c.id.in_([d.item, *derived]), t.c.kind.in_((c.EPISODE_MEMORY, c.BELIEF)),
                                             t.c.status == c.ACTIVE_STATUS)
                             .values(status=c.RETRACTED_STATUS, touched_at=e.at))
             elif name == c.UNSEALED.name:
@@ -547,6 +564,8 @@ class Items:
         row = self._row(sql, sfx, d.item)
         if row is None:
             return  # oubliée entre-temps
+        if row["secret_from"] == c.INNER and not d.restricts:
+            return  # un nouveau témoin ne peut pas devenir le destinataire de la révision
         if not d.restricts and not joins(row["origin"], keys_of(row["told_by"]), d.origin, d.told_by):
             return  # un témoignage de plus ne rouvre jamais un avis, ni un avis ne témoigne d'autre chose
         t, tt = items(sfx), testimonies(sfx)
@@ -625,6 +644,8 @@ class Items:
         a, b = self._row(sql, sfx, keep), self._row(sql, sfx, drop)
         if a is None or b is None:
             return
+        if c.INNER in (a["secret_from"], b["secret_from"]):
+            return  # ne pas réunir des témoignages et une révision faite en privé
         if not joins(a["origin"], keys_of(a["told_by"]), b["origin"], keys_of(b["told_by"])):
             return  # son avis ne se joint qu'à son avis, des mêmes confidents (ADR 0361)
         closed = bool(b["secret"]) and b["secret_from"] != c.SERVED  # lu à un service : son témoignage seul (0385)
@@ -934,7 +955,8 @@ class Told:
 # v25 : un avis né d'une lecture tient sans la définir (``about_self`` 3), et la vue de ses changements d'avis dit qui
 # sait déjà ce qui l'a fait changer (ADR 0391)
 # v26 : le souvenir d'une préférence déclarée ne vaut pas confirmation, même au rejeu (ADR 0407)
-MEMORY.projector(c.ITEMS_TABLE, version=26, tier=Tier.T0,
+# v27 : droits et sources des révisions intimes, mise à l’écart des anciennes révisions non attribuables.
+MEMORY.projector(c.ITEMS_TABLE, version=27, tier=Tier.T0,
                  types=[*c.ALL, rt.UTTERANCE, SUBJECT_FORGOTTEN])(Items)
 # v3 : l'échange garde tout le tour (``Utterance.answers``), pas seulement le dernier message d'une rafale
 # v4 : index (personne, instant) et (salon, instant) ; l'oublié ne revient pas (ADR 0059)

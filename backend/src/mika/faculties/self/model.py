@@ -8,7 +8,7 @@ vaut, c'est ce qu'elle sait d'elle (ADR 0046)."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import Any
 
 from sqlalchemy import select
@@ -25,7 +25,8 @@ from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.lines import (
     KNOWN_LINES,
     PASSIONS_SHOWN,
-    change_lineage,
+    Change,
+    changes_from,
     interest_labels,
     passion_lines,
 )
@@ -60,18 +61,6 @@ PROMISES, FINISHING, FORESIGHT = "promises", "finishing", "foresight"
 KEPT, SLIPPED, FINISHED, STRUGGLED = "kept", "slipped", "finished", "struggled"
 #: ses changements d'avis récents montrés dans son prompt : au plus tant
 CHANGES_SHOWN = 1
-
-
-@dataclass(frozen=True, slots=True)
-class Change:
-    """Un changement d'avis sur elle-même (memory_self_changes) : ce qu'elle pensait, ce qu'elle pense."""
-
-    was: int
-    was_text: str
-    item: int
-    text: str
-    at: int
-    sensitivity: int = 0
 
 
 def _mark(s: SelfState, mark: Mark) -> SelfState:
@@ -187,16 +176,8 @@ async def _changes(s: SelfState, frame: Frame, ports: Mapping[str, Any]) -> list
         return []
     person = frame.get(identity_c.PERSON(ep.target)) if ep is not None and ep.target else None
     resolve, presumed = identity_c.resolvers(frame.get)
-    v = memory_c.SELF_CHANGES
-    # départagés par l'élément : les mêmes huit sur les deux moteurs
-    rows = store.query_mind(select(*(v.c[n] for n in memory_c.SELF_CHANGES_COLUMNS))
-                            .where(v.c.changed_at >= frame.now - p.change_shown_us)
-                            .order_by(v.c.changed_at.desc(), v.c.item.desc(), v.c.was.desc()).limit(8))
-    out: list[Change] = []
-    for was, was_text, item, text, _kind, sensitivity, secret, at, was_told_by, told_by in rows:
-        lineage = change_lineage(was, item, sensitivity, secret, was_told_by, told_by)
-        if was_text and text and admits(lineage, person, aud, resolve=resolve, presumed=presumed).ok:
-            out.append(Change(int(was), str(was_text), int(item), str(text), int(at), int(sensitivity)))
+    out = [ch for ch in changes_from(store, frame.now - p.change_shown_us, 8)
+           if admits(ch.lineage, person, aud, resolve=resolve, presumed=presumed).ok]
     return out[:CHANGES_SHOWN]
 
 

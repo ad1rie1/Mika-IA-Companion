@@ -16,7 +16,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, field_validator
 
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
@@ -39,12 +39,14 @@ from mika.faculties.self.narrative import (
     around,
     changes_of_mind,
     changes_since,
+    complete,
     felt_lines,
     known_names,
     lived_through,
     notes,
     record_story,
     remembered,
+    story_text,
     strongest,
     what_she_knows,
 )
@@ -471,15 +473,11 @@ class Story(BaseModel):
     motivation: Wish | None = Field(default=None, description=phrase("self.inner.fields.motivation"))
     revisions: list[XRevision] = Field(default_factory=list, description=phrase("self.inner.fields.revisions"))
 
+    _private: tuple[str, ...] = PrivateAttr(default=())
+
     def keep_sketches_private(self, workshop: Workshop) -> None:
         """L'ébauche de ce tour est aussi privée que celles qu'elle vient de relire."""
-        if self.aspiration:
-            if self.aspiration.relier:
-                workshop.sketches.append(self.aspiration.cap)
-            workshop.sketches.extend(t for t in (self.aspiration.ebauche, self.aspiration.question,
-                                                  self.aspiration.appui) if t)
-        if self.relecture:
-            workshop.sketches.append(self.relecture.attente)
+        workshop.sketches.extend(self._private)
         copied = workshop.copied
         if self.recul and copied(self.recul.piste):
             self.recul = None
@@ -494,11 +492,20 @@ def tool() -> ToolDecl:
     return ToolDecl(TOOL_NAME, phrase("self.inner.tool"), schema_of(Story))
 
 
-def parse(response: LLMResponse) -> Story:
-    """Ce que le modèle a répondu ; sans l'outil, son texte seul est le récit. Une révision illisible est laissée."""
-    raw: Mapping[str, Any] = next((dict(call.args) for call in response.tool_calls if call.name == TOOL_NAME), {})
-    if not raw:
+def parse(response: LLMResponse) -> Story | None:
+    """Le texte libre reste admis quand l’appel est terminé sans outil."""
+    if not complete(response, TOOL_NAME):
+        return None
+    if not response.tool_calls:
         return Story(recit=response.text or "")
+    raw = response.tool_calls[0].args
+    if not isinstance(raw.get("recit"), str):
+        return None
+    # Avant toute validation, même si deux choix incompatibles ou un délai invalide les font écarter.
+    private = tuple(value for key in ("aspiration", "relecture")
+                    if isinstance(part := raw.get(key), Mapping)
+                    for name in ("cap", "ebauche", "question", "appui", "attente")
+                    if isinstance(value := part.get(name), str) and value)
     revisions = []
     for item in raw.get("revisions") if isinstance(raw.get("revisions"), list) else []:
         try:
@@ -525,9 +532,11 @@ def parse(response: LLMResponse) -> Story:
             relecture = Reread.model_validate(raw["relecture"])
     except ValidationError:
         pass
-    return Story(recit=str(raw.get("recit") or ""), revisions=revisions, recul=reflection, essai=trial, motivation=wish,
-                 aspiration=aspiration, relecture=relecture,
-                 abandonner_essai=raw.get("abandonner_essai") is True and raw.get("essai") is None)
+    story = Story(recit=raw["recit"], revisions=revisions, recul=reflection, essai=trial, motivation=wish,
+                  aspiration=aspiration, relecture=relecture,
+                  abandonner_essai=raw.get("abandonner_essai") is True and raw.get("essai") is None)
+    story._private = private
+    return story
 
 
 def strangers(frame: Frame, m: Matter, keeper: str) -> list[str]:
@@ -552,14 +561,12 @@ def reconsidered(revisions: Iterable[XRevision], m: Matter, frame: Frame, keeper
         text = " ".join(untagged(r.maintenant).split())[:NOTE_CHARS]
         if was is None or not causes or not text or same_words(was.text, text) or mentions(text, names):
             continue
-        sources: Sequence[Known] = (was, *causes)
-        people = subjects(merged(*(k.lineage for k in sources)))
-        secret = any(k.secret or any(x.secret for req in k.lineage.requirements for x in req.any_of) for k in sources)
-        private = bool(people) or secret
-        level = max(max(k.sensitivity for k in sources), int(Sensitivity.PERSONAL) if private else 0)
+        # Le modèle explique ce qui l’a fait changer. Il ne peut pas réduire les droits de ce qu’il a lu.
+        people = tuple(sorted({keeper, *m.through, *subjects(m.lineage)}))
+        level = max([int(Sensitivity.PERSONAL), *(x.sensitivity for req in m.lineage.requirements for x in req.any_of)])
         out.append(c.RECONSIDERED.draft(
             item=was.id, text=Content.of(text, level=level), because=tuple(k.id for k in causes), refines=r.precise,
-            sensitivity=level, secret=secret, told_by=(keeper,) if private else (), about=people, voice=voice))
+            context=m.lineage.sources, sensitivity=level, secret=True, told_by=(keeper,), about=people, voice=voice))
         if len(out) >= REVISIONS:
             break
     return out
@@ -821,6 +828,8 @@ class Confide:
                              max_tokens=2200, lane="background", priority=4)
         response = await ctx.llm.call(request)
         story = parse(response)
+        if story is None:
+            return  # le délai est déjà armé, les bilans restent disponibles
         names = [*known_names(frame), frame.get(identity_c.IDENTITY(keeper)).name]
         chosen = m.workshop.reread(story.relecture, names) if story.relecture else None
         note = story.aspiration
@@ -830,7 +839,7 @@ class Confide:
         if note and note.relier:
             chosen = m.workshop.connect(note, m.recent_personal, names, frame.local(frame.now).date().toordinal())
         story.keep_sketches_private(m.workshop)
-        text = untagged(story.recit)[:STORY_CHARS]
+        text = story_text(story.recit)[:STORY_CHARS]
         if not text or m.workshop.copied(text) or mentions(text, strangers(frame, m, keeper)):
             # rien d'écrit, ou quelqu'un que la matière ne nommait pas : elle réessaiera demain
             self.retry_at = frame.now + p.narrative_every_us

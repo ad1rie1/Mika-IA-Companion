@@ -16,6 +16,7 @@ from mika.faculties.memory.testimonies import target_of, twin_of
 from mika.kernel.events import Content, Draft
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
+from mika.kernel.guards import Guard, Superseded
 
 
 @MEMORY.process("memory.reconsider", wake_on=[self_c.RECONSIDERED], catch_up=CatchUp.ONCE, max_quantum_s=3600)
@@ -39,7 +40,12 @@ class Reconsider:
         drafts = [d for r in pending
                   if (d := revised(r, was.get(r.item), texts.get(r.text_ref), store)) is not None]
         if drafts:
-            await ctx.emit(*drafts)
+            try:
+                await ctx.emit(*drafts, guard=Guard("sources de la révision", reads=(c.WITHDRAWAL_SEQ,)))
+            except Superseded as exc:
+                if not exc.changed:
+                    raise
+                return
         self.seen.update(r.seq for r in pending)
 
 
@@ -48,13 +54,12 @@ def revised(r: Reconsideration, was: Item | None, text: str | None, store: Any) 
     pense déjà."""
     if was is None or not text or target_of(store, r.item, was.knowledge_kind, None, about_self=True) is None:
         return None
-    if twin_of(store, text, c.BELIEF, (), knowledge_kind=was.knowledge_kind, about_self=True) is not None:
+    if twin_of(store, text, c.BELIEF, r.about, knowledge_kind=was.knowledge_kind, about_self=True) is not None:
         return None
-    # ce qui l'a fait changer, quelqu'un le sait déjà (``told_by``) : la note ne se dit qu'où cela peut se dire. Un
-    # secret le reste, sans en créer d'autres par ressemblance (ADR 0385)
+    # Les personnes concernées commandent l’oubli. Seule la destinataire du récit peut entendre la note.
     return c.BELIEVED.draft(
-        text=Content.of(text, level=r.sensitivity), about=(), sensitivity=r.sensitivity,
+        text=Content.of(text, level=r.sensitivity), about=r.about, sensitivity=r.sensitivity,
         importance=max(c.DEFINING_IMPORTANCE, was.importance), origin=c.OBSERVED,
-        confidence=x.born_confidence(0.9, c.OBSERVED, was.knowledge_kind), sources=r.because, told_by=r.told_by,
-        **c.sealed(c.GUESSED if r.secret else ""), replaces=r.item, refines=r.refines, about_self=True, durable=True,
+        confidence=x.born_confidence(0.9, c.OBSERVED, was.knowledge_kind), sources=r.context, told_by=r.told_by,
+        **c.sealed(c.INNER), replaces=r.item, refines=r.refines, about_self=True, durable=True,
         knowledge_kind=was.knowledge_kind, reconsiders=r.seq, dedupe_key=f"revu:{r.seq}")
