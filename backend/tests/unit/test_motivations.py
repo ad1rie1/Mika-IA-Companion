@@ -184,7 +184,11 @@ async def test_old_motivation_is_reviewed_with_all_its_rights_or_left_alone():
     prior = replace(state, inner=replace(state.inner, motivations=(long,)))
     newer, prompt = await tell(frame, db, prior, 17)
     assert FEELING not in prompt and newer.inner.motivations == (long,)
-    assert 13 not in newer.inner.lineage.sources
+    # La motivation est absente, mais le récit précédent tient lui aussi du souvenir 13.
+    assert 13 in newer.inner.lineage.sources and 13 not in newer.inner.sources
+    unread = replace(prior, inner=replace(prior.inner, stale=True))
+    without, prompt = await tell(frame, db, unread, 17)
+    assert FEELING not in prompt and 13 not in without.inner.lineage.sources
     other_owner = replace(state, inner=replace(state.inner, keeper=ALICE))
     newer, prompt = await tell(frame, db, other_owner, 18)
     assert FEELING not in prompt and not newer.inner.motivations

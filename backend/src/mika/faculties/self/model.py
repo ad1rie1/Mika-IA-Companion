@@ -20,6 +20,7 @@ from mika.contracts import memory as memory_c
 from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
 from mika.contracts import transcript as transcript_c
+from mika.faculties.self.esteem import PROMISE, STUCK, doubt_source, esteem
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.lines import (
     KNOWN_LINES,
@@ -282,9 +283,18 @@ def _threads(views: Sequence[InterestView], labels: Mapping[str, str], frame: Fr
               title=phrase("self.knows.title"),
               reads=[c.KNOWS, c.INTERESTS, identity_c.PERSON, identity_c.PRESUMED])
 def _self_model(s: SelfState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody | None:
-    lines = [KNOWN_LINES[code]() for code in frame.get(c.KNOWS) if code in KNOWN_LINES]
+    # Quand son doute dit déjà la tendance, une seconde ligne la ferait peser deux fois.
+    p = params(frame.env.params_of("self", frame.root))
+    repeated = None
+    if s.knocks and esteem(s, frame.now, p) < p.doubt_below:
+        cause, count = doubt_source(s, frame.now, p)
+        if count > 1:
+            repeated = {STUCK: c.FINISHING_STRUGGLE, PROMISE: c.PROMISES_SLIP}.get(cause)
+    lines = [KNOWN_LINES[code]() for code in frame.get(c.KNOWS) if code in KNOWN_LINES and code != repeated]
     passions = enrich.get("passions")
     lines += passions if passions is not None else passion_lines(frame.get(c.INTERESTS), {})
+    if lines and enrich.get("narrative"):
+        lines.insert(0, phrase("self.knows.perspective"))
     changes: list[Change] = enrich.get("self_changes") or []
     lines += [phrase("self.knows.changed", was=ch.was_text, now=ch.text) for ch in changes]
     if not lines:

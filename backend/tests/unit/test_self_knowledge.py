@@ -17,6 +17,7 @@ from mika.contracts import memory as mc
 from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
 from mika.faculties.self import SelfParams, SelfState
+from mika.faculties.self.esteem import STUCK
 from mika.faculties.self.inspect import _inspect_becoming
 from mika.faculties.self.model import (
     _changes,
@@ -28,6 +29,7 @@ from mika.faculties.self.model import (
     _self_model,
     knows,
 )
+from mika.faculties.self.records import Knock
 from mika.kernel.clock import DAY, HOUR
 from mika.kernel.events import Content, Origin
 from mika.vocab.privacy import Sensitivity
@@ -162,6 +164,19 @@ class Room(Frame):
 
     def get(self, key):
         return self.known if key.name == "self.knows" else super().get(key)
+
+
+def test_a_doubt_already_naming_several_setbacks_does_not_double_the_same_trend():
+    room = Room(known=(c.FINISHING_STRUGGLE,))
+    knock = Knock(NOW, STUCK, -0.1)
+    state = SelfState(esteem=0.1, esteem_at=NOW, knocks=(knock, knock))
+    assert _self_model(state, room, {"passions": []}) is None
+    assert _self_model(SelfState(esteem=0.1, esteem_at=NOW, knocks=(knock,)), room, {"passions": []})
+    assert _self_model(SelfState(esteem=0.6, esteem_at=NOW, knocks=(knock, knock)), room, {"passions": []})
+    alone = _self_model(state, room, {"passions": ["Un sujet."]})
+    together = _self_model(state, room, {"passions": ["Un sujet."], "narrative": "Mon récit privé."})
+    assert alone.content == "Un sujet." and together.content.endswith(alone.content)
+    assert "ton propre récit" in together.content and "Mon récit privé." not in together.content
 
 
 async def test_the_prompt_says_tendencies_never_numbers_and_keeps_secret_changes():

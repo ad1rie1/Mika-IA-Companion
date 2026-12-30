@@ -36,7 +36,7 @@ def interest_labels(views: Sequence[InterestView], store: Any) -> dict[str, str]
 
 
 def passion_lines(views: Sequence[InterestView], labels: Mapping[str, str]) -> list[str]:
-    """Ce qui la passionne en ce moment, et ce de sa persona qui l'intéresse moins qu'avant — en mots."""
+    """Des indices d’activité sur ses intérêts. Le temps écoulé ne suffit pas à lui attribuer un goût."""
     def subject(i: InterestView) -> str:
         return subject_of(i.line) if i.line else labels.get(i.key, "")
 

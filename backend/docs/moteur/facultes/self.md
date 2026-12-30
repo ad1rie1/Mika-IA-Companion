@@ -137,6 +137,27 @@ ce retour permet un abandon explicite. Le filtre de copie intégrale protège l�
 littérale dans un autre champ. Il ne garantit pas la détection des paraphrases. Les numéros
 attestent les occasions et les sources. C’est la voix qui juge le lien, la nouveauté et l’intérêt du projet.
 
+## Ses essais privés (ADR 0426)
+
+Dans `faculties/self/experiments.py`, une aspiration peut porter une question que Mika souhaite explorer
+seule. Elle choisit le délai et la question. À l’échéance, éveillée et sans message à traiter, elle peut écrire
+deux variantes. Un autre appel les compare et doit retrouver un passage propre à chacune. Aucun outil
+d’action, aucune réception supposée. La comparaison établit qu’elle a écrit ces textes. Elle ne démontre
+ni leur valeur ni la justesse de son interprétation.
+
+Le budget du récit plafonne les tentatives par version de l’aspiration, échecs compris. Le régler à zéro
+suspend l’atelier. L’enregistrement préalable résiste au redémarrage. Un nouvel essai peut suivre une
+question différente, dans les limites du budget et de l’échéance initiale. Un abandon ferme le fil.
+L’impression peut alimenter le récit intime sans attendre de nouveau message. Seule la comparaison effectivement présentée
+compte comme relue. Même après expiration du fil, reprendre un récit antérieur conserve ses restrictions
+et ses personnes. Si ses sources supplémentaires dépassent le budget d’une relecture, son texte reste
+de côté. Les variantes restent hors de ce récit. Ni le portrait commun ni les goûts publiés ne sont modifiés par l’atelier.
+
+La fréquence de ses explorations et les projets interrompus lui donnent des repères. Une période
+sans lecture ne suffit pas à lui attribuer une perte de goût. Mika apprécie elle-même la portée de ces indices.
+Quand son doute nomme déjà plusieurs blocages ou promesses manquées, la même tendance ne lui revient
+pas une seconde fois dans le bilan. Elle peut le confronter au récit qui lui revient devant cette personne.
+
 ## Où le code influence encore son jugement (ADR 0408, 0409, 0410)
 
 | Mécanisme | Ce qu'il règle | Limite à surveiller |

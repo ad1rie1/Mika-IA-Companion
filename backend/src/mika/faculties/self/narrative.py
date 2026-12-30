@@ -374,12 +374,13 @@ def around(*, changes: Sequence[tuple[str, str]], passions: Sequence[str], knows
     return lines
 
 
-async def record_story(ctx: Any, *drafts: Draft[Any]) -> None:
+async def record_story(ctx: Any, *drafts: Draft[Any], guard: Guard | None = None) -> None:
     """Une source retirée pendant la rédaction annule le récit et les révisions qui en dépendent."""
     try:
-        await ctx.emit(*drafts, guard=Guard("sources du récit", reads=(memory_c.WITHDRAWAL_SEQ,)))
+        sources = Guard("sources du récit", reads=(memory_c.WITHDRAWAL_SEQ,))
+        await ctx.emit(*drafts, guard=sources & guard if guard else sources)
     except Superseded as exc:
-        if not exc.changed:
+        if not exc.changed and not guard:
             raise
 
 

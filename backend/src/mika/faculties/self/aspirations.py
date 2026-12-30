@@ -12,6 +12,7 @@ from mika.contracts import memory as memory_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
 from mika.faculties.self.faculty import SELF, SelfState
+from mika.kernel.clock import DAY
 from mika.kernel.events import Content
 from mika.kernel.language import quoted
 from mika.kernel.prompt import neutral, visible
@@ -32,6 +33,8 @@ class Direction(BaseModel):
     cap: str = Field(default="", max_length=360, description=phrase("self.inner.fields.aim"))
     ebauche: str = Field(default="", max_length=600, description=phrase("self.inner.fields.sketch"))
     partage: str = Field(default="", max_length=200, description=phrase("self.inner.fields.opening"))
+    question: str = Field(default="", max_length=300, description=phrase("self.inner.fields.question"))
+    delai: int = Field(default=1, ge=1, le=90, description=phrase("self.inner.fields.delay"))
     jours: int = Field(default=30, ge=1, le=90, description=phrase("self.inner.fields.horizon"))
     souvenirs: list[Annotated[int, Field(gt=0)]] = Field(min_length=1, max_length=6,
                                                          description=phrase("self.inner.fields.moments"))
@@ -43,6 +46,15 @@ class Work:
     aim: Content | None = None
     sketch: Content | None = None
     opening: Content | None = None
+    question: Content | None = None
+    delay: int = 1
+
+
+def private(text: str, names: list[str]) -> Content | None:
+    clean = " ".join(untagged(visible(text)).split())
+    if not clean or mentions(clean, names):
+        return None
+    return Content.of(clean, level=int(Sensitivity.PERSONAL))
 
 
 def _words(text: str) -> str:
@@ -68,6 +80,15 @@ class Workshop:
         self.reactions[a.id] = set(replies)
         self.lines.extend(phrase("self.inner.after_aim", id=item, aim=a.id) for item in replies)
 
+    def reflect(self, a: c.AspirationRef, texts: dict[str, str]) -> None:
+        if a.question:
+            self.sketches.append(texts[a.question])
+            self.lines.append(phrase("self.inner.pending", text=quoted(neutral(texts[a.question]))))
+        if result := a.comparison:
+            # La voix peut reconsidérer son impression. Les productions restent dans l'atelier.
+            self.sketches.extend(texts[r] for r in (result.first, result.second, result.finding))
+            self.lines.append(phrase("self.inner.finding", text=quoted(neutral(texts[result.finding]))))
+
     def copied(self, text: str) -> bool:
         """Filet contre une reprise littérale d'ébauche dans un champ qui sort de l'atelier."""
         if not text or not self.sketches:
@@ -84,7 +105,7 @@ class Workshop:
         if not prior and (note.reprendre or self.full or note.abandonner):
             return Work()
         if note.abandonner and prior:
-            if any(t.strip() for t in (note.cap, note.ebauche, note.partage)):
+            if any(t.strip() for t in (note.cap, note.ebauche, note.partage, note.question)):
                 return Work()
             if set(note.souvenirs).intersection(self.reactions[prior.id]):
                 day = day or prior.aim.day
@@ -95,25 +116,25 @@ class Workshop:
         if note.abandonner:
             return Work(meta)
 
-        def private(text: str) -> Content | None:
-            clean = " ".join(untagged(visible(text)).split())
-            if not clean or mentions(clean, names):
-                return None
-            return Content.of(clean, level=int(Sensitivity.PERSONAL))
-
-        aim = private(note.cap)
-        if not aim:
+        aim = private(note.cap, names)
+        question = private(note.question, names)
+        if not aim or (note.question.strip() and (not question or note.delai >= note.jours)):
             return Work()
         # Une piste neuve mûrit en privé avant toute tentative de partage. L'ouverture est toujours à réécrire.
-        if not prior:
-            return Work(meta, aim)
-        opening = private(note.partage) if not self.copied(note.partage) else None
-        return Work(meta, aim, private(note.ebauche), opening)
+        sketch = private(note.ebauche, names) if prior else None
+        opening = private(note.partage, names) if prior and not self.copied(note.partage) else None
+        return Work(meta, aim, sketch, opening, question, note.delai)
 
 
 def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
     d, inner = event.data, state.inner
-    current = tuple(a for a in inner.aspirations if inner.keeper == d.keeper and a.active(event.at))
+    def reviewed(a: c.AspirationRef) -> c.AspirationRef:
+        result = a.comparison
+        if result and result.pending and result.id in d.comparisons_seen:
+            return replace(a, comparison=replace(result, pending=False))
+        return a
+
+    current = tuple(reviewed(a) for a in inner.aspirations if inner.keeper == d.keeper and a.active(event.at))
     meta = d.aspiration
     if not meta or not set(meta.sources) <= set(d.sources).intersection(d.lineage.sources):
         return current
@@ -130,7 +151,9 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
     history = (prior.id, *prior.previous)[:HISTORY] if prior else ()
     sketch = (d.sketch.ref or "") if d.sketch else (prior.sketch if prior else "")
     opening = (d.opening.ref or "") if prior and d.opening else ""
-    latest = c.AspirationRef(event.seq, d.aim.ref, sketch, opening, event.at, meta, d.lineage, d.about, history)
+    question = (d.question.ref or "") if d.question else ""
+    latest = c.AspirationRef(event.seq, d.aim.ref, sketch, opening, event.at, meta, d.lineage, d.about, history,
+                             question, event.at + d.delay * DAY if question else 0, prior.comparison if prior else None)
     return (latest, *others)
 
 

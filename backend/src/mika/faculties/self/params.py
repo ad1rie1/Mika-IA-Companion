@@ -96,6 +96,10 @@ class SelfParams(BaseModel):
         label="Sûre d'elle au-dessus de", group="L'estime", lo=0.5, hi=1.0, step=0.01,
         help="Au-dessus de ce seuil, son prompt lui dit qu'elle se sent sûre d'elle, à sa place.")] = 0.7
     # le récit : « Je suis quelqu'un qui… », réécrit par sa propre voix
+    experiment_budget: Annotated[int, Knob(
+        label="Essais privés par reprise", group="Le récit", lo=0, hi=12,
+        help="Combien de tentatives autoriser avant qu’un nouveau moment à deux ne nourrisse cette aspiration. "
+             "Chacune coûte au plus deux appels, même si elle échoue. Zéro suspend l’atelier.")] = 2
     narrative_every_us: Annotated[int, Knob(
         label="Réécrire le récit au plus toutes les", group="Le récit", lo=HOUR, hi=30 * DAY,
         help="Le paragraphe qu'elle écrit sur qui elle devient n'est pas réécrit plus souvent (un appel au "

@@ -285,12 +285,15 @@ class InnerNarrated(Payload):
     keep_trials: tuple[int, ...] | None = None  # essais antérieurs gardés avec leurs droits (None avant 0415)
     feedback_through: int | None = None  # dernière inscription visible à la préparation du récit
     pending_feedback: tuple[int, ...] = ()  # inscriptions encore à examiner
+    comparisons_seen: tuple[int, ...] = ()  # impressions réellement présentées au récit intime
     motivation: Motivation | None = None
     feeling: Content | None = None
     aspiration: Aspiration | None = None
     aim: Content | None = None
     sketch: Content | None = None
     opening: Content | None = None
+    question: Content | None = None
+    delay: int = Field(default=1, ge=1, le=90)
     knows: tuple[str, ...] = ()
     interests: tuple[tuple[str, str], ...] = ()
 
@@ -300,6 +303,31 @@ class InnerNarrated(Payload):
         if about != self.about:
             object.__setattr__(self, "about", about)
         return self
+
+
+class ExperimentStarted(Payload):
+    """Réservation du budget avant le premier appel, sans attribuer de résultat à Mika."""
+
+    aspiration: int
+    question_ref: str
+
+
+class Compared(Payload):
+    """Deux productions privées et la relecture qui les confronte (ADR 0426)."""
+
+    aspiration: int
+    question_ref: str
+    attempt: int
+    first: Content
+    second: Content
+    author: VoiceProvenance
+    voice: VoiceProvenance
+    passages: tuple[tuple[int, int], tuple[int, int]]
+    finding: Content
+    question: Content | None = None
+    delay: int = Field(default=1, ge=1, le=90)
+    drop: bool = False
+    about: tuple[str, ...]
 
 
 class Reconsidered(Payload):
@@ -450,8 +478,11 @@ DREAMT = event_type("self.dreamt", OWNER, Dreamt, public=True, content=("text",)
 NARRATED = event_type("self.narrated", OWNER, Narrated, public=True, content=("text",), subjects=("about",),
                       authored=True)
 INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=True,
-                            content=("text", "reflection", "trial", "feeling", "aim", "sketch", "opening"),
+                            content=("text", "reflection", "trial", "feeling", "aim", "sketch", "opening", "question"),
                             subjects=("about",), authored=True)
+EXPERIMENT_STARTED = event_type("self.experiment_started", OWNER, ExperimentStarted)
+COMPARED = event_type("self.compared", OWNER, Compared, public=True,
+                      content=("first", "second", "finding", "question"), subjects=("about",), authored=True)
 RECONSIDERED = event_type("self.reconsidered", OWNER, Reconsidered, public=True, content=("text",),
                           subjects=("about", "told_by"), authored=True)
 WOKE_WITH = event_type("self.woke_with", OWNER, WokeWith, public=True)
@@ -504,6 +535,15 @@ MOTIVATION_PROVENANCE = "motivation:"
 
 
 @dataclass(frozen=True, slots=True)
+class Comparison:
+    id: int
+    first: str
+    second: str
+    finding: str
+    pending: bool = True
+
+
+@dataclass(frozen=True, slots=True)
 class AspirationRef:
     """La dernière version. Les anciennes références relient un retour tardif à ce même fil."""
 
@@ -516,9 +556,20 @@ class AspirationRef:
     lineage: Lineage
     about: tuple[str, ...]
     previous: tuple[int, ...] = ()
+    question: str = ""
+    due: int = 0
+    comparison: Comparison | None = None
+    attempts: int = 0
+    attempt: int = 0
 
     def active(self, now: int) -> bool:
         return now < self.at + self.aim.days * DAY
+
+    def private_refs(self) -> tuple[str, ...]:
+        refs = tuple(r for r in (self.ref, self.sketch, self.question) if r)
+        if result := self.comparison:
+            return (*refs, result.first, result.second, result.finding)
+        return refs
 
     def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],
                 presumed: Callable[[str], str]) -> bool:

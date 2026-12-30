@@ -175,6 +175,7 @@ Archives `backendv2/docs/adr/`.
 - 0423 — À son écoute
 - 0424 — Du vécu à la réaction
 - 0425 — De la rédaction au partage
+- 0426 — Essais privés
 
 ## Buts, projets et atelier
 

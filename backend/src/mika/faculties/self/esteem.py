@@ -276,7 +276,7 @@ def _esteem(s: SelfState, cx) -> float:
 DOUBTS = frozenset({IGNORED, PROMISE, STUCK, c.INSULTED, c.DISAPPOINTED})
 
 
-def doubt_cause(s: SelfState, now: int, p: SelfParams) -> str:
+def doubt_source(s: SelfState, now: int, p: SelfParams) -> tuple[str, int]:
     """La vraie cause d'un doute : celle des coups récents qui pèse le plus
     (chacun pesé par ce qu'il en reste) — si elle pèse au moins la moitié du
     tout ; sinon rien (« sans trop savoir pourquoi »)."""
@@ -289,11 +289,18 @@ def doubt_cause(s: SelfState, now: int, p: SelfParams) -> str:
         weight[k.cause] = weight.get(k.cause, 0.0) + left
         count[k.cause] = count.get(k.cause, 0) + 1
     if not weight:
-        return ""
+        return "", 0
     cause = max(sorted(weight), key=lambda k: weight[k])
     if weight[cause] < 0.5 * sum(weight.values()):
+        return "", 0
+    return cause, count[cause]
+
+
+def doubt_cause(s: SelfState, now: int, p: SelfParams) -> str:
+    cause, count = doubt_source(s, now, p)
+    if not cause:
         return ""
-    if count[cause] > 1:
+    if count > 1:
         return phrase(f"self.esteem.cause_often.{cause}")
     return phrase(f"self.esteem.cause_once.{cause}")
 

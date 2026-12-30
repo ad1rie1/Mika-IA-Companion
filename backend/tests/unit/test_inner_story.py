@@ -749,7 +749,7 @@ async def tell(frame, db, state, seq, **kw):
     voice, (result,) = await write(response, frame=frame, db=db, state=state)
     data = result.data
     refs = {}
-    for key in ("text", "trial", "feeling", "aim", "sketch", "opening"):
+    for key in ("text", "trial", "feeling", "aim", "sketch", "opening", "question"):
         if content := getattr(data, key):
             ref = f"{seq}.{key}"
             db.texts[ref] = content.text

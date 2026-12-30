@@ -47,6 +47,7 @@ from mika.kernel.clock import HOUR
 from mika.kernel.events import Content, Draft, VoiceProvenance
 from mika.kernel.faculty import CatchUp, schema_of
 from mika.kernel.frame import Frame
+from mika.kernel.guards import Guard
 from mika.kernel.language import quoted
 from mika.kernel.prompt import neutral, visible
 from mika.ports.llm import LLMRequest, LLMResponse, Message, ToolDecl
@@ -316,6 +317,7 @@ def inner_changes(s: SelfState, frame: Frame, p: SelfParams) -> float:
                                                o.lived, o.knows, o.interests))
     # Un souvenir neuf compte déjà. Une nouvelle réaction peut aussi éclairer une source ou une aspiration.
     if (keeper := keeper_of(frame)) and (not o.keeper or o.keeper == keeper):
+        changes += sum(1 for a in o.aspirations if a.active(frame.now) and a.comparison and a.comparison.pending)
         feedback = frame.get(memory_c.FEEDBACK_TO(keeper))
         aims = {i for a in o.aspirations if a.active(frame.now) for i in (a.id, *a.previous)}
         wishes = {v.id for v in o.motivations if v.remaining(frame.now)}
@@ -450,8 +452,8 @@ class Story(BaseModel):
 
     def keep_sketches_private(self, workshop: Workshop) -> None:
         """L'ébauche de ce tour est aussi privée que celles qu'elle vient de relire."""
-        if self.aspiration and self.aspiration.ebauche:
-            workshop.sketches.append(self.aspiration.ebauche)
+        if self.aspiration:
+            workshop.sketches.extend(t for t in (self.aspiration.ebauche, self.aspiration.question) if t)
         copied = workshop.copied
         if self.recul and copied(self.recul.piste):
             self.recul = None
@@ -577,11 +579,17 @@ def _trial(note: Trial | None, m: Matter, inner: Inner, frame: Frame,
 def _still_personal(sources: tuple[int, ...], lineage: Lineage, keeper: str, m: Matter, store: Any,
                     frame: Frame, limit: int) -> bool:
     """Laisser de côté les mots avec leurs droits si leurs sources ne tiennent plus dans le budget."""
-    if len(set(m.lineage.sources).union(lineage.sources)) > limit or not shared_with(lineage, keeper, frame):
-        return False
+    return (len(set(m.lineage.sources).union(lineage.sources)) <= limit
+            and personal_sources(sources, lineage, keeper, m.told, store, frame))
+
+
+def personal_sources(sources: tuple[int, ...], lineage: Lineage, keeper: str, told: Sequence[Known],
+                     store: Any, frame: Frame) -> bool:
     ids = set(sources)
-    recovered = _recover(ids, m.told, keeper, store)
-    return ids <= {k.id for k in (*m.told, *recovered) if _personal(k, keeper)}
+    if not ids or not ids.issubset(lineage.sources) or not shared_with(lineage, keeper, frame):
+        return False
+    recovered = _recover(ids, told, keeper, store)
+    return ids <= {k.id for k in (*told, *recovered) if _personal(k, keeper)}
 
 
 def _weigh(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, budget: int) -> None:
@@ -614,14 +622,16 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
     limit = len(m.lineage.sources) + CAPACITY * budget
     for a in active:
         replies = [f for f in m.feedback if f.fresh(inner.at) and f.aspiration_shown in (a.id, *a.previous)]
-        if not (m.recent_personal or replies):
+        if not (m.recent_personal or replies or (a.comparison and a.comparison.pending)):
             continue
         if not _still_personal(a.aim.sources, a.lineage, keeper, m, store, frame, limit):
             continue
-        texts = store.content([a.ref, a.sketch] if a.sketch else [a.ref])
-        if not texts.get(a.ref) or (a.sketch and not texts.get(a.sketch)):
+        refs = a.private_refs()
+        texts = store.content(refs)
+        if not all(texts.get(r) for r in refs):
             continue
         m.workshop.show(a, texts[a.ref], texts[a.sketch] if a.sketch else "", [f.item for f in replies])
+        m.workshop.reflect(a, texts)
         m.lineage = merged(m.lineage, a.lineage)
         m.through = tuple(dict.fromkeys((*m.through, *a.about)))
     m.workshop.full = len(active) >= CAPACITY
@@ -647,16 +657,22 @@ def _motivation(note: Wish | None, m: Matter, frame: Frame, keeper: str,
     return motive, Content.of(text, level=int(Sensitivity.PERSONAL))
 
 
-def _reread(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame) -> tuple[str | None, str | None]:
+def _reread(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame,
+            budget: int) -> tuple[str | None, str | None]:
     """La question ne revient qu'avec les souvenirs auxquels elle se rapporte, dans le même cadre intime."""
     if (inner.stale or inner.masked or inner.keeper != keeper or not inner.text_ref
-            or inner.lineage is None or not shared_with(inner.lineage, keeper, frame)):
+            or inner.lineage is None or not shared_with(inner.lineage, keeper, frame)
+            or len(set(inner.lineage.sources).difference(m.lineage.sources)) > budget):
         return None, None
     refs = [inner.text_ref]
     if inner.reflection_ref and inner.reflection_sources and set(inner.reflection_sources) <= {k.id for k in m.told}:
         refs.append(inner.reflection_ref)
     texts = store.content(refs)
     previous = texts.get(inner.text_ref)
+    if previous:
+        # Même longtemps après l’atelier, une impression transmise par le récit garde ses droits.
+        m.lineage = merged(m.lineage, inner.lineage)
+        m.through = tuple(dict.fromkeys((*m.through, *inner.about)))
     return previous, texts.get(inner.reflection_ref) if previous and len(refs) > 1 else None
 
 
@@ -718,7 +734,8 @@ def _retained(inner: Inner, keeper: str, frame: Frame, prior: c.TrialRef | None,
 # ── Quand elle l'écrit ────────────────────────────────────────────────────
 
 
-@SELF.process("self.confide", wake_on=[*STIRRING, memory_c.REINFORCED], catch_up=CatchUp.ONCE, max_quantum_s=6 * 3600)
+@SELF.process("self.confide", wake_on=[*STIRRING, memory_c.REINFORCED, c.COMPARED], catch_up=CatchUp.ONCE,
+              max_quantum_s=6 * 3600)
 class Confide:
     def __init__(self) -> None:
         self.retry_at = 0
@@ -742,16 +759,17 @@ class Confide:
         p = params(frame.env.params_of("self", frame.root))
         self.retry_at = frame.now + HOUR  # si l'appel lève : pas de rafale
         m = gather(frame, store, state, p, keeper)
-        if not m.shared:
-            self.retry_at = frame.now + p.narrative_every_us  # rien que le récit de tous ne dise déjà
-            return
-        previous, question = _reread(state.inner, keeper, m, store, frame)
+        previous, question = _reread(state.inner, keeper, m, store, frame, p.narrative_max_souvenirs)
         reviewed, prior = _revisit(state.inner, keeper, m, store, frame)
         personal = {k.id: k for k in m.told if _personal(k, keeper)}
         m.recent_personal = {i: frame.local(k.born_at).date().toordinal() for i, k in personal.items()
                              if state.inner.at < k.born_at <= frame.now}
         _weigh(state.inner, keeper, m, store, frame, p.narrative_max_souvenirs)
         _workshop(state.inner, keeper, m, store, frame, p.narrative_max_souvenirs)
+        seen = tuple(a.comparison.id for a in m.workshop.shown.values() if a.comparison)
+        if not m.shared and not seen:
+            self.retry_at = frame.now + p.narrative_every_us  # rien que le récit de tous ne dise déjà
+            return
         persona = persona_for(frame, "full")
         prompt = prompt_of(m, frame, previous, question, state.inner.at, prior, reviewed.id if reviewed else 0)
         request = LLMRequest(role="narrative", call_id=f"{ctx.run_id}#0", persona=persona,
@@ -777,11 +795,17 @@ class Confide:
                                   [*known_names(frame), frame.get(identity_c.IDENTITY(keeper)).name])
         kept = _retained(state.inner, keeper, frame, reviewed, story.abandonner_essai, observations, m.feedback)
         reactions = tuple(f.reaction for f in m.feedback if (f.item, f.at) in observations)
+
+        def current(view):
+            return (keeper_of(view) == keeper
+                    and all(a in view.get(c.ASPIRATIONS_FOR(keeper)) for a in m.workshop.shown.values()))
+
         await record_story(ctx,
             c.INNER_NARRATED.draft(
                 reflection=reflection, reflection_sources=sources,
                 motivation=motivation, feeling=feeling,
                 aspiration=work.aspiration, aim=work.aim, sketch=work.sketch, opening=work.opening,
+                question=work.question, delay=work.delay, comparisons_seen=seen,
                 trial=trial, observations=observations, trial_reactions=reactions if all(reactions) else (),
                 trial_shift=story.essai.elan if trial and story.essai else 0.0,
                 keep_trials=kept, feedback_through=m.feedback_through, pending_feedback=m.pending_feedback,
@@ -790,4 +814,5 @@ class Confide:
                 lineage=m.lineage, sources=tuple(k.id for k in m.told),
                 reviewed=tuple(k.id for k in m.notes), knows=tuple(frame.get(c.KNOWS)),
                 interests=tuple((i.key, i.level) for i in frame.get(c.INTERESTS))),
-            *reconsidered(story.revisions, m, frame, keeper, voice))
+            *reconsidered(story.revisions, m, frame, keeper, voice),
+            guard=Guard("atelier relu", predicate=current))
