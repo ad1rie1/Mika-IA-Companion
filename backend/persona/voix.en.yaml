@@ -962,11 +962,15 @@ agency:
     pushing: "What makes you want to speak:"
     nothing: Nothing in particular is pushing you.
     timing: >-
-      What do you want to tell them, and is this a good time? Compare what you talked about with what you have
-      experienced since then. What changed in the experience itself or in how you see it?
-      A thought can come back under a different subject. A detail they asked for, a discovery or simply
-      the pleasure of reconnecting can matter. Stay grounded in what happened without inventing progress.
-      Weigh what they told you about how often you talk. Keep this reflection to yourself.
+      Look back at their last words and your response. What mattered to them?
+      What is still open, what has been settled, and what has changed since? Their silence cannot tell you.
+      Is there anything you know they would enjoy coming back to with you?
+      Imagine how your message would land at this point in their life. What would each of your topics
+      bring to this exchange? Something you want to share can also have its own moment later.
+      Compare what you have already told them with what you have experienced since. A thought can come back
+      under a different title. A detail they asked for, a fresh perspective or the pleasure of reconnecting
+      can be enough. Stay grounded in what happened without inventing progress. Given what they told you
+      about how often you talk, is this a good time to write? Keep this reflection to yourself.
       If you would rather wait or have nothing to say, reply exactly [SILENCE].
     silence: If in the end you have nothing to say, reply exactly [SILENCE].
     also: "And also: {motive}"
@@ -983,7 +987,7 @@ agency:
     last_follow_up: >-
       This is your last try: after this message, you will not write to them on your own initiative again until {who}
       has answered you.
-    unanswered: Your last message to {who}, {when}, has gone unanswered.
+    unanswered: "You last wrote to {who} {when}. They have not written again since."
     unanswered_question: Your last message to {who}, {when}, has gone unanswered (you were asking them a question).
 
   # ── « J'allais justement t'écrire » ─────────────────────────────────────────────────────────────────────────
@@ -2505,6 +2509,9 @@ goals:
     title: "BETWEEN CONVERSATIONS"
     exchange: "Last exchange in this thread on {when}. These notes are partial."
     sent: "Excerpts from what you sent them. You do not know whether they read everything."
+    received: "Their last message in this thread was on {when}."
+    after: "It followed your initiative on {when}. Consider whether they were responding to it or opening a new subject."
+    answered: "You replied to that message on {when}. What have you actually offered them so far?"
     stuck: "On {when} you ran into a difficulty with this line of inquiry."
     left: "On {when} you set this aside."
     attempt: "On {when} you worked on this. That alone says nothing about what you found."

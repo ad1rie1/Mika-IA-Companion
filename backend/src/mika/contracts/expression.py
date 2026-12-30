@@ -26,6 +26,14 @@ EXCHANGE_PROVENANCE = "private_exchange"
 
 
 @dataclass(frozen=True, slots=True)
+class LastTurn:
+    """Repères du dernier message reçu. La chronologie ne dit rien de ce qui a compté pour la personne."""
+    at: int
+    after_initiative: int = 0
+    answered_at: int = 0
+
+
+@dataclass(frozen=True, slots=True)
 class Openings:
     """Le fil privé relu une fois pour la forme de ses messages et pour leur contenu."""
     said: tuple[str, ...] = ()
@@ -35,6 +43,7 @@ class Openings:
     through: int = 0
     #: Paroles de Mika acceptées par le canal, avec l'heure de leur rédaction.
     shared: tuple[tuple[int, str], ...] = ()
+    received: LastTurn | None = None
 
 
 HANDED_OVER = event_type("expression.handed_over", OWNER, HandedOver, public=True)

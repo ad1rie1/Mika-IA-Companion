@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import select
 
 from mika.contracts import agency as agency_c
 from mika.contracts import identity as identity_c
 from mika.contracts import transcript as transcript_c
-from mika.contracts.expression import Openings
+from mika.contracts.expression import LastTurn, Openings
 from mika.faculties.expression.faculty import EXPRESSION, ExpressionState, params
 from mika.kernel.clock import HOUR, MINUTE
 from mika.kernel.faculty import Zone
@@ -214,23 +214,49 @@ def _thread_of(t: Any, frame: Frame) -> tuple[Any, ...]:
 OPENINGS_SCAN = 500
 
 
-def _exchange(window: Sequence[Any]) -> tuple[int, dict[int, int]]:
+class _Line(NamedTuple):
+    id: int
+    at: int
+    role: str
+    kind: str
+    mode: str | None
+    handed_at: int | None
+    restricted: bool | None
+    reply_to: int | None
+
+    @property
+    def sent(self) -> bool:
+        return self.role == "assistant" and not self.mode and self.handed_at is not None
+
+
+def _exchange(window: Sequence[_Line]) -> tuple[int, dict[int, int], LastTurn | None]:
     """Le dernier échange privé et quelques paroles transmises, même séparées par beaucoup de réponses."""
     through = 0
     kept: dict[int, int] = {}
     counts = {Kind.INITIATIVE: 0, Kind.REPLY: 0}
-    for mid, at, role, kind, mode, accepted, restricted in window:
-        if mode:
+    replies: dict[int, int] = {}
+    received = None
+    for i, line in enumerate(window):
+        if line.mode:
             continue
-        if role == "user":
-            through = max(through, int(at))
-        elif accepted and kind in counts:
-            through = max(through, int(at))
+        if line.role == "user":
+            through = max(through, line.at)
+            if received is None:
+                # Ordre du journal, même à heure égale. La proximité ne dit rien du sujet de sa réaction.
+                prior = window[i + 1] if i + 1 < len(window) else None
+                after = prior and prior.sent and not prior.restricted and prior.kind == Kind.INITIATIVE
+                received = LastTurn(line.at, prior.at if after else 0, replies.get(line.id, 0))
+        elif line.sent and line.kind in counts:
+            through = max(through, line.at)
+            if line.restricted:
+                continue
+            if received is None and line.kind == Kind.REPLY and line.reply_to:
+                replies[line.reply_to] = line.at
             # Un long dialogue ne doit pas chasser les récits qu'elle a pris l'initiative de partager.
-            if not restricted and counts[kind] < (4 if kind == Kind.INITIATIVE else 2):
-                kept[int(mid)] = int(at)
-                counts[kind] += 1
-    return through, kept
+            if counts[line.kind] < (4 if line.kind == Kind.INITIATIVE else 2):
+                kept[line.id] = line.at
+                counts[line.kind] += 1
+    return through, kept, received
 
 
 def _refrain(messages: Sequence[str]) -> str:
@@ -257,9 +283,9 @@ async def _own_openings(s: ExpressionState, frame: Frame, ports: Mapping[str, An
         return None
     gap = params(frame.env.params_of("expression", frame.root)).opening_gap_us
     t = transcript_c.thread_table()
-    window = store.query_mind(select(t.c.id, t.c.at, t.c.role, t.c.kind, t.c.mode, t.c.handed_at, t.c.restricted)
-                              .where(*_thread_of(t, frame))
-                              .order_by(t.c.id.desc()).limit(OPENINGS_SCAN))
+    query = select(t.c.id, t.c.at, t.c.role, t.c.kind, t.c.mode, t.c.handed_at, t.c.restricted, t.c.reply_to)
+    window = [_Line(*row) for row in store.query_mind(
+        query.where(*_thread_of(t, frame)).order_by(t.c.id.desc()).limit(OPENINGS_SCAN))]
     # chaque silence d'au moins ``gap`` ouvre une conversation (numérotée dans l'ordre), le tout début du fil aussi
     # quand on l'a relu en entier ; sinon, ce qui précède le premier silence relu a commencé avant la fenêtre et ne
     # compte pas. De chaque conversation, son premier message à elle — aucun dans la dernière : elle n'y a encore
@@ -268,27 +294,27 @@ async def _own_openings(s: ExpressionState, frame: Frame, ports: Mapping[str, An
     whole = len(window) < OPENINGS_SCAN
     conv, prev = 0, None
     first: dict[int, int] = {}
-    for mid, at, role, *_ in reversed(window):
-        if (prev is None and whole) or (prev is not None and int(at) - prev >= gap):
+    for line in reversed(window):
+        if (prev is None and whole) or (prev is not None and line.at - prev >= gap):
             conv += 1
-        prev = int(at)
-        if conv > 0 and role == "assistant":
-            first.setdefault(conv, int(mid))
+        prev = line.at
+        if conv > 0 and line.role == "assistant":
+            first.setdefault(conv, line.id)
     # les dernières conversations, de la plus récente à la plus ancienne : la dernière toujours, les autres si elle
     # y a parlé
     convs = [n for n in range(conv, 0, -1) if n in first or n == conv][:4]
     wanted = [first[n] for n in convs if n in first]
     # Les réponses ordinaires peuvent séparer deux initiatives de plusieurs jours, voire masquer les deux.
     initiatives = []
-    through, kept = 0, {}
+    through, kept, received = 0, {}, None
     aud = frame.audience
     if (aud and ep.kind == Kind.INITIATIVE and aud.private_ok and not aud.public and not aud.room
             and not any(ep.attrs.get(k) for k in ("room", "mode", "strand"))):
-        initiatives = [int(mid) for mid, _, role, kind, mode, _, restricted in window
-                       if role == "assistant" and kind == Kind.INITIATIVE and not mode and not restricted][:HABIT_WINDOW]
+        initiatives = [r.id for r in window if r.role == "assistant" and r.kind == Kind.INITIATIVE
+                       and not r.mode and not r.restricted][:HABIT_WINDOW]
         wanted.extend(initiatives)
         if agency_c.voluntary_talk(*agency_c.reasons_and_subject(ep.attrs)):
-            through, kept = _exchange(window)
+            through, kept, received = _exchange(window)
             wanted.extend(kept)
     texts = {int(i): str(x) for i, x in store.query_mind(select(t.c.id, t.c.text).where(
         t.c.id.in_(wanted), t.c.restricted.is_not(True)))} \
@@ -301,7 +327,7 @@ async def _own_openings(s: ExpressionState, frame: Frame, ports: Mapping[str, An
         if text := " ".join(texts.get(i, "").split()):
             latest.setdefault(text, at)
     shared = tuple((at, text) for text, at in reversed(latest.items()))
-    return Openings(said=said, opens=bool(rows) and rows[0] is None, through=through, shared=shared,
+    return Openings(said=said, opens=bool(rows) and rows[0] is None, through=through, shared=shared, received=received,
                     refrain=_refrain([texts[i] for i in initiatives if i in texts]))
 
 

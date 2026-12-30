@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import UTC
 from types import SimpleNamespace as NS
@@ -9,7 +10,7 @@ from types import SimpleNamespace as NS
 import pytest
 from sqlalchemy import insert, select
 
-from mika.app.composition import _initiative_sources
+from mika.app.composition import _initiative_sources, arbitration
 from mika.contracts import attention as attention_c
 from mika.contracts import expression as ex
 from mika.contracts import goals as gc
@@ -17,17 +18,26 @@ from mika.contracts import identity as identity_c
 from mika.contracts import memory as mc
 from mika.contracts import needs as nc
 from mika.contracts import runtime as rt
+from mika.contracts import social as soc
 from mika.contracts import transcript as tc
+from mika.faculties.expression.faculty import ExpressionParams
 from mika.faculties.expression.habits import _own_openings, _own_words
 from mika.faculties.goals.faculty import Goal, GoalsState
 from mika.faculties.goals.prompt import _continuity
+from mika.faculties.identity import IdentityParams
 from mika.faculties.transcript import Thread
+from mika.kernel.arbitration import Candidate, pool
 from mika.kernel.clock import DAY, HOUR, MINUTE, local
-from mika.kernel.events import Content, VoiceProvenance
+from mika.kernel.episode import Outcome
+from mika.kernel.events import Content, Origin, VoiceProvenance
 from mika.kernel.frame import Audience, EpisodeRef
 from mika.kernel.state import FrozenDict
+from mika.ports.llm import LLMResponse
+from mika.runtime.pipeline import EpisodeRequest
+from mika.sim.clock import run_virtual
 from mika.vocab.episodes import Kind
-from tests.fixtures.memory import event
+from tests.fixtures.memory import Script, chat, event
+from tests.fixtures.mika import befriend, boot, build, connect
 from tests.fixtures.sqldb import SqlDB
 
 ALICE = "user_1"
@@ -140,6 +150,8 @@ def test_an_attempt_has_an_age_but_does_not_prove_a_discovery():
     guard = _initiative_sources(frame, body.provenance)
     assert identity_c.THREAD(ALICE) in guard.reads and identity_c.PERSON(ALICE) in guard.reads
     assert identity_c.DISCLOSURE((ALICE, "", False)) in guard.reads
+    assert rt.TURN((ALICE, None, None)) in guard.reads and rt.TURN(("phone_1", None, None)) in guard.reads
+    assert rt.TURN((BOB, None, None)) not in guard.reads
     assert identity_c.THREAD(ALICE) not in _initiative_sources(frame, ()).reads
 
 
@@ -165,3 +177,104 @@ def test_the_comparison_is_for_free_private_conversation_only():
     assert compare(Conversation(gc.REMIND, "goal:1")) is None
     frame.unanswered = 1
     assert compare(frame) is None
+
+
+@pytest.mark.parametrize("reply_to,accepted", [(2, True), (2, False), (1, True)])
+async def test_their_turn_is_distinct_from_her_answer_even_in_the_same_instant(reply_to, accepted):
+    frame, db = Conversation(), SqlDB()
+    Thread().create(db, "")
+    t = tc.thread_table()
+
+    def add(i, **fields):
+        row = dict(id=i, at=LAST, person=ALICE, role="assistant", kind=Kind.INITIATIVE,
+                   text=f"Parole {i}", handed_at=LAST) | fields
+        db.execute(insert(t), [row])
+
+    add(1)
+    add(2, role="user", kind="message", handed_at=None, person="phone_1", text="Mon sac dans le train")
+    add(3, kind=Kind.REPLY, reply_to=reply_to, handed_at=LAST if accepted else None)
+    for i, where in enumerate((dict(person=BOB), dict(room="café"), dict(mode="pro"), dict(strand="bureau")), 4):
+        add(i, role="user", kind="message", at=LAST + MINUTE, handed_at=None, **where)
+    thread = await _own_openings(None, frame, {"store": db})
+    answered = accepted and reply_to == 2
+    assert thread.received == ex.LastTurn(LAST, LAST, LAST if answered else 0)
+    body = _continuity(GoalsState(), frame, {"own_openings": thread})
+    assert "Son dernier message" in body.content and "Il suivait ton initiative" in body.content
+    assert ("Tu as répondu" in body.content) is answered
+    assert "Mon sac" not in body.content  # ses mots ne sont pas recopiés dans l'état interne
+
+    add(8, role="user", kind="message", handed_at=None, text="En fait, je l’ai retrouvé")
+    thread = await _own_openings(None, frame, {"store": db})
+    assert thread.received == ex.LastTurn(LAST)
+    body = _continuity(GoalsState(), frame, {"own_openings": thread})
+    assert "Tu as répondu" not in body.content and "Il suivait ton initiative" not in body.content
+
+
+@pytest.mark.parametrize("prior", [None, dict(handed_at=None), dict(restricted=True), dict(mode="pro")])
+async def test_hearing_someone_does_not_require_a_previous_initiative_or_reveal_a_protected_one(prior):
+    frame, db = Conversation(), SqlDB()
+    Thread().create(db, "")
+    t = tc.thread_table()
+    if prior is not None:
+        previous = dict(id=1, at=LAST, person=ALICE, role="assistant", kind=Kind.INITIATIVE,
+                        text="Une parole confidentielle", handed_at=LAST)
+        db.execute(insert(t), [previous | prior])
+    db.execute(insert(t), [dict(id=2, at=LAST + MINUTE, person=ALICE, role="user", kind="message",
+                                text="Je voulais te dire quelque chose.")])
+    thread = await _own_openings(None, frame, {"store": db})
+    assert not thread.shared and thread.received == ex.LastTurn(LAST + MINUTE)
+    body = _continuity(GoalsState(), frame, {"own_openings": thread})
+    assert "Son dernier message" in body.content and "confidentielle" not in body.content
+    assert "initiative" not in body.content and "Tu as répondu" not in body.content
+    assert body.provenance == (ex.EXCHANGE_PROVENANCE,)
+
+
+@pytest.mark.parametrize("who,expected", [("ext_42", Outcome.SUPERSEDED), (BOB, Outcome.DONE)])
+def test_a_correction_on_a_linked_address_supersedes_the_initiative_in_flight(tmp_path, who, expected):
+    script = Script(reply="Je comprends.")
+
+    def respond(req):
+        if req.role == "initiative":
+            return LLMResponse("Tu as retrouvé ton sac ?")
+        return script(req)
+
+    kernel, clock, llm, out = build(tmp_path, respond, latency=lambda req: 60 if req.role == "initiative" else 0)
+
+    async def scenario():
+        await boot(kernel)
+        mind = kernel.mind
+        try:
+            kernel.scheduler.stop()
+            await kernel.scheduler.cancel_all()
+            await kernel.set_params("identity", IdentityParams(owners=(ALICE,)))
+            await kernel.set_params("expression", ExpressionParams(murmur_chance=0, murmur_charged_chance=0))
+            await befriend(kernel, ALICE, soc.CLOSE)
+            await connect(kernel, ALICE, "Alice")
+            await mind.append([identity_c.LINKED.draft(handle="ext_42", person=ALICE)], emitter="identity",
+                              correlation="op", origin=Origin.EXTERNAL)
+            await chat(kernel, ALICE, ["J’ai oublié mon sac dans le train."])
+            await kernel.effects.drain()
+            await asyncio.sleep(3600)
+            row, = pool([("needs", Candidate(Kind.INITIATIVE, ALICE, nc.NEED_SOCIAL, 4, FrozenDict()))],
+                        arbitration(), lambda view: [])
+            future = kernel.lanes.submit(EpisodeRequest(kind=Kind.INITIATIVE, target=ALICE, reason=nc.NEED_SOCIAL,
+                                                       selected=row))
+            await asyncio.sleep(10)
+            # L'arrivée seule, sans lancer une réponse qui interromprait elle-même l'initiative.
+            incoming = rt.PERCEPTION_RECEIVED.draft(handle=who, channel="web", text=Content.of("Sac retrouvé !"))
+            await mind.append([incoming], emitter="runtime", correlation="suite", origin=Origin.EXTERNAL)
+            report = await future
+            await kernel.effects.drain()
+            assert report.outcome == expected, report
+            sent = [d for d in out.items if "retrouvé" in d.text]
+            assert bool(sent) is (expected == Outcome.DONE)
+            if expected == Outcome.SUPERSEDED:
+                assert "runtime.turn" in report.detail
+            else:
+                [call] = [c for c in llm.calls if c.role == "initiative"]
+                assert "Son dernier message" in call.system_volatile or any(
+                    "Son dernier message" in m.content for m in call.messages)
+        finally:
+            await kernel.stop()
+
+    run_virtual(clock, scenario)

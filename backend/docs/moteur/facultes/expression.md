@@ -7,13 +7,15 @@ ce qu'elle se répète, la seconde passe de l'autrice, le murmure et la livraiso
 |---|---|
 | Faculté | `faculties/expression/` (la carte de ses modules est dans son `__init__.py`) |
 | Balises | `faculties/expression/tags.py` |
-| Décisions | 0043, 0054, 0076, 0093, 0112, 0114, 0140, 0154, 0368, 0422 |
+| Décisions | 0043, 0054, 0076, 0093, 0112, 0114, 0140, 0154, 0368, 0422, 0423 |
 
 ## Les règles à ne pas casser
 
 - Le fil ordinaire garde aussi les confirmations des réponses et des initiatives libres, même sans sujet
   attesté. La relecture des entrées en matière fournit les extraits récemment transmis pour comparer le fond
   de ses récits (ADR 0422). Cette comparaison reste réservée au choix d'une initiative libre en privé.
+  La même lecture situe le dernier message reçu et sa réponse confirmée, sans recopier les mots de l’autre
+  ni déduire une réaction de la seule proximité de deux messages (ADR 0423).
 
 - Quand le canal accepte une initiative dont la relecture a établi le sujet, `expression.handed_over`
   en garde les deux références. Le canal web peut assurer la mise à disposition dans l’historique.

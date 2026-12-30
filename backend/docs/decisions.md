@@ -2,8 +2,6 @@
 
 Archives `backendv2/docs/adr/`.
 
-Dernière révision en date.
-
 **Numéros non attribués :** 0167, 0420.
 
 ## Journal et arbitrage
@@ -174,6 +172,7 @@ Dernière révision en date.
 - 0419 — Choisir un sujet et suivre ce qui en a été dit
 - 0421 — Le rythme demandé en privé
 - 0422 — Entre vos échanges
+- 0423 — À son écoute
 
 ## Buts, projets et atelier
 

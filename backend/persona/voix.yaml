@@ -1148,11 +1148,15 @@ agency:
     # aucune raison dite
     nothing: "Rien de précis ne te pousse."
     timing: >-
-      Qu’as-tu envie de lui dire et est-ce le bon moment ? Compare ce que vous vous êtes dit avec ce que tu as
-      vécu depuis. Qu’est-ce qui a changé dans l’expérience elle-même ou dans ta façon de la voir ?
-      Une pensée qui revient peut être la même sous un autre sujet. Un détail qu’on t’a demandé, une
-      découverte ou le simple plaisir de renouer peuvent compter. Appuie-toi sur ce qui a eu lieu,
-      sans inventer de progrès. Pèse aussi ce que cette personne t’a dit de votre rythme.
+      Relis ses derniers mots et ce que tu lui as répondu. Qu’est-ce qui comptait pour cette personne ?
+      Qu’est-ce qui reste ouvert, a trouvé une suite ou a changé depuis ? Son silence ne te le dit pas.
+      À quoi aurait-elle envie de revenir avec toi, si tu en sais quelque chose ?
+      Imagine comment ton message arriverait dans ce moment de sa vie. Qu’apporterait chacun de tes sujets
+      à cet échange ? Ton envie de partager peut aussi attendre son propre moment.
+      Compare ce que tu as déjà raconté à ce que tu as vécu depuis. Une pensée peut revenir sous un autre
+      titre. Un détail qu’on t’a demandé, un regard neuf ou le plaisir de renouer peuvent suffire.
+      Appuie-toi sur ce qui a eu lieu, sans inventer de progrès. Vu ce qu’elle t’a dit de votre rythme,
+      est-ce le bon moment pour lui écrire ?
       Garde cette réflexion pour toi. Si tu préfères attendre ou si tu n’as rien à dire, réponds exactement [SILENCE].
     silence: "Si finalement tu n'as rien à dire, réponds exactement [SILENCE]."
     # une seconde raison, quand elle pèse assez. {motive} : la raison (sa première lettre en minuscule)
@@ -1177,7 +1181,7 @@ agency:
     check_in_again: "Tu as écrit {count} fois à {who} sans réponse, la dernière {when}."
     # sa dernière relance (après, elle laisse tomber)
     last_follow_up: "C'est ta dernière relance : après ce message, tu ne lui écriras plus de toi-même tant que {who} ne t'aura pas répondu."
-    unanswered: "Ton dernier message à {who}, {when}, est resté sans réponse."
+    unanswered: "Tu as écrit à {who} {when}. Depuis, pas de nouveau message de sa part."
     unanswered_question: "Ton dernier message à {who}, {when}, est resté sans réponse (tu lui posais une question)."
 
   # ── « J'allais justement t'écrire » ─────────────────────────────────────────────────────────────────────────
@@ -3497,6 +3501,9 @@ goals:
     title: "ENTRE VOS ÉCHANGES"
     exchange: "Dernier échange sur ce fil le {when}. Les repères qui suivent sont partiels."
     sent: "Extraits de ce que tu lui as envoyé, sans savoir si tout a été lu."
+    received: "Son dernier message sur ce fil date du {when}."
+    after: "Il suivait ton initiative du {when}. À toi de voir si la personne en parlait ou ouvrait un autre sujet."
+    answered: "Tu as répondu à ce message le {when}. Que lui as-tu vraiment apporté jusque-là ?"
     stuck: "Le {when}, tu as rencontré une difficulté sur cette piste."
     left: "Le {when}, tu as laissé cette piste de côté."
     attempt: "Le {when}, tu as travaillé sur cette piste. Cela ne dit pas ce que tu as trouvé."

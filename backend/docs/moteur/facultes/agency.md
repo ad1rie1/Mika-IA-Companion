@@ -8,9 +8,13 @@ se raviser. Elle module les candidats que juge l'arbitre.
 | Faculté | `faculties/agency/` |
 | Contrat | `contracts/agency.py` (les motifs, déclarés une fois) |
 | Garde | `tests/architecture/test_initiative_reasons_are_classed.py` |
-| Décisions | 0033, 0044, 0047, 0048, 0054, 0058, 0094, 0115, 0118, 0150, 0154, 0405, 0418, 0421 |
+| Décisions | 0033, 0044, 0047, 0048, 0054, 0058, 0094, 0115, 0118, 0150, 0154, 0405, 0418, 0421, 0423 |
 
 ## Les règles à ne pas casser
+
+- **Le sens du dernier échange** (ADR 0423) reste à son appréciation. Avant une initiative libre,
+  elle peut mettre ses envies en regard de ce que la personne a confié, corrigé ou souhaité approfondir.
+  L’absence d’un nouveau message ne révèle pas ce que la personne attend d’elle.
 
 - **Le rythme que la personne a demandé** (ADR 0421) module une conversation libre, même sur un autre sujet.
   Une pause explicite encore valable la bloque. Les rappels dus, les alertes et les réponses restent disponibles.

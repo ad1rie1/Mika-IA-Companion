@@ -152,8 +152,11 @@ def _initiative_sources(frame: Frame, provenance: tuple[str, ...]) -> Guard | No
 
     thread = None
     if expression_c.EXCHANGE_PROVENANCE in provenance and frame.audience:
+        # Une précision peut arriver sur une autre adresse confirmée pendant la rédaction.
+        turns = tuple(rt.TURN((handle, None, None)) for handle in identity_c.thread_handles(frame, ep.target))
         thread = Guard("fil privé relu", reads=(identity_c.THREAD(ep.target), identity_c.PERSON(ep.target),
-                                               identity_c.DISCLOSURE((ep.target, frame.audience.channel, False))))
+                                               identity_c.DISCLOSURE((ep.target, frame.audience.channel, False)),
+                                               *turns))
     return combine(sources, thread, Guard("rythme encore actuel", predicate=valid))
 
 

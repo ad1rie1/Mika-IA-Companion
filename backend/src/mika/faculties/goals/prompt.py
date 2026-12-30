@@ -533,6 +533,14 @@ def _continuity(s: GoalsState, frame: Frame, enrich: Mapping[str, Any]) -> Secti
             and 0 < g.closed_at <= frame.now and audible(g, person, frame)):
         lines.append(phrase("goals.continuity.since", when=stamp(g.closed_at)) if g.closed_at > thread.through
                      else phrase("goals.continuity.earlier", when=stamp(g.closed_at)))
+    # Ses propres récits occupent déjà de la place. Revenir au tour de l'autre à la fin, sans
+    # recopier ses mots hors de leur rôle dans l'historique ni lui prêter une intention.
+    if turn := thread.received:
+        lines.append(phrase("goals.continuity.received", when=stamp(turn.at)))
+        if turn.after_initiative:
+            lines.append(phrase("goals.continuity.after", when=stamp(turn.after_initiative)))
+        if turn.answered_at:
+            lines.append(phrase("goals.continuity.answered", when=stamp(turn.answered_at)))
     if len(lines) == 1:
         return None
     return SectionBody("\n".join(lines), provenance=(expression_c.EXCHANGE_PROVENANCE,))
