@@ -506,6 +506,14 @@ class Reading(Payload):
     #: But qui a motivé cette lecture. Zéro hors séance de but, absent dans les anciens journaux.
     goal: int | None = None
 
+    def personal_document(self, *, rss: bool) -> bool:
+        """Article ou page étayant un bilan personnel et sa relecture. Le but se vérifie chez l'appelant."""
+        if self.asked_by or not self.ref or not self.excerpt or not self.excerpt.ref:
+            return False
+        if rss:
+            return self.depth == "article"
+        return self.depth == "page" and self.source == "mcp:web" and self.ref.startswith("read:")
+
 
 class Relayed(Payload):
     """Un message reçu par quelqu'un ailleurs que chez elle — sur son téléphone —, qu'elle lit parce que cette personne

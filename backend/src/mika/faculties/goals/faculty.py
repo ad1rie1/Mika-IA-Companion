@@ -823,11 +823,7 @@ def _read_for_herself(s: GoalsState, e, cx) -> GoalsState:
     g, d = s.goals.get(run.goal), e.data
     if d.goal is not None and d.goal != run.goal:
         return s
-    if g is None or not personal_research(g) or d.asked_by or not d.ref or not d.excerpt or not d.excerpt.ref:
-        return s
-    article = e.type == rss_c.READ and d.depth == "article"
-    page = e.type == mcp_c.CONSULTED and d.depth == "page" and d.source == "mcp:web" and d.ref.startswith("read:")
-    if not (article or page):
+    if g is None or not personal_research(g) or not d.personal_document(rss=e.type == rss_c.READ):
         return s
     key = reading_key(d.source, d.ref, d.document)
     if any(old == key for _, old in g.readings):

@@ -86,8 +86,12 @@ class Workshop:
             self.lines.append(phrase("self.inner.pending", text=quoted(neutral(texts[a.question]))))
         if result := a.comparison:
             # La voix peut reconsidérer son impression. Les productions restent dans l'atelier.
-            self.sketches.extend(texts[r] for r in (result.first, result.second, result.finding))
-            self.lines.append(phrase("self.inner.finding", text=quoted(neutral(texts[result.finding]))))
+            self.sketches.extend(texts[r] for r in result.private_refs())
+            finding = quoted(neutral(texts[result.finding]))
+            if isinstance(result, c.Study):
+                self.lines.append(phrase("self.inner.after_reading", text=finding))
+            else:
+                self.lines.append(phrase("self.inner.finding", text=finding))
 
     def copied(self, text: str) -> bool:
         """Filet contre une reprise littérale d'ébauche dans un champ qui sort de l'atelier."""
@@ -153,7 +157,8 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
     opening = (d.opening.ref or "") if prior and d.opening else ""
     question = (d.question.ref or "") if d.question else ""
     latest = c.AspirationRef(event.seq, d.aim.ref, sketch, opening, event.at, meta, d.lineage, d.about, history,
-                             question, event.at + d.delay * DAY if question else 0, prior.comparison if prior else None)
+                             question, event.at + d.delay * DAY if question else 0, prior.comparison if prior else None,
+                             documents=tuple(row for row in prior.documents if row[0] in history) if prior else ())
     return (latest, *others)
 
 

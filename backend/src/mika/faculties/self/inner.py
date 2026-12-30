@@ -734,7 +734,7 @@ def _retained(inner: Inner, keeper: str, frame: Frame, prior: c.TrialRef | None,
 # ── Quand elle l'écrit ────────────────────────────────────────────────────
 
 
-@SELF.process("self.confide", wake_on=[*STIRRING, memory_c.REINFORCED, c.COMPARED], catch_up=CatchUp.ONCE,
+@SELF.process("self.confide", wake_on=[*STIRRING, memory_c.REINFORCED, c.COMPARED, c.STUDIED], catch_up=CatchUp.ONCE,
               max_quantum_s=6 * 3600)
 class Confide:
     def __init__(self) -> None:

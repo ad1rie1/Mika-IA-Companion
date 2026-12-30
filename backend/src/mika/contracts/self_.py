@@ -312,22 +312,36 @@ class ExperimentStarted(Payload):
     question_ref: str
 
 
-class Compared(Payload):
-    """Deux productions privées et la relecture qui les confronte (ADR 0426)."""
+class ExperimentResult(Payload):
+    """La version de travail, les deux appels et ce que Mika décide de poursuivre en privé."""
 
     aspiration: int
     question_ref: str
     attempt: int
-    first: Content
-    second: Content
     author: VoiceProvenance
     voice: VoiceProvenance
-    passages: tuple[tuple[int, int], tuple[int, int]]
     finding: Content
     question: Content | None = None
     delay: int = Field(default=1, ge=1, le=90)
     drop: bool = False
     about: tuple[str, ...]
+
+
+class Compared(ExperimentResult):
+    """Deux productions privées et la relecture qui les confronte (ADR 0426)."""
+
+    first: Content
+    second: Content
+    passages: tuple[tuple[int, int], tuple[int, int]]
+
+
+class Studied(ExperimentResult):
+    """L'attente formulée avant de relire un passage local. Aucun double de l'article (ADR 0428)."""
+
+    expectation: Content
+    reading: int
+    document: int
+    passage: tuple[int, int]
 
 
 class Reconsidered(Payload):
@@ -483,6 +497,8 @@ INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=
 EXPERIMENT_STARTED = event_type("self.experiment_started", OWNER, ExperimentStarted)
 COMPARED = event_type("self.compared", OWNER, Compared, public=True,
                       content=("first", "second", "finding", "question"), subjects=("about",), authored=True)
+STUDIED = event_type("self.studied", OWNER, Studied, public=True,
+                     content=("expectation", "finding", "question"), subjects=("about",), authored=True)
 RECONSIDERED = event_type("self.reconsidered", OWNER, Reconsidered, public=True, content=("text",),
                           subjects=("about", "told_by"), authored=True)
 WOKE_WITH = event_type("self.woke_with", OWNER, WokeWith, public=True)
@@ -542,6 +558,21 @@ class Comparison:
     finding: str
     pending: bool = True
 
+    def private_refs(self) -> tuple[str, ...]:
+        return self.first, self.second, self.finding
+
+
+@dataclass(frozen=True, slots=True)
+class Study:
+    id: int
+    expectation: str
+    finding: str
+    reading: int
+    pending: bool = True
+
+    def private_refs(self) -> tuple[str, ...]:
+        return self.expectation, self.finding
+
 
 @dataclass(frozen=True, slots=True)
 class AspirationRef:
@@ -558,9 +589,11 @@ class AspirationRef:
     previous: tuple[int, ...] = ()
     question: str = ""
     due: int = 0
-    comparison: Comparison | None = None
+    comparison: Comparison | Study | None = None
     attempts: int = 0
     attempt: int = 0
+    #: Version et clé du document, sur la même fenêtre que les retours tardifs.
+    documents: tuple[tuple[int, int], ...] = ()
 
     def active(self, now: int) -> bool:
         return now < self.at + self.aim.days * DAY
@@ -568,7 +601,7 @@ class AspirationRef:
     def private_refs(self) -> tuple[str, ...]:
         refs = tuple(r for r in (self.ref, self.sketch, self.question) if r)
         if result := self.comparison:
-            return (*refs, result.first, result.second, result.finding)
+            return (*refs, *result.private_refs())
         return refs
 
     def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],

@@ -123,10 +123,11 @@ class SelfState:
 #: v29 : élans et réserves tirés du vécu avec sa propriétaire (ADR 0416).
 #: v30 : aspirations libres et leurs ébauches (ADR 0417).
 #: v31 : question et dernière comparaison privée d’une aspiration (ADR 0426).
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=31,
+#: v32 : relectures locales et documents déjà confrontés à une aspiration (ADR 0428).
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=32,
                retired_params=("achieved_knock",))
 SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.COMPARED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
-             c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN, c.EXPERIMENT_STARTED)
+             c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN, c.EXPERIMENT_STARTED, c.STUDIED)
 
 
 # Le jour vécu, à un seul endroit : ``days`` est le calendrier, ces enveloppes le lisent selon son rythme (lu chez

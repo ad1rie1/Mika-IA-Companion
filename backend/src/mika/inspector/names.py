@@ -72,6 +72,7 @@ CONTENT_FIELDS: dict[str, str] = {
     "sketch": "son ébauche privée",
     "first": "sa première variante",
     "second": "sa seconde variante",
+    "expectation": "son attente avant la relecture",
     "finding": "son impression provisoire",
     "opening": "ce qu’elle envisagerait de partager",
     "feeling": "ce qui l’attire et la retient",

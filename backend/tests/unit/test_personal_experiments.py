@@ -38,8 +38,11 @@ NEXT = "Est-ce le silence après ce bruit qui me touche ?"
 
 class Quiet(Workshop):
     asleep = busy = False
+    withdrawals = 0
 
     def get(self, key):
+        if key == mc.WITHDRAWAL_SEQ:
+            return self.withdrawals
         if key == body_c.SLEEP:
             return body_c.SleepPhase.REM if self.asleep else body_c.SleepPhase.AWAKE
         if key == rt.AWAITING:
@@ -60,11 +63,13 @@ def response(name, data):
     return LLMResponse("", tool_calls=(ToolCall("test", name, data),), stop="tool_use")
 
 
-async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=0):
+async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=0, withdraw=0):
     calls, events = [], []
 
     async def call(req):
         calls.append(req)
+        if withdraw == len(calls):
+            frame.withdrawals += 1
         if interrupt == len(calls):
             frame.works = ()
         name, = req.tools
@@ -91,8 +96,8 @@ async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=
 
 def apply(state, db, frame, data):
     refs = {}
-    for key in ("first", "second", "finding", "question"):
-        if content := getattr(data, key):
+    for key in ("first", "second", "expectation", "finding", "question"):
+        if content := getattr(data, key, None):
             ref = f"15.{key}"
             db.texts[ref] = content.text
             refs[key] = Content(ref=ref)

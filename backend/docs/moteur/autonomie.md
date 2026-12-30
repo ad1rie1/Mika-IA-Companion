@@ -7,7 +7,7 @@ Pour comprendre ce que Mika peut entreprendre seule, suivre l'origine du travail
 
 | Origine | Ce que Mika peut faire | Ce qui revient |
 |---|---|---|
-| Aspiration libre | Écrire deux variantes en privé et les comparer | Une impression étayée par deux extraits, une autre question ou un arrêt |
+| Aspiration libre | Écrire deux variantes, relire un extrait local ou s’abstenir | Une impression étayée, une autre question ou un arrêt |
 | Conversation | Repenser en silence à un sujet qui l'a intéressée | Une piste possible pour la nuit, sans découverte à annoncer |
 | Centre d'intérêt | Lire, poursuivre une question, suspendre une piste ou réviser son avis | Une observation documentée, parfois une préférence qui reste à confirmer |
 | Signal extérieur | Explorer une source admissible | Un bilan, éventuellement un projet |
@@ -43,17 +43,15 @@ Pour comprendre ce que Mika peut entreprendre seule, suivre l'origine du travail
    droit de partage et l'accusé du canal. Voir [l'expression](facultes/expression.md) et les ADR 0406,
    0422 et 0424.
 
-## La liaison encore absente
+## De la question privée à la relecture locale
 
-Une aspiration ne choisit aujourd'hui aucune lecture et ne crée aucun projet. Inversement, le résultat
-d'un projet ne désigne aucune version d'aspiration à réexaminer. La réussite générale de Mika ne dit
-pas si une action a répondu à une question précise.
+Le même atelier peut maintenant éprouver une attente sur une lecture antérieure (ADR 0428).
+Dans `faculties/self/studies.py`, les preuves du dernier bilan d'un intérêt disponible permettent de
+retrouver des titres dans le journal. Seul l'extrait choisi est présenté au second appel. Un passage
+vérifiable situe ce qui a compté pour Mika. Le récit intime reçoit son impression. Revoir la même
+page par un flux ou par le Web ne donne pas une seconde expérience au même fil.
 
-Pour éprouver cette liaison, commencer par une lecture locale déjà autorisée. Mika pourrait formuler
-ce qu'elle espère apprendre, choisir parmi les lectures accessibles ou s'abstenir. Garder la référence
-de l'aspiration et sa version du côté privé permettrait de comparer l'attente au résultat et d'écarter
-un retour devenu caduc. Une requête externe, un titre de projet ou un journal public ne devraient
-jamais recevoir la question intime par simple copie.
-
-Les cas décisifs sont une aspiration retirée en cours de travail, une même page relue, une demande
-faite pour autrui, un résultat décevant et une semaine où Mika décide de ne rien entreprendre.
+La référence privée va de l'aspiration vers la lecture. Le but d'origine et le document n'apprennent
+rien de cette question. L'atelier ne se sert d'aucune recherche en ligne et ne crée aucun projet.
+Le résultat d'un projet ne désigne encore aucune version d'aspiration à réexaminer. La réussite
+générale de Mika ne dit pas si une action a répondu à une question précise.

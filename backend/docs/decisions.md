@@ -177,6 +177,7 @@ Archives `backendv2/docs/adr/`.
 - 0425 — De la rédaction au partage
 - 0426 — Essais privés
 - 0427 — Autonomie
+- 0428 — Relire
 
 ## Buts et projets
 
@@ -307,7 +308,7 @@ Archives `backendv2/docs/adr/`.
 - 0395 — Par un relais, Mika interroge un appareil : HTTP, HTTPS, telnet, TCP
 - 0402 — Elle navigue dans le vrai Chrome de la personne
 
-## Fournisseurs de modèles
+## Modèles
 
 - 0026 — Claude Code comme moteur (la CLI, son login, un relais MCP)
 - 0072 — Claude Code : les outils d'un même message en un seul tour
