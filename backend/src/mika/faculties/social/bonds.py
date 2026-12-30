@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from mika.contracts import affect as affect_c
+from mika.contracts import expression as expression_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import runtime as rt
@@ -164,7 +165,7 @@ def _text(shift: Shift, name: str) -> str:
     return phrase("social.bonds.friends", name=name)
 
 
-@SOCIAL.process("social.bonds", wake_on=[rt.UTTERANCE, rt.PERCEPTION_RECEIVED],
+@SOCIAL.process("social.bonds", wake_on=[rt.UTTERANCE, expression_c.HANDED_OVER, rt.PERCEPTION_RECEIVED],
                 catch_up=CatchUp.ONCE, max_quantum_s=3600,
                 reads=[c.CIRCLE, c.CLOSENESS, identity_c.HANDLES, identity_c.IDENTITY, identity_c.IS_OWNER,
                        affect_c.REGARD, affect_c.HOSTILITY, affect_c.BOND, memory_c.HARD_TIMES])

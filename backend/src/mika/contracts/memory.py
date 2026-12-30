@@ -1260,6 +1260,7 @@ TOLD_TABLE = "memory_told"
 #: est aussi la ligne de sa réponse dans le fil, ``at``) : ce qu'elle a vraiment dit se juge à la lecture, sur sa
 #: réponse (ADR 0092) — le prompt montre, il ne dit pas.
 TOLD_LINES_TABLE = "memory_told_lines"
+PENDING_TELLINGS_TABLE = "memory_pending_tellings"
 
 # ── La porte (ADR 0077…) : ce que les autres facultés lisent de ce qu'elle sait ──
 #

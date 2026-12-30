@@ -15,6 +15,18 @@ ADDRESSED = "addressed"
 TOLD = "told"
 
 
+def passage(text: str, bounds: str) -> str:
+    """Retrouver une citation exacte dans les mots d'origine. Une annotation illisible n'atteste rien."""
+    start, _, stop = bounds.partition(":")
+    if not start.isdecimal() or not stop.isdecimal():
+        return ""
+    try:
+        begin, end = int(start), int(stop)
+    except ValueError:  # conversion refusée pour une suite de chiffres démesurée
+        return ""
+    return text[begin:end] if begin < end <= len(text) else ""
+
+
 class HandedOver(Payload):
     """Le transport a accepté cette parole. Aucune présomption de lecture."""
 

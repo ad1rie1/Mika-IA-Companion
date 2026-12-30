@@ -104,8 +104,7 @@ def reannotate(draft: str, annotations: Mapping[str, str], text: str) -> dict[st
         out[c.QUESTION_ANNOTATION] = "1"
     lie = annotations.get(c.LIE_ANNOTATION)
     if lie is not None:
-        start, _, end = lie.partition(":")
-        passage = draft[int(start):int(end)] if start.isdigit() and end.isdigit() else ""
+        passage = c.passage(draft, lie)
         span = (lied(text, passage) if passage.strip() else None) or (0, len(text))
         out[c.LIE_ANNOTATION] = f"{span[0]}:{span[1]}"
     return out

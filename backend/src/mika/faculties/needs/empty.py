@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from mika.contracts import body as body_c
+from mika.contracts import expression as expression_c
 from mika.contracts import identity as identity_c
 from mika.contracts import needs as c
 from mika.contracts import runtime as rt
@@ -36,7 +37,7 @@ def emptiness(s: NeedsState, now: int, p: NeedsParams, lonely: bool = False) -> 
 
 
 @NEEDS.process("needs.empty", wake_on=[rt.PERCEPTION_RECEIVED, rt.UTTERANCE, rt.EPISODE_STARTED, rt.EPISODE_ENDED,
-                                       c.FELT, *body_c.ALL],
+                                       expression_c.HANDED_OVER, c.FELT, *body_c.ALL],
                catch_up=CatchUp.SKIP, max_quantum_s=3600)
 class Empty:
     """Quatre heures sans rien : un vide ressenti à intervalles tant

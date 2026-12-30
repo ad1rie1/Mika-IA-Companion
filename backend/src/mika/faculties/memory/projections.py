@@ -62,6 +62,7 @@ from typing import Any
 
 from sqlalchemy import delete, func, or_, select, update
 
+from mika.contracts import expression as expression_c
 from mika.contracts import mcp as mcp_c
 from mika.contracts import memory as c
 from mika.contracts import rss as rss_c
@@ -88,6 +89,7 @@ from mika.faculties.memory.tables import (
     items,
     keys_json,
     keys_of,
+    pending_tellings,
     readings,
     refs,
     testimonies,
@@ -789,12 +791,12 @@ class Told:
 
     def create(self, sql: Sql, sfx: str) -> None:
         tt = told(sfx)
-        sql.create(tt, told_lines(sfx))
+        sql.create(tt, told_lines(sfx), pending_tellings(sfx))
         create_view(sql, f"{c.RETOLD_VIEW}{sfx}", select(tt.c.item, tt.c.handle, tt.c.at, tt.c.veiled))
 
     def drop(self, sql: Sql, sfx: str) -> None:
         drop_view(sql, f"{c.RETOLD_VIEW}{sfx}")
-        sql.drop(told(sfx), told_lines(sfx))
+        sql.drop(told(sfx), told_lines(sfx), pending_tellings(sfx))
 
     def apply(self, sql: Sql, events: Sequence[Any], sfx: str) -> None:
         it = items()
@@ -802,8 +804,23 @@ class Told:
         lines: list[tuple[int, str, int, int]] = []
         #: (élément, adresse) → la dernière fois que sa réponse l'a repris
         spoken: dict[tuple[int, str], int] = {}
+        pending = pending_tellings(sfx)
         for e in events:
             d = e.data
+            if e.type.name == expression_c.HANDED_OVER.name:
+                if not 0 < d.utterance < e.seq:
+                    continue
+                match = pending.c.utterance == d.utterance
+                confirmed = sql.query(select(pending.c.item, pending.c.handle).where(match))
+                if confirmed:
+                    self._write(sql, sfx, rows, lines, spoken)
+                    rows, lines, spoken = [], [], {}
+                    tt = told(sfx)
+                    for item, handle in confirmed:
+                        sql.execute(update(tt).where(tt.c.item == item, tt.c.handle == handle, tt.c.said_at < e.at)
+                                    .values(said_at=e.at))
+                    sql.execute(delete(pending).where(match))
+                continue
             if e.type.name == c.JOINED.name:
                 # d'abord ce qui précède la jointure dans ce lot : une reconstruction rejoue des centaines d'événements
                 # d'un coup, et la jointure lit la table
@@ -832,7 +849,12 @@ class Told:
             shown = sorted({n for n, *_ in (*cited, *veiled)})
             if said and shown:
                 texts = sql.query(select(it.c.id, it.c.text).where(it.c.id.in_(shown)))
-                spoken.update({(int(i), target): e.at for i, text in texts if retold(text or "", said)})
+                matches = [int(i) for i, text in texts if retold(text or "", said)]
+                if d.tracked:
+                    # La confidentialité s'applique dès l'exposition. Seul le récit attend son reçu.
+                    insert_ignore(sql, pending, [{"utterance": e.seq, "item": i, "handle": target} for i in matches])
+                else:
+                    spoken.update({(i, target): e.at for i in matches})
         self._write(sql, sfx, rows, lines, spoken)
 
     @staticmethod
@@ -877,11 +899,13 @@ class Told:
                          for h, (at, v, said) in both.items()], keys=["item", "handle"])
         got = sql.query(select(tl.c.handle, tl.c.utterance, tl.c.at).where(tl.c.item == drop))
         insert_ignore(sql, tl, [{"item": keep, "handle": h, "utterance": u, "at": at} for h, u, at in got])
+        pending = pending_tellings(sfx)
+        waiting = sql.query(select(pending.c.utterance, pending.c.handle).where(pending.c.item == drop))
+        insert_ignore(sql, pending, [{"utterance": u, "item": keep, "handle": h} for u, h in waiting])
 
     def forget(self, sql: Sql, subject: str, sfx: str) -> None:
-        tt, tl = told(sfx), told_lines(sfx)
-        sql.execute(delete(tt).where(tt.c.handle == handle_key(subject)))
-        sql.execute(delete(tl).where(tl.c.handle == handle_key(subject)))
+        for table in (told(sfx), told_lines(sfx), pending_tellings(sfx)):
+            sql.execute(delete(table).where(table.c.handle == handle_key(subject)))
 
 
 # v3 : ce qui n'appartient qu'à elle et à la personne (``between_us`` : un surnom, une blague à elles, ADR 0055)
@@ -923,8 +947,9 @@ MEMORY.projector(c.CHUNKS_TABLE, version=5, tier=Tier.T0, types=[rt.UTTERANCE])(
 # v6 : ce qu'elle a lu pour quelqu'un en conversation compte comme dit à qui l'a entendu (ADR 0110)
 # v7 : ``said_at``, la dernière fois que sa réponse l'a vraiment repris (ADR 0367)
 # v8 : une jointure garde de chacune la dernière fois et le nommé, même rejouée dans le lot des énoncés qu'elle reprend
-MEMORY.projector(c.TOLD_TABLE, version=8, tier=Tier.T0,
-                 types=[rt.UTTERANCE, c.JOINED, c.BELIEVED, c.ATTESTED])(Told)
+# v9 : les récits suivis datent de la première transmission, indépendamment de la fermeture des portes
+MEMORY.projector(c.TOLD_TABLE, version=9, tier=Tier.T0,
+                 types=[rt.UTTERANCE, expression_c.HANDED_OVER, c.JOINED, c.BELIEVED, c.ATTESTED])(Told)
 
 
 #: ce qu'une extraction remise à plus tard réécrit (``since`` : la première fois, gardée)

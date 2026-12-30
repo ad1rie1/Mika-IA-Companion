@@ -203,7 +203,8 @@ class MemoryState:
 #: v33 : versions des motivations lues avant la parole (ADR 0418).
 #: v34 : engagements en attente du transport (ADR 0419).
 #: v35 : la dernière demande de rythme reste attachée au retour qui la justifie.
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=35,
+#: v36 : les engagements et les mensonges du fil suivi attendent la transmission (ADR 0425).
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=36,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -267,12 +268,12 @@ def _uttered(s: MemoryState, e, cx) -> MemoryState:
         pid = keeping[0]
         if pid in s.promises and pid not in s.kept and pid not in s.forwarding:
             proof = d.annotation(expression_c.ADDRESSED)
-            if proof is None:  # journal antérieur à 0419
+            if proof is None and not d.tracked:  # journal antérieur à 0419
                 s = replace(s, kept=(*s.kept, pid))
             elif c.promise_of(proof) == pid:
                 s = replace(s, forwarding=s.forwarding.set(pid, e.seq))
-    if d.target and is_identifiable(d.target) and d.annotation(expression_c.LIE_ANNOTATION) is not None \
-            and e.seq not in s.lies:
+    if d.target and is_identifiable(d.target) and not d.tracked \
+            and d.annotation(expression_c.LIE_ANNOTATION) is not None and e.seq not in s.lies:
         s = replace(s, lies=(*s.lies, e.seq)[-LIES_KEPT:])  # un mensonge : il deviendra un souvenir
     if d.kind == Kind.REPLY and d.target and d.room is None and is_identifiable(d.target):
         declared = Declared.decode(d.annotation(expression_c.EMOTION_ANNOTATION))
@@ -281,6 +282,15 @@ def _uttered(s: MemoryState, e, cx) -> MemoryState:
             resolve, _ = identity_c.resolvers(cx.facts.get)
             s = _hard(s, resolve(d.target), e.at)
     return replace(s, last_message_at=e.at, chunks=s.chunks + (1 if d.target and d.reply_to else 0))
+
+
+@MEMORY.reducer(expression_c.HANDED_OVER, reads=[attention_c.OUTGOING])
+def _lie_transmitted(s: MemoryState, e, cx) -> MemoryState:
+    seq = e.data.utterance
+    msg = cx.facts.get(attention_c.OUTGOING(seq))
+    if not msg or not msg.lied or seq >= e.seq or seq in s.lies:
+        return s
+    return replace(s, lies=(*s.lies, seq)[-LIES_KEPT:])
 
 
 @MEMORY.reducer(expression_c.HANDED_OVER)

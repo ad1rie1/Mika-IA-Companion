@@ -8,6 +8,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict
 
+from mika.contracts import attention as attention_c
+from mika.contracts import expression as expression_c
 from mika.contracts import identity as identity_c
 from mika.contracts import runtime as rt
 from mika.contracts import transcript as c
@@ -79,10 +81,11 @@ class TranscriptState:
     withheld: FrozenDict[str, tuple[int, ...]] = field(default_factory=FrozenDict)
 
 
+#: v3 : le dernier contact suivi date de la prise en charge par le canal
 #: v2 : un résumé sait qui parlait (l'oubli de l'un l'efface) et ce qu'il tait ; un secret déclaré après coup le fait
 #: refaire (ADR 0082)
 TRANSCRIPT = Faculty("transcript", state=TranscriptState, init=lambda p: TranscriptState(), params=TranscriptParams,
-                     state_version=2)
+                     state_version=3)
 TRANSCRIPT.declare(c.COMPACTED, c.SUMMARY_RESET, c.JUDGED, c.STRAND_SET, c.EFFORT_SET)
 
 
@@ -143,12 +146,21 @@ def _received(s: TranscriptState, e, cx) -> TranscriptState:
 
 @TRANSCRIPT.reducer(rt.UTTERANCE)
 def _uttered(s: TranscriptState, e, cx) -> TranscriptState:
-    if not e.data.visible:
+    if not e.data.visible or e.data.tracked:
         return s
     s = replace(s, head=e.seq)
     if e.data.target:
         s = replace(s, last_to=s.last_to.set(e.data.target, e.at))
     return s
+
+
+@TRANSCRIPT.reducer(expression_c.HANDED_OVER, reads=[attention_c.OUTGOING])
+def _accepted(s: TranscriptState, e, cx) -> TranscriptState:
+    if not 0 < e.data.utterance < e.seq:
+        return s
+    # Le suivi des moments peut relire un envoi tardif même si la personne a repris la parole entre-temps.
+    msg = cx.facts.get(attention_c.OUTGOING(e.data.utterance))
+    return replace(s, head=e.seq, last_to=s.last_to.set(msg.address, e.at) if msg else s.last_to)
 
 
 @TRANSCRIPT.fact(c.LAST_FROM)

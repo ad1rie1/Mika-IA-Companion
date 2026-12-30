@@ -77,6 +77,7 @@ from mika.contracts import expression as expression_c
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
+from mika.contracts import needs as needs_c
 from mika.contracts import others as others_c
 from mika.contracts import presence as presence_c
 from mika.contracts import projects as projects_c
@@ -671,10 +672,11 @@ def derive(t: Temperament, overrides: Any = None) -> AttentionParams:
 #      lisait pour quelqu'un le dit ; une simple nouvelle n'attend pas de réponse (ADR 0384)
 #: v23 : motifs lus chez l'agence, annonces ordinaires espacées sans attendre de réponse (ADR 0405).
 #: v24 : attendre le reçu avant de prêter un silence à la personne (ADR 0424).
+#: v25 : suggestion abordée et regrets en attente du même reçu (ADR 0425).
 ATTENTION = Faculty("attention", state=AttentionState, init=lambda p: AttentionState(), params=AttentionParams,
                     # 21 : ce que lui fait un silence, le modèle le dit (``silence_felt``, ADR 0393)
                     # 22 : une source devenue une confidence laisse la pensée, fermée aux autres (ADR 0401)
-                    derive=derive, state_version=24,
+                    derive=derive, state_version=25,
                     retired_params=("marking_intensity", "marking_valence", "marking_min_intensity",
                                     "unanswered_felt", "unanswered_intensity"))
 #: les manques dont on retient la dernière pensée (les plus récents)
@@ -882,6 +884,10 @@ def _transmitted(s: AttentionState, msg: c.Outgoing, seq: int, at: int, cx: Any,
                       reply=msg.reply, seq=tracked, news=bool(agency_c.WAITS_FOR_AN_ANSWER.intersection(msg.reasons)))
     if not msg.service and s.glad.get(person, (0, at))[1] < at - p.exchange_spacing_us:
         s = replace(s, glad=s.glad.delete(person))
+    if msg.remorse > 0:
+        s = _remorse(s, person, msg.reply_to or seq, at, p, msg.remorse)
+    if msg.lied:
+        s = _lied(s, person or msg.address, seq, at, p)
     return s
 
 
@@ -916,25 +922,24 @@ def _uttered(s: AttentionState, e, cx) -> AttentionState:
     asked = d.annotation(expression_c.QUESTION_ANNOTATION) is not None
     reasons = intent.reasons if intent else frozenset()
     expects = bool(intent and intent.expects_reply(asked))
-    msg = c.Outgoing(person, d.target, d.channel or "", asked, d.kind == Kind.REPLY, expects,
-                     tuple(sorted(reasons)), d.sections, bool(intent and intent.service), bool(intent and not expects))
-    if d.tracked:
-        waiting = s.outgoing.set(e.seq, msg)
-        if len(waiting) > 64:  # file bornée même en cas de panne définitive
-            waiting = waiting.delete(min(waiting))
-        s = replace(s, outgoing=waiting)
-    else:
-        s = _transmitted(s, msg, e.seq, e.at, cx, private=d.room is None)
+    mentioned = needs_c.suggestions(d.provenance) if intent and d.annotation(needs_c.MENTIONED) else ()
+    felt = 0.0
     declared = Declared.decode(d.annotation(expression_c.EMOTION_ANNOTATION))
     if d.kind == Kind.REPLY and d.room is None and declared is not None and declared.emotion in HARSH \
             and declared.intensity >= p.remorse_from:
         # au cran de leur lien (ADR 0150) : une amie entière, une connaissance un peu, un troll rien
         felt = p.remorse_intensity * p.remorse_by_closeness.get(cx.facts.get(social_c.CLOSENESS(person)), 0.0)
-        if felt > 0:
-            s = _remorse(s, person, d.reply_to or e.seq, e.at, p, round(felt, 3))
-    if d.annotation(expression_c.LIE_ANNOTATION) is not None:
-        s = _lied(s, person or d.target, e.seq, e.at, p)
-    return s
+    msg = c.Outgoing(person=person, address=d.target, channel=d.channel or "", asked=asked, reply=d.kind == Kind.REPLY,
+                     expects=expects, reasons=tuple(sorted(reasons)), sections=d.sections,
+                     service=bool(intent and intent.service), due=bool(intent and not expects), mentioned=mentioned,
+                     lied=d.annotation(expression_c.LIE_ANNOTATION) is not None, remorse=round(felt, 3),
+                     reply_to=d.reply_to or 0)
+    if not d.tracked:
+        return _transmitted(s, msg, e.seq, e.at, cx, private=d.room is None)
+    waiting = s.outgoing.set(e.seq, msg)
+    if len(waiting) > 64:  # file bornée même en cas de panne définitive
+        waiting = waiting.delete(min(waiting))
+    return replace(s, outgoing=waiting)
 
 
 @ATTENTION.reducer(memory_c.REMEMBERED)

@@ -23,7 +23,7 @@ OWNER = "transcript"
 LAST_FROM = FactFamily("transcript.last_from", arg=str, type=int)
 #: Instant du dernier message qu'elle a envoyé à cette adresse (0 si jamais).
 LAST_TO = FactFamily("transcript.last_to", arg=str, type=int)
-#: Identifiant du dernier message du fil.
+#: Dernière activité du fil, prise en charge comprise.
 HEAD = FactKey("transcript.head", type=int)
 
 THREAD_TABLE = "thread"
@@ -68,6 +68,7 @@ def thread_table(sfx: str = "") -> Table:
         # Confirmation du transport. Une valeur absente ne dit rien sur la lecture.
         Column("handed_at", BigInteger),
         Column("handed_seq", BigInteger),
+        Column("tracked", Boolean),
         # Une parole protégée ne peut pas être reprise comme exemple ou récit ordinaire.
         Column("restricted", Boolean),
         Column("emotion", LongText),
@@ -81,10 +82,16 @@ def thread_table(sfx: str = "") -> Table:
         Column("verdict_note", LongText),
         Column("mode", LongText),
         Column("strand", Key(STRAND_MAX)),
+        Index(f"{name}_handed", "handed_seq"),
         Index(f"{name}_person", "person", "id"),
         Index(f"{name}_room", "room", "id"),
         Index(f"{name}_strand", "person", "strand", "id"),
     )
+
+
+def conveyed(t: Table) -> Any:
+    """Le fil vécu. Une parole suivie attend son reçu, les anciens journaux gardent leur sens."""
+    return t.c.tracked.is_not(True) | t.c.handed_seq.is_not(None)
 
 
 def thread_where(t: Table, *, handles: Sequence[str] = (), room: str | None = None,
@@ -102,7 +109,7 @@ def thread_where(t: Table, *, handles: Sequence[str] = (), room: str | None = No
     person = t.c.person == handles[0] if len(handles) == 1 else t.c.person.in_(list(handles))
     if strand:
         return (person, t.c.strand == strand)
-    return (person, t.c.room.is_(None), t.c.strand.is_(None))
+    return (person, t.c.room.is_(None), t.c.strand.is_(None), conveyed(t))
 
 
 @cache

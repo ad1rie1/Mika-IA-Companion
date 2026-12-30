@@ -10,6 +10,8 @@ from mika.contracts import expression as expression_c
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
+from mika.contracts import needs as needs_c
+from mika.contracts import self_ as self_c
 from mika.contracts import social as social_c
 from mika.kernel.frame import Frame
 from mika.kernel.text import fold
@@ -38,7 +40,7 @@ def on_topic(topic: str, said: str, name: str) -> bool:
 
 
 def _mentioned(frame: Frame, text: str, shown: tuple[str, ...], subject: str | None,
-               content: Callable[[Sequence[str]], Mapping[str, str]], told: str) -> str:
+               content: Callable[[Sequence[str]], Mapping[str, str]], told: str | None) -> str:
     """Ne pas empêcher un détour. Seuls les mots de la partie présentée peuvent attester le partage."""
     ep = frame.episode
     gid = goal_of(subject)
@@ -55,13 +57,10 @@ def _mentioned(frame: Frame, text: str, shown: tuple[str, ...], subject: str | N
         detail = detail.split(". ")[0]
     person = frame.get(identity_c.PERSON(ep.target))
     names = (frame.get(identity_c.IDENTITY(person)).name,)
-    if goals_c.DISCOVERY in agency_c.reasons_and_subject(ep.attrs)[0]:
+    if told is not None:
         # Une allusion au titre ne raconte pas la découverte. Elle juge elle-même ce qu'elle a dit,
         # et en cite les mots. Vérifier la citation sur la version finale et la partie du résultat autorisée.
-        begin, _, end = told.partition(":")
-        if not (begin.isdigit() and end.isdigit() and 0 <= int(begin) < int(end) <= len(text)):
-            return ""
-        passage = text[int(begin):int(end)]
+        passage = expression_c.passage(text, told)
         anchors = stems(detail) - stems(texts.get(title, "")) - stems(names[0] or "")
         return subject if anchors & stems(passage) else ""
     return subject if takes_up(f"{texts.get(title, '')} {detail}", text, names) else ""
@@ -81,8 +80,16 @@ def review(frame: Frame, text: str, shown: tuple[str, ...],
     reasons = set(raw)
     if not reasons & {goals_c.REMIND, memory_c.KEEP_PROMISE}:
         if reasons & goals_c.SHARES:
-            proof = _mentioned(frame, text, shown, subject, content, annotations.get(expression_c.TOLD, ""))
+            told = annotations.get(expression_c.TOLD, "") if goals_c.DISCOVERY in reasons else None
+            proof = _mentioned(frame, text, shown, subject, content, told)
             return {expression_c.ADDRESSED: proof}
+        # La suggestion effectivement affichée peut avoir changé depuis le début de la rédaction.
+        if refs := needs_c.suggestions(shown):
+            topic = content([refs[0]]).get(refs[0])
+            person = frame.get(identity_c.PERSON(ep.target))
+            names = (frame.get(identity_c.IDENTITY(person)).name, self_c.name_of(frame.get(self_c.PERSONA)))
+            if topic and takes_up(topic, text, names):
+                return {needs_c.MENTIONED: "1"}
         return ""
     person = frame.get(identity_c.PERSON(ep.target))
     ref = ""

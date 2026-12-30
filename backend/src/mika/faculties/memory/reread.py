@@ -659,10 +659,8 @@ async def _learned(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> li
     person = frame.get(identity_c.PERSON(ep.target)) if ep.target else None
     told: set[int] = set()
     if person:
-        handles = sorted({ep.target, person, *frame.get(identity_c.HANDLES(person))})
-        said = tb.told()
-        told = {int(i) for (i,) in store.query_mind(
-            select(said.c.item).where(said.c.handle.in_(sorted({tb.handle_key(h) for h in handles}))))}
+        handles = {ep.target, person, *frame.get(identity_c.HANDLES(person))}
+        told = set(tb.said_to(store, handles, read))
     memo: dict[str, str] = {}
     out: list[Learned] = []
     for item in sorted(items_by_id(store, sorted(read)).values(), key=lambda it: (-it.importance, -read[it.id][1])):

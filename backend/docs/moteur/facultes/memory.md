@@ -103,8 +103,8 @@ peut entendre.
   lien déclaré par la personne ou était là. Compte comme raconté ce que sa réponse a repris, pas ce que montrait son
   prompt.
 - **Montré ferme les portes, raconté se dit** (ADR 0367) : `memory_told` garde à part la dernière fois que sa
-  réponse a repris le fond d'un élément (`said_at`), et le rappel le lui dit pour qui est en face
-  (`recall.told_here`) — un fait vrai ou rien, en tête à tête, jamais pour ce que la personne sait déjà.
+  réponse a repris le fond d'un élément (`said_at`). Un récit suivi attend le reçu, même après fusion
+  (ADR 0425). Le rappel le signale en tête à tête, sauf pour ce que la personne sait déjà.
 - **Raconter sans nommer** (ADR 0091, `veiled.py`) : à qui n'a aucun lien connu, une version sans nom écrite par la
   relecture. Jamais pour un secret ni pour la vie de sa propriétaire, et seulement en réponse.
 - **D'où vient un secret** (ADR 0385, `secret_from`, `secrets.py`) : demandé, lu à un service, ou deviné. Seul un

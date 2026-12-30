@@ -7,14 +7,16 @@ qui lit sa persona. Son opératrice y règle aussi son avis, les fils de travail
 |---|---|
 | Faculté | `faculties/transcript/` (la carte de ses modules est dans son `__init__.py`) |
 | Contrat | `contracts/transcript.py` |
-| Décisions | 0113, 0153, 0164, 0285, 0287, 0369, 0422 |
+| Décisions | 0113, 0153, 0164, 0285, 0287, 0369, 0422, 0424, 0425 |
 
 ## Les règles à ne pas casser
 
 - La première confirmation du transport reste sur la ligne de la parole visible, sans autre copie de ses mots
   (ADR 0422). Son numéro dans le journal départage deux événements à la même heure.
   Le fil exclut des citations les paroles protégées, y compris les anecdotes sans nom (ADR 0424).
-  Une ancienne ligne peut ne pas avoir de confirmation. Une reconstruction respecte l’oubli.
+  L’archive garde les messages en attente. L’historique relu par Mika, ses exemples et les résumés
+  du fil privé attendent le reçu des messages suivis. Une ancienne ligne peut se relire sans reçu.
+  Une reconstruction respecte l’oubli (ADR 0425).
 
 - **Un message resté sans réponse le dit en mots** dans son repère (une panne, lu trop tard, un silence choisi),
   jamais par la cause technique.

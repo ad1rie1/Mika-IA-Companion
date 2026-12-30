@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
-from sqlalchemy import BigInteger, Column, Double, Index, PrimaryKeyConstraint, Table, and_, select
+from sqlalchemy import BigInteger, Column, Double, Index, PrimaryKeyConstraint, Table, and_, func, select
 from sqlalchemy.exc import DBAPIError
 
 from mika.contracts import memory as c
@@ -365,6 +365,15 @@ def told(sfx: str = "") -> Table:
     )
 
 
+def said_to(store: Any, handles: Iterable[str], wanted: Iterable[int]) -> dict[int, int]:
+    """Dates des récits effectifs à ces adresses. L'exposition seule reste réservée aux portes de confidentialité."""
+    tt = told()
+    query = (select(tt.c.item, func.max(tt.c.said_at))
+             .where(tt.c.item.in_(sorted(set(wanted))), tt.c.handle.in_(sorted({handle_key(h) for h in handles})),
+                    tt.c.said_at > 0).group_by(tt.c.item))
+    return {int(i): int(at) for i, at in store.query_mind(query)}
+
+
 @cache
 def told_lines(sfx: str = "") -> Table:
     """``memory_told_lines`` : chaque énoncé qui lui montrait un récit sans nom (ADR 0092)."""
@@ -377,6 +386,20 @@ def told_lines(sfx: str = "") -> Table:
         _int("at"),
         PrimaryKeyConstraint("item", "handle", "utterance", name=f"{name}_pk"),
         Index(f"{name}_handle", "handle", "at"),
+    )
+
+
+@cache
+def pending_tellings(sfx: str = "") -> Table:
+    """Références des récits dont le canal n'a pas encore confirmé la prise en charge, sans texte."""
+    name = f"{c.PENDING_TELLINGS_TABLE}{sfx}"
+    return projection_table(
+        name,
+        Column("utterance", BigInteger, nullable=False),
+        Column("item", BigInteger, nullable=False),
+        Column("handle", Key(HANDLE_MAX), nullable=False),
+        PrimaryKeyConstraint("utterance", "item", "handle", name=f"{name}_pk"),
+        Index(f"{name}_item", "item"),
     )
 
 
@@ -446,5 +469,5 @@ __all__ = [
     "CHANGES_TABLE", "CONTESTS_TABLE", "DEFERRED_TABLE", "READINGS_TABLE", "READING_COLUMNS", "REFS_TABLE",
     "TESTIMONIES_TABLE", "TESTIMONY_COLUMNS", "ITEM_COLUMNS",
     "IN_MAX", "about", "batches", "changes", "contests", "deferred", "feelings", "fingerprint", "forgets", "handle_key", "has_table", "item_columns", "items", "life", "prefixed", "readings",
-    "refs", "searched", "testimonies", "testimony_columns", "testimony_of", "told", "told_lines",
+    "pending_tellings", "refs", "said_to", "searched", "testimonies", "testimony_columns", "testimony_of", "told", "told_lines",
 ]

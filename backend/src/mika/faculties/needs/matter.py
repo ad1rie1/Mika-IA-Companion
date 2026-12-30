@@ -18,7 +18,6 @@ from mika.contracts import memory as memory_c
 from mika.contracts import needs as c
 from mika.contracts import presence as presence_c
 from mika.contracts import projects as projects_c
-from mika.contracts import runtime as rt
 from mika.contracts import self_ as self_c
 from mika.contracts import social as social_c
 from mika.faculties.needs.faculty import (
@@ -33,7 +32,6 @@ from mika.faculties.needs.faculty import (
 from mika.faculties.needs.params import NeedsParams, params
 from mika.kernel.arbitration import Anyone, Candidate, Modulation, RowView
 from mika.kernel.clock import local
-from mika.kernel.events import Draft
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
 from mika.kernel.language import COLON, quoted
@@ -45,7 +43,7 @@ from mika.vocab.lineage import admits
 from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import phrase, phrases
 from mika.vocab.privacy import Sensitivity, hearable
-from mika.vocab.words import elided, takes_up
+from mika.vocab.words import elided
 
 #: les pensées qui se partagent avec n'importe qui (anodines, sur personne) : un titre lu, un but où elle
 #: bloque, une croyance révisée
@@ -290,28 +288,6 @@ def _lead(m: c.Matter, frame: Frame, name: str) -> str:
 
 #: la provenance d'un rêve revenu dans ce qu'elle a dit (``dream:<n°>``) : ``self`` l'efface, il ne revient plus
 DREAM_PROVENANCE = "dream:"
-#: Une suggestion sur sa vie reste disponible tant qu'elle n'a pas été abordée.
-SUGGESTED = "suggested:"
-
-
-@NEEDS.interpret(rt.UTTERANCE)
-def _mentioned(s: NeedsState, frame: Frame, ev: Any, ports: Any) -> list[Draft[Any]]:
-    """Vérifier la suggestion réellement montrée, même si une autre l'a remplacée pendant la rédaction."""
-    d = ev.data
-    if d.kind != Kind.INITIATIVE or not d.visible or not d.target or not d.text.text:
-        return []
-    refs = tuple(r[len(SUGGESTED):] for r in d.provenance if r.startswith(SUGGESTED))
-    store = ports.get("store") if ports else None
-    if not refs or store is None:
-        return []
-    topic = store.content([refs[0]]).get(refs[0])
-    person = frame.get(identity_c.PERSON(d.target))
-    names = (frame.get(identity_c.IDENTITY(person)).name, self_c.name_of(frame.get(self_c.PERSONA)))
-    if not topic or not takes_up(topic, d.text.text, names):
-        return []
-    return [c.MATTER_MENTIONED.draft(refs=refs)]
-
-
 @NEEDS.section("matter", zone=Zone.VOLATILE, episodes=[Kind.INITIATIVE], trim_rank=60,
                title=phrase("needs.matter.title"),
                reads=[c.MATTER, identity_c.PERSON, identity_c.PRESUMED, identity_c.IDENTITY, self_c.DREAM_RESIDUE,
@@ -341,7 +317,7 @@ def _matter_section(s: NeedsState, frame: Frame, enrich: Mapping[str, Any]) -> S
     # une matière ne concerne que la personne en face, ou personne (anodin) : rien d'autrui à dire ici ; sa
     # provenance voyage dans l'énoncé (dite, elle ne resert pas) — un rêve dit ne revient pas non plus sous « CE QUE
     # TU AS RÊVÉ CETTE NUIT »
-    provenance = (f"{SUGGESTED}{m.ref}",) + ((f"{SUGGESTED}{m.key}",) if m.key else ())
+    provenance = (f"{c.SUGGESTED}{m.ref}",) + ((f"{c.SUGGESTED}{m.key}",) if m.key else ())
     dream = frame.get(self_c.DREAM_RESIDUE)
     if m.kind == c.DREAM_MATTER and dream is not None and dream.text_ref == m.ref:
         provenance += (f"{DREAM_PROVENANCE}{dream.id}",)

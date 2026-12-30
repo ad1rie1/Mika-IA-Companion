@@ -13,6 +13,7 @@ from mika.contracts import goals as gc
 from mika.contracts import memory as mc
 from mika.contracts import runtime as rt
 from mika.contracts import social as soc
+from mika.contracts import transcript as tc
 from mika.faculties.agency.commitments import review
 from mika.faculties.expression.faculty import ExpressionParams
 from mika.faculties.expression.tags import parse, reannotate
@@ -45,11 +46,14 @@ PERSON = "user_2"
 ])
 def test_a_detour_is_allowed_but_only_a_confirmed_disclosure_counts(tmp_path, said, mentioned, accepted, intervened):
     class Transport:
-        async def deliver(self, message):
-            return accepted
+        available = accepted
 
+        async def deliver(self, message):
+            return self.available
+
+    transport = Transport()
     kernel, clock, _, _ = build(tmp_path, lambda req: LLMResponse(said), start=at_paris(2026, 10, 6, 14, 0),
-                                ports={"delivery": Transport()})
+                                ports={"delivery": transport})
 
     async def scenario():
         await boot(kernel)
@@ -89,9 +93,12 @@ def test_a_detour_is_allowed_but_only_a_confirmed_disclosure_counts(tmp_path, sa
             assert final == said.split(" [RACONTÉ:")[0]
             line = Line(ev.seq, ev.at, "Mika", final)
             recalled = _her_lines(mind.store, Conversation("private", (), (line,)))
-            assert recalled.lines[0].decision is accepted
-            assert bool(recalled.lines[0].scopes) is (mentioned and accepted)
-            assert recalled.lines[0].voluntary is accepted
+            assert bool(recalled.lines) is accepted
+            assert bool(mind.frame().get(tc.LAST_TO(PERSON))) is accepted
+            assert bool(mind.frame().state("agency").initiatives) is accepted
+            if accepted:
+                assert recalled.lines[0].decision and recalled.lines[0].voluntary
+                assert bool(recalled.lines[0].scopes) is mentioned
             attention = mind.frame().state("attention")
             assert (ev.seq in attention.outgoing) is not accepted
             if not accepted:
@@ -103,9 +110,19 @@ def test_a_detour_is_allowed_but_only_a_confirmed_disclosure_counts(tmp_path, sa
                     received = rt.PERCEPTION_RECEIVED.draft(handle=PERSON, authenticated=True, channel="web",
                                                             text=Content.of("Mon train a du retard."))
                     await mind.append([received], emitter="runtime", correlation="train", origin=Origin.EXTERNAL)
-                await mind.append([ex.HANDED_OVER.draft(utterance=ev.seq, subject=tag)],
-                                  emitter="expression", correlation="retry", origin=Origin.KERNEL)
+                # Le transport se rétablit. La même parole repart par la file de sortie.
+                transport.available = True
+                await asyncio.sleep(10)
+                await kernel.effects.drain()
+                receipt, = mind.store.latest([ex.HANDED_OVER.name], 2)
+                assert mind.decode(receipt).data.utterance == ev.seq
+                assert mind.frame().state("goals").goals[gid].shared
+                if not intervened:
+                    assert mind.frame().state("needs").lonely_since == receipt.at > ev.at
                 assert ev.seq not in mind.frame().state("attention").outgoing
+                assert bool(mind.frame().get(tc.LAST_TO(PERSON))) is not intervened
+                assert mind.frame().get(tc.HEAD) > ev.seq
+                assert len(mind.frame().state("agency").initiatives) == int(not intervened)
                 assert mind.frame().state("attention").exchanges[PERSON].initiatives == int(not intervened)
                 assert mind.frame().state("social").contacts[PERSON].unanswered == int(not intervened)
                 assert (PERSON in mind.frame().state("others").awaiting) is not intervened
@@ -113,6 +130,11 @@ def test_a_detour_is_allowed_but_only_a_confirmed_disclosure_counts(tmp_path, sa
                                   emitter="expression", correlation="retry2", origin=Origin.KERNEL)
                 assert mind.frame().state("social").contacts[PERSON].unanswered == int(not intervened)
                 assert not _her_lines(mind.store, Conversation("private", (), (line,)), before=ev.seq + 1).lines[0].decision
+                assert len(mind.frame().state("agency").initiatives) == int(not intervened)
+                readers = ["agency", "attention", "needs", "social", "others", "transcript", "goals"]
+                before = [mind.frame().state(name) for name in readers]
+                await mind.rebuild(readers)
+                assert before == [mind.frame().state(name) for name in readers]
         finally:
             await kernel.stop()
 
@@ -137,16 +159,30 @@ def test_an_unseen_result_cannot_validate_a_share():
         assert proof == {ex.ADDRESSED: ""}
 
 
+@pytest.mark.parametrize("offsets", ["²:17", "0:100", "9:2", "0:9:17", "0:" + "9" * 5000])
+def test_an_invalid_disclosure_range_is_never_an_attestation(offsets):
+    args = {"subject": "goal:8", "reason": gc.DISCOVERY, "args": {"share": soc.FULL}}
+    frame = NS(episode=NS(attrs=args, target=PERSON),
+               get=lambda key: ("title", "result") if key == gc.SHARE_REFS(8) else NS(name="Alice"))
+    texts = {"title": "Le plumage des chouettes", "result": "Le vol est silencieux."}
+    assert review(frame, "C'est silencieux.", ("goal:8",), lambda _: texts, {ex.TOLD: offsets}) == {ex.ADDRESSED: ""}
+
+
 def test_promises_and_reminders_wait_for_their_exact_transport_receipt():
     pending = mc.PendingPromise(7, PERSON, 100, 1)
     promises = memory.MemoryState(promises=FrozenDict({7: pending}), keeping=FrozenDict({"c": (7, 1)}))
     goals = _set(GoalsState(running=FrozenDict({"c": Run(8, "remind")})),
                  Goal(8, gc.REMINDER, gc.USER, "title", 1, owner=PERSON))
 
-    def utterance(proof, shown):
-        d = NS(visible=True, target=None, kind=Kind.INITIATIVE, provenance=(shown,),
+    def utterance(proof, shown, tracked=True):
+        d = NS(visible=True, target=None, kind=Kind.INITIATIVE, provenance=(shown,), tracked=tracked,
                annotation={ex.ADDRESSED: proof}.get)
         return NS(seq=17, data=d, correlation="c", at=100)
+
+    for tracked in (False, True):
+        unverified = memory._uttered(promises, utterance(None, mc.provenance_of(7), tracked), None)
+        assert bool(unverified.kept) is not tracked
+        assert _uttered(goals, utterance(None, "goal:8", tracked), None).goals[8].delivered is not tracked
 
     promises = memory._uttered(promises, utterance("promise:7", mc.provenance_of(7)), None)
     goals = _uttered(goals, utterance("goal:8", "goal:8"), None)

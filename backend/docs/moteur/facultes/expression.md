@@ -7,7 +7,7 @@ ce qu'elle se répète, la seconde passe de l'autrice, le murmure et la livraiso
 |---|---|
 | Faculté | `faculties/expression/` (la carte de ses modules est dans son `__init__.py`) |
 | Balises | `faculties/expression/tags.py` |
-| Décisions | 0043, 0054, 0076, 0093, 0112, 0114, 0140, 0154, 0368, 0422, 0423 |
+| Décisions | 0043, 0054, 0076, 0093, 0112, 0114, 0140, 0154, 0368, 0422, 0423, 0424, 0425 |
 
 ## Les règles à ne pas casser
 
@@ -17,8 +17,8 @@ ce qu'elle se répète, la seconde passe de l'autrice, le murmure et la livraiso
   La même lecture situe le dernier message reçu et sa réponse confirmée, sans recopier les mots de l’autre
   ni déduire une réaction de la seule proximité de deux messages (ADR 0423).
 
-- Quand le canal accepte une initiative dont la relecture a établi le sujet, `expression.handed_over`
-  en garde les deux références. Le canal web peut assurer la mise à disposition dans l’historique.
+- Quand le canal accepte une parole privée suivie, `expression.handed_over` en garde la référence
+  et celle du sujet si la relecture l’a établi (ADR 0425). Le canal web peut assurer la mise à disposition dans l’historique.
   Aucune confirmation de lecture de la personne n’en découle (ADR 0419).
 
 - Les initiatives privées se comparent aussi entre elles sur le fil autorisé. Les réponses intermédiaires

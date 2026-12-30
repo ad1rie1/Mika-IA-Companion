@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from mika.contracts import attention as c
 from mika.contracts import body as body_c
+from mika.contracts import expression as expression_c
 from mika.contracts import identity as identity_c
 from mika.contracts import others as others_c
 from mika.contracts import presence as presence_c
@@ -119,7 +120,9 @@ def _lines(frame: Frame, store: Any, person: str, who: str, her: str) -> list[st
         return []
     t = transcript_c.thread_table()
     handles = list(frame.get(identity_c.HANDLES(person)) or (person,))
-    rows = store.query_mind(select(t.c.at, t.c.role, t.c.text).where(t.c.person.in_(handles), t.c.room.is_(None))
+    rows = store.query_mind(select(t.c.at, t.c.role, t.c.text)
+                            .where(*transcript_c.thread_where(t, handles=handles), t.c.mode.is_(None),
+                                   t.c.restricted.is_not(True))
                             .order_by(t.c.id.desc()).limit(LINES_SHOWN))
     tz = frame.env.tz_of(frame.root)
     return [phrase("attention.silence.line", when=when_fr(int(at), frame.now, tz), who=who if role == "user" else her,
@@ -172,7 +175,7 @@ def _usual(frame: Frame, person: str, who: str) -> list[str]:
 # ── Quand elle le ressent ─────────────────────────────────────────────────
 
 
-@ATTENTION.process("attention.silence", wake_on=[c.EXPECTATION_MISSED, rt.PERCEPTION_RECEIVED, rt.UTTERANCE,
+@ATTENTION.process("attention.silence", wake_on=[c.EXPECTATION_MISSED, rt.PERCEPTION_RECEIVED, rt.UTTERANCE, expression_c.HANDED_OVER,
                                                  *body_c.ALL, *presence_c.ALL],
                    catch_up=CatchUp.ONCE, max_quantum_s=1800)
 class Hush:

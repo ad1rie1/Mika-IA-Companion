@@ -146,8 +146,7 @@ class Compact:
                         continue  # déjà refait : un salon coincé ne retient pas les autres
                     return
             since = summary[0] if summary else 0
-            where = (t.c.room == room, t.c.id > since) if room else (
-                t.c.person == person, t.c.room.is_(None), t.c.id > since)
+            where = (*c.thread_where(t, handles=(person,), room=room), t.c.id > since)
             total = message_count(store, *where)
             if total <= p.compact_after:
                 continue

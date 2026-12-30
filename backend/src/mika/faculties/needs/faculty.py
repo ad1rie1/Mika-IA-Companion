@@ -10,7 +10,9 @@ from typing import Any
 
 from mika.contracts import affect as affect_c
 from mika.contracts import agency as agency_c
+from mika.contracts import attention as attention_c
 from mika.contracts import body as body_c
+from mika.contracts import expression as expression_c
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
@@ -104,8 +106,9 @@ class NeedsState:
 #: reconstruite depuis la genèse ; ses trois réglages sont retirés
 #: v9 : les services ne comblent plus la solitude et la pause suspend ses deux repères (ADR 0405).
 #: v10 : poids des réalisations et chemin unique des découvertes (ADR 0418).
+#: v11 : la compagnie et les suggestions suivent la transmission (ADR 0425).
 NEEDS = Faculty("needs", state=NeedsState, init=lambda p: NeedsState(), params=NeedsParams, derive=derive,
-                state_version=10, retired_params=("occupied_expression", "occupied_curiosity", "occupied_full_us"))
+                state_version=11, retired_params=("occupied_expression", "occupied_curiosity", "occupied_full_us"))
 NEEDS.declare(*c.ALL)
 
 #: Ce qui l'absorbe, sans vide : les séances où elle travaille dans son mode à elle (une exécution impersonnelle
@@ -116,7 +119,7 @@ URGES = frozenset({c.NEED_SOCIAL, c.NEED_EXPRESSION})
 #: des raisons qui ne disent pas de quoi parler (le seul fait que quelqu'un soit là, l'envie de discuter, la garde
 #: « elle s'est ravisée »)
 CONTENTLESS = frozenset({*URGES, social_c.CHAT, *agency_c.CARRIERS})
-#: la provenance d'une matière montrée dans une initiative (``matter:<référence>``) : dite, elle ne resert pas
+#: Ancienne provenance des matières, pour le rejeu des initiatives antérieures aux suggestions vérifiées.
 MATTER_PROVENANCE = "matter:"
 
 
@@ -291,6 +294,7 @@ def _used(s: NeedsState, refs: tuple[str, ...], at: int) -> NeedsState:
     return replace(s, used=used)
 
 
+# Les anciens journaux portaient cette preuve dans un événement séparé.
 @NEEDS.reducer(c.MATTER_MENTIONED)
 def _mentioned(s: NeedsState, e, cx) -> NeedsState:
     return _used(s, e.data.refs, e.at)
@@ -308,18 +312,31 @@ def _said(s: NeedsState, e, cx) -> NeedsState:
     if not d.visible or not d.target:
         return s
     s = with_anchors(s, e.at, p)
-    if d.kind == Kind.INITIATIVE:
-        if cx.facts.get(agency_c.INTENT(e.correlation)).service:
-            # Écrire l'occupe, la compagnie vient d'un échange. Aucun sujet personnel n'est consommé ici.
-            return replace(relieved(s, c.EXPRESSION, p.initiative_expression, e.at, p),
-                           idle_since=e.at, lonely_since=s.lonely_since or s.idle_since)
-        # Anciens journaux. Toutes les nouvelles suggestions attendent MATTER_MENTIONED.
-        s = _used(s, tuple(ref[len(MATTER_PROVENANCE):] for ref in d.provenance if ref.startswith(MATTER_PROVENANCE)),
-                  e.at)
-    s = relieved(s, c.SOCIAL, shared_factor(p.said_social, company_share(cx.facts.get, d.target, p)), e.at, p)
-    s = relieved(s, c.EXPRESSION, p.initiative_expression if d.kind == Kind.INITIATIVE else p.reply_expression,
-                 e.at, p)
-    return replace(s, idle_since=e.at, lonely_since=e.at)
+    initiative = d.kind == Kind.INITIATIVE
+    s = relieved(s, c.EXPRESSION, p.initiative_expression if initiative else p.reply_expression, e.at, p)
+    if d.tracked or (initiative and cx.facts.get(agency_c.INTENT(e.correlation)).service):
+        # Écrire l'occupe. La compagnie attend la transmission.
+        return replace(s, idle_since=e.at, lonely_since=s.lonely_since or s.idle_since)
+    if initiative:
+        refs = c.suggestions(d.provenance) if d.annotation(c.MENTIONED) else tuple(
+            ref[len(MATTER_PROVENANCE):] for ref in d.provenance if ref.startswith(MATTER_PROVENANCE))
+        s = _used(s, refs, e.at)
+    return _company(s, d.target, e.at, cx)
+
+
+@NEEDS.reducer(expression_c.HANDED_OVER, reads=[attention_c.OUTGOING, identity_c.PERSON, social_c.CLOSENESS,
+                                                social_c.WEIGHT, affect_c.HOSTILITY])
+def _accepted(s: NeedsState, e, cx) -> NeedsState:
+    msg = cx.facts.get(attention_c.OUTGOING(e.data.utterance))
+    if not msg or msg.service or e.data.utterance >= e.seq:
+        return s
+    return _company(_used(s, msg.mentioned, e.at), msg.address, e.at, cx)
+
+
+def _company(s: NeedsState, address: str, at: int, cx: Any) -> NeedsState:
+    p = params(cx.params)
+    s = relieved(s, c.SOCIAL, shared_factor(p.said_social, company_share(cx.facts.get, address, p)), at, p)
+    return replace(s, idle_since=at, lonely_since=at)
 
 
 @NEEDS.reducer(rt.EPISODE_STARTED)

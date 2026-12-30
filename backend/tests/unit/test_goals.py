@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import shutil
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -34,6 +35,7 @@ from mika.contracts import needs as needs_c
 from mika.contracts import projects as projects_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as self_c
+from mika.contracts import social as social_c
 from mika.faculties.agency import AgencyParams
 from mika.faculties.expression import ExpressionParams
 from mika.faculties.goals.faculty import Goal, GoalsParams, GoalsState, _closed, _set
@@ -862,15 +864,19 @@ def test_a_refused_done_is_not_a_verdict_and_the_step_can_still_conclude(tmp_pat
 @pytest.mark.parametrize("ending,counts,why", ENDINGS)
 @pytest.mark.parametrize("reason", [goals_c.SHARE, goals_c.DISCOVERY])
 def test_telling_what_she_finished_counts_only_real_tries(ending, counts, why, reason):
-    """Deux récits devancés (la personne écrit pendant qu'elle compose : le cas courant quand elle est active)
-    laissent le récit à faire ; deux silences choisis, non (``share_attempts`` = 2)."""
+    """Un résultat attendu compte ses essais. Une curiosité ne date que sa dernière occasion."""
     from mika.faculties.goals.faculty import Goal, GoalsState, _ended, _set, _started
 
     p = GoalsParams()
     done = Goal(id=1, kind=goals_c.EXPLORATION, authority=goals_c.SELF, title_ref="t", opened_at=0,
                 status=goals_c.ACHIEVED, notable=0.9, owner="user_1")
+    if reason == goals_c.DISCOVERY:
+        done = replace(done, owner="", origin=goals_c.FROM_INTEREST, bundles=("rss",))
     s = initiative_ends((_started, _ended), _set(GoalsState(), done), p, reason, goal_target(1), ending)
     attempts = s.goals[1].share_attempts
+    if reason == goals_c.DISCOVERY:
+        assert not attempts and bool(s.goals[1].offered_at) is counts, why
+        return
     assert attempts == (2 if counts else 0), why
     assert (attempts >= p.share_attempts) is counts  # plus proposable / toujours proposable
 
@@ -1024,7 +1030,7 @@ def test_discovery_recovers_after_several_missed_occasions(monkeypatch, outcome)
     from mika.kernel.arbitration import Anyone, Candidate
 
     def choice(discovery):
-        row, = pool([("goals", discovery), ("social", Candidate(Kind.INITIATIVE, "user_1", "present", 1)),
+        row, = pool([("goals", discovery), ("social", Candidate(Kind.INITIATIVE, "user_1", social_c.PRESENT_PERSON, 1)),
                      ("needs", Candidate(Kind.INITIATIVE, Anyone.ANY, needs_c.NEED_SOCIAL, 6)),
                      ("needs", Candidate(Kind.INITIATIVE, Anyone.ANY, needs_c.NEED_EXPRESSION, 3))],
                     arbitration(), lambda _: [])

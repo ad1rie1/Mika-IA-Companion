@@ -69,7 +69,7 @@ Archives `backendv2/docs/adr/`.
 - 0361 — Ce qu'elle pense des gens est à elle, et lui revient quand on les nomme
 - 0362 — Ce qu'un tiers lui apprend de dur sur quelqu'un lui donne envie de prendre de ses nouvelles
 - 0364 — Une situation se suit tant qu'on en parle ; un souvenir qui revient dit de quand il date
-- 0367 — Elle sait ce qu'elle a déjà raconté, et à qui
+- 0367 — À qui a-t-elle raconté quoi ?
 - 0370 — Ce qui lui revient dit ce qu'il en reste
 - 0371 — Une période se rappelle
 - 0365 — Ce qu'elle voit passer ailleurs peut la rendre jalouse
@@ -86,7 +86,7 @@ Archives `backendv2/docs/adr/`.
 - 0012 — La confiance se prouve ; le modèle ne peut que douter
 - 0035 — Qui parle, et ce qui lie : identité, propriété, lecture de l'autre, liens
 - 0075 — Un prénom se présume, il ne se relie pas
-- 0092 — Nommer exige un lien ; raconté, c'est dit ; ce qui se reconnaît
+- 0092 — Nommer et reconnaître
 - 0133 — Qui peut quoi : un moteur, des types de règles, une page
 - 0134 — Qui, par où, quand : deux portes, six sortes de tableaux
 - 0148 — Ce qu'un outil exige de qui est en face, il le déclare
@@ -141,7 +141,7 @@ Archives `backendv2/docs/adr/`.
 - 0095 — Chaque cause de ce qu'elle ressent se dit
 - 0096 — Une réflexion apaise, ce n'est pas un exploit
 - 0097 — Un but garde la filiation de la pensée d'où il est né
-- 0098 — Seule et désœuvrée, elle a une vie : s'occuper, un souvenir qui revient
+- 0098 — S’occuper et se souvenir
 - 0100 — La matrice de personnalité : des curseurs en familles, des profils, des précisions
 - 0107 — Les suites du parcours d'une émotion
 - 0118 — Relancer, c'est prendre de ses nouvelles
@@ -174,6 +174,7 @@ Archives `backendv2/docs/adr/`.
 - 0422 — Entre vos échanges
 - 0423 — À son écoute
 - 0424 — Du vécu à la réaction
+- 0425 — De la rédaction au partage
 
 ## Buts, projets et atelier
 

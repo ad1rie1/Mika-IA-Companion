@@ -47,6 +47,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from mika.contracts import expression as expression_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as c
 from mika.contracts import runtime as rt
@@ -246,7 +247,7 @@ def _told_about(s: MemoryState, frame: Frame, ev: Any, ports: Any) -> list[Draft
 # ── Ce qu'elle en a dit : relu après coup ─────────────────────────────────
 
 
-@MEMORY.process("memory.follow", wake_on=[rt.UTTERANCE, c.EVENT_NOTED, c.MOMENT_FOLLOWED],
+@MEMORY.process("memory.follow", wake_on=[rt.UTTERANCE, expression_c.HANDED_OVER, c.EVENT_NOTED, c.MOMENT_FOLLOWED],
                 catch_up=CatchUp.ONCE, max_quantum_s=600)
 class Follow:
     """Relit ce qu'elle a dit depuis la dernière fois : ce qui reprend un moment de la vie de la personne à qui
@@ -277,8 +278,12 @@ class Follow:
             return
         since = min(opens[e.id] for e in moments)
         t = transcript_c.thread_table()
+        # Le curseur suit la transmission, même si d'autres messages ont dépassé le brouillon entre-temps.
+        fresh = ((t.c.tracked.is_(True) & t.c.handed_seq.between(self.upto + 1, head))
+                 | (t.c.tracked.is_not(True) & t.c.id.between(self.upto + 1, head)))
         rows = store.query_mind(select(t.c.id, t.c.at, t.c.person, t.c.text, t.c.kind)
-                                .where(t.c.role == "assistant", t.c.id > self.upto, t.c.id <= head, t.c.at >= since)
+                                .where(fresh, t.c.role == "assistant", t.c.restricted.is_not(True), t.c.at >= since,
+                                       t.c.room.is_(None), t.c.strand.is_(None), t.c.mode.is_(None))
                                 .order_by(t.c.id))
         texts = store.content([e.text_ref for e in moments if e.text_ref])
         drafts: list[Draft[Any]] = []

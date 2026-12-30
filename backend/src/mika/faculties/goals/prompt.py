@@ -360,7 +360,9 @@ def exchange_of(store: Any, frame: Frame, person: str, until: int, public: bool)
     handles = list(frame.get(identity_c.HANDLES(person)) or (person,))
     t = transcript_c.thread_table()
     rows = store.query_mind(select(t.c.at, t.c.role, t.c.text, t.c.room)
-                            .where(t.c.person.in_(handles), t.c.at >= until - EXCHANGE_LOOKBACK, t.c.at <= until)
+                            .where(t.c.person.in_(handles), t.c.at >= until - EXCHANGE_LOOKBACK, t.c.at <= until,
+                                   transcript_c.conveyed(t), t.c.restricted.is_not(True), t.c.strand.is_(None),
+                                   t.c.mode.is_(None))
                             .order_by(t.c.id))
     rows = [r[:3] for r in rows if (r[3] is not None) == public]
     start = 0

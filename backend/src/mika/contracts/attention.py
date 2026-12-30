@@ -340,6 +340,10 @@ class Outgoing:
     sections: tuple[str, ...]
     service: bool
     due: bool
+    mentioned: tuple[str, ...] = ()
+    lied: bool = False
+    remorse: float = 0.0
+    reply_to: int = 0
 
 
 OUTGOING = FactFamily("attention.outgoing", arg=int, type=Outgoing)

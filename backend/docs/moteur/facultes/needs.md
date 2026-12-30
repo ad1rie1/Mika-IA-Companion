@@ -6,7 +6,7 @@ La compagnie, s'exprimer, apprendre ; le vide ressenti quand plus rien ne se pas
 |---|---|
 | Faculté | `faculties/needs/` |
 | Contrat | `contracts/needs.py` |
-| Décisions | 0047, 0094, 0098, 0150, 0160, 0360, 0401, 0418, 0422 |
+| Décisions | 0047, 0094, 0098, 0150, 0160, 0360, 0401, 0418, 0422, 0425 |
 
 ## Les règles à ne pas casser
 
@@ -27,8 +27,9 @@ La compagnie, s'exprimer, apprendre ; le vide ressenti quand plus rien ne se pas
   autorisées pour cette personne (ADR 0419). La proximité dans le temps départage les ex æquo.
   Une rêverie reste exclue. Un moment raconté par la personne peut concerner un proche (ADR 0360).
   Une confidence d’un tiers reste exclue.
-  Toute suggestion reste disponible tant que ses mots n'ont pas été repris dans une initiative visible
-  (`needs.matter_mentioned`, ADR 0404).
+  La relecture finale vérifie la suggestion réellement reprise. Écrire satisfait le besoin de s’exprimer.
+  En privé, le reçu du canal compte pour la compagnie et date la reprise de la suggestion (ADR 0425).
+  L’événement `needs.matter_mentioned` se relit dans les anciens journaux (ADR 0404).
 - **Le fait `needs.talk_drive`** donne les contributions de la compagnie et de l’expression, et leur
   somme rapportée à la capacité configurée. Une découverte en tient déjà compte dans `goals`.
   Elle ne rejoint jamais la liste des réalisations à proposer une seconde fois.

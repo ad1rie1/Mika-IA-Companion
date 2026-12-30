@@ -20,7 +20,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as c
@@ -132,10 +132,12 @@ def _told(store: Any, handles: tuple[str, ...], since: int, share: float) -> dic
         return {}
     out: dict[int, int] = {}
     lines, i, t = alias_of(told_lines(), "l"), alias_of(items(), "i"), alias_of(transcript_c.thread_table(), "t")
+    shared_at = case((t.c.tracked.is_(True), t.c.handed_at), else_=lines.c.at)
     for item, at, veiled, spoken in store.query_mind(
-            select(lines.c.item, lines.c.at, i.c.veiled, t.c.text)
-            .select_from(lines.join(i, i.c.id == lines.c.item).outerjoin(t, t.c.id == lines.c.utterance))
-            .where(lines.c.at >= since, lines.c.handle.in_(sorted({handle_key(h) for h in handles})))):
+            select(lines.c.item, shared_at, i.c.veiled, t.c.text)
+            .select_from(lines.join(i, i.c.id == lines.c.item).join(t, t.c.id == lines.c.utterance))
+            .where(transcript_c.conveyed(t), shared_at >= since,
+                   lines.c.handle.in_(sorted({handle_key(h) for h in handles})))):
         if veiled and echoed(spoken or "", veiled, share):
             out[int(item)] = max(out.get(int(item), 0), int(at))
     return out

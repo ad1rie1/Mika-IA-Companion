@@ -20,12 +20,14 @@ from mika.contracts import needs as nc
 from mika.contracts import runtime as rt
 from mika.contracts import social as soc
 from mika.contracts import transcript as tc
+from mika.faculties.attention.silence import _lines
 from mika.faculties.expression.faculty import ExpressionParams
 from mika.faculties.expression.habits import _own_openings, _own_words
 from mika.faculties.goals.faculty import Goal, GoalsState
-from mika.faculties.goals.prompt import _continuity
+from mika.faculties.goals.prompt import _continuity, exchange_of
 from mika.faculties.identity import IdentityParams
 from mika.faculties.transcript import Thread
+from mika.faculties.transcript.thread import private_thread, recent
 from mika.kernel.arbitration import Candidate, pool
 from mika.kernel.clock import DAY, HOUR, MINUTE, local
 from mika.kernel.episode import Outcome
@@ -126,6 +128,25 @@ async def test_only_confirmed_and_quotable_words_return_even_after_rebuilding_th
     assert await _own_words(None, Conversation(), {"store": db}) == ((LAST + 1, "Récit 1"), (LAST + 15, "Récit 15"))
     table.forget(db, ALICE, "")
     assert not (await _own_openings(None, Conversation(), {"store": db})).shared
+
+
+async def test_the_same_receipt_reaches_history_style_silence_and_exploration():
+    db, table, frame = SqlDB(), Thread(), Conversation()
+    table.create(db, "")
+    frame.env.tz_of = lambda _: UTC
+    frame.get = lambda ref: (ALICE,)
+    voice = VoiceProvenance(call_id="call", persona_hash="", role="initiative", model="fake")
+    sent = rt.UTTERANCE.draft(kind=Kind.INITIATIVE, text=Content.of("Le phare"), voice=voice,
+                              target=ALICE, channel="web", tracked=True)
+    table.apply(db, [event(sent, 1, LAST)], "")
+    assert recent(db, ALICE, 3)[0]["text"] == "Le phare"  # archive brute du transport
+    for received in (False, True):
+        if received:
+            table.apply(db, [event(ex.HANDED_OVER.draft(utterance=1), 2, LAST)], "")
+        assert bool(private_thread(db, (ALICE,), 3)) is received
+        assert bool(await _own_words(None, frame, {"store": db})) is received
+        assert bool(_lines(frame, db, ALICE, "Alice", "Mika")) is received
+        assert bool(exchange_of(db, frame, ALICE, LAST, False)) is received
 
 
 @pytest.mark.parametrize("confirmation_first", [False, True])

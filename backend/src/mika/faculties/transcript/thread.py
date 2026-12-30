@@ -50,10 +50,10 @@ class Thread:
         for e in events:
             if (row := _row(e)) is None:
                 continue
-            restricted = (e.type.name == rt.UTTERANCE.name
-                          and bool(e.data.floor or e.data.unkept or e.data.annotation(expression_c.LIE_ANNOTATION)
-                                   or any(p.startswith(memory_c.VEILED_PROVENANCE) for p in e.data.provenance)))
-            rows.append(dict(_stored(row), restricted=restricted))
+            hers = e.type.name == rt.UTTERANCE.name
+            restricted = hers and bool(e.data.floor or e.data.unkept or e.data.annotation(expression_c.LIE_ANNOTATION)
+                                       or any(p.startswith(memory_c.VEILED_PROVENANCE) for p in e.data.provenance))
+            rows.append(dict(_stored(row), restricted=restricted, tracked=hers and e.data.tracked))
         if rows:
             upsert(sql, t, rows, keys=["id"])
         # après les lignes : une fin ne laisse sans réponse que des messages reçus avant elle
@@ -159,6 +159,7 @@ def _left(d: rt.EpisodeEnded) -> list[tuple[str, int]]:
     return [(issue, int(seq)) for seq in seqs]
 
 
+#: version 13 : distinguer une parole en attente d'un message d'avant le suivi
 #: version 12 : ordre de la confirmation et exclusion des anecdotes sans nom (ADR 0424)
 #: version 11 : première prise en charge par le canal (ADR 0422)
 #: version 10 : ``folded`` déplie les ligatures (ADR 0212) ; version 9 : le fil de travail d'un message (``strand``,
@@ -170,7 +171,7 @@ def _left(d: rt.EpisodeEnded) -> list[tuple[str, int]]:
 #: console) ; version 3 : la colonne ``unanswered`` (pourquoi un message reçu est resté sans réponse), d'où les fins
 #: d'épisode ; version 2 : la colonne ``typed`` (ce que la personne a tapé, à part de ce que ses pièces jointes ont
 #: donné) — la table se reconstruit depuis le journal au premier démarrage
-TRANSCRIPT.projector(c.THREAD_TABLE, version=12, tier=Tier.T0,
+TRANSCRIPT.projector(c.THREAD_TABLE, version=13, tier=Tier.T0,
                      types=[rt.PERCEPTION_RECEIVED, rt.UTTERANCE, rt.EPISODE_ENDED, c.JUDGED,
                             expression_c.HANDED_OVER])(Thread)
 

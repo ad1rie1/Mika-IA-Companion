@@ -10,15 +10,19 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
+from mika.contracts import expression as ex
 from mika.contracts import memory as mc
 from mika.contracts import runtime as rt
 from mika.faculties.memory import tables as tb
 from mika.faculties.memory.faculty import MemoryState
-from mika.faculties.memory.projections import Told, retold, used
-from mika.faculties.memory.recall import Recall, Recalled, told_here
+from mika.faculties.memory.params import MemoryParams
+from mika.faculties.memory.projections import Chunks, Told, retold, used
+from mika.faculties.memory.recall import Recall, Recalled, _exchanges_for, told_here
 from mika.faculties.memory.recall_sections import _body, _self_said_section
+from mika.faculties.transcript import Thread
 from mika.kernel.clock import DAY
 from mika.kernel.events import Content, VoiceProvenance
+from mika.kernel.frame import Audience
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Verdict
 from tests.fixtures.memory import event
@@ -31,11 +35,11 @@ TOLD_IT = "Tu sais que Léa s'est cassé la jambe à Chamonix ?"
 RAMEN = "J'adore les ramens bien épicés"
 
 
-def says(target: str, text: str, *provenance: str) -> object:
+def says(target: str, text: str, *provenance: str, tracked: bool = False) -> object:
     """Une réponse visible à ``target``, dont le prompt montrait ``provenance``."""
     return rt.UTTERANCE.draft(kind="REPLY", text=Content.of(text), target=target, visible=True,
                               voice=VoiceProvenance(call_id="t", persona_hash="h", role="reply", model="m"),
-                              provenance=provenance)
+                              provenance=provenance, tracked=tracked)
 
 
 def told_rows(db: Store) -> list[tuple]:
@@ -67,6 +71,26 @@ def test_telling_takes_more_than_an_allusion():
     assert not retold("", "n'importe quoi") and not retold(SKI, "")
 
 
+async def test_a_past_exchange_found_by_date_still_needs_an_accepted_quotable_reply():
+    db = Store()
+    at = FRAME.now - DAY
+    question = rt.PERCEPTION_RECEIVED.draft(handle=ALICE, text=Content.of("Que devient Léa après le ski ?"),
+                                             channel="web")
+    Thread().apply(db, [event(question, 48, at)], "")
+    for seq, provenance in ((49, ("veiled:5",)), (50, ())):
+        reply = says(ALICE, TOLD_IT, *provenance, tracked=True)
+        line = event(reply, seq, at)
+        line.data = line.data.model_copy(update={"reply_to": 48})
+        Thread().apply(db, [line], "")
+        Chunks().apply(db, [line], "")
+    for receipt in (None, 49, 50):
+        if receipt:
+            Thread().apply(db, [event(ex.HANDED_OVER.draft(utterance=receipt), receipt + 10, at)], "")
+        exchanges = await _exchanges_for(FRAME, db, None, "On a dit quoi hier ?", "",
+                                         Audience(person=ALICE, private_ok=False), MemoryParams())
+        assert [x.id for x in exchanges] == ([50] if receipt == 50 else [])
+
+
 def test_the_register_keeps_when_she_really_told_it_apart_from_when_it_was_shown():
     db = Store()
     ski(db)
@@ -82,6 +106,37 @@ def test_the_register_keeps_when_she_really_told_it_apart_from_when_it_was_shown
     # à Bob, elle ne l'a jamais raconté : sa ligne est à part
     Told().apply(db, [event(says(BOB, "Salut Bob", "memory:5"), 53, 4 * DAY)], "")
     assert told_rows(db) == [(5, ALICE, 3 * DAY, 2 * DAY), (5, BOB, 4 * DAY, 0)]
+
+
+def test_tracked_tellings_close_the_door_immediately_but_only_the_exact_receipt_counts_once():
+    db = Store()
+    ski(db)
+    register = Told()
+    register.apply(db, [event(says(ALICE, TOLD_IT, "memory:5", tracked=True), 50, DAY),
+                        event(says(BOB, TOLD_IT, "memory:5", tracked=True), 51, DAY),
+                        event(says(ALICE, "D'accord.", "memory:5", tracked=True), 52, 2 * DAY),
+                        event(ex.HANDED_OVER.draft(utterance=52), 53, 2 * DAY)], "")
+    assert told_rows(db) == [(5, ALICE, 2 * DAY, 0), (5, BOB, DAY, 0)]
+    register.forget(db, BOB, "")
+    register.apply(db, [event(ex.HANDED_OVER.draft(utterance=seq), i + 54, i * DAY)
+                        for i, seq in enumerate((50, 51, 50), 3)], "")
+    assert told_rows(db) == [(5, ALICE, 2 * DAY, 3 * DAY)]
+    assert not db.query(select(tb.pending_tellings()))
+
+
+def test_a_confirmation_after_a_merge_reaches_the_kept_memory_live_and_in_replay():
+    history = [event(says(ALICE, TOLD_IT, "memory:6", tracked=True), 51, DAY),
+               event(mc.JOINED.draft(night="2026-10-08", pairs=((5, 6),)), 60, 2 * DAY),
+               event(ex.HANDED_OVER.draft(utterance=51), 61, 3 * DAY),
+               event(says(ALICE, "D'accord.", "memory:5", tracked=True), 62, 4 * DAY)]
+    for batches in ([history], [[e] for e in history]):
+        db = Store()
+        ski(db, 5)
+        ski(db, 6)
+        for batch in batches:
+            Told().apply(db, batch, "")
+        assert (5, ALICE, 4 * DAY, 3 * DAY) in told_rows(db)
+        assert not db.query(select(tb.pending_tellings()))
 
 
 def test_what_she_told_of_a_joined_belief_follows_the_one_kept():

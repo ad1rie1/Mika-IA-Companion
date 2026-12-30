@@ -440,7 +440,7 @@ def curious_today(s: GoalsState, day: str, local_date: Any) -> int:
 #: v9 : refus de partager une découverte conservé à la clôture (ADR 0418).
 #: v10 : séparation entre parole et prise en charge par le canal (ADR 0419).
 GOALS = Faculty("goals", state=GoalsState, init=lambda p: GoalsState(), params=GoalsParams, derive=derive,
-                state_version=11,  # activité attestée et dernière occasion de raconter (ADR 0424)
+                state_version=12,  # aucune parole suivie ne vaut preuve sans annotation (ADR 0424)
                 # les réglages des projets, quand ils étaient des buts (ADR 0031) : d'anciens journaux les portent
                 retired_params=("project_spacing_us", "project_steps", "project_evidence"))
 GOALS.declare(*c.ALL)
@@ -756,7 +756,7 @@ def _uttered(s: GoalsState, e, cx) -> GoalsState:
         return s
     proof = e.data.annotation(expression_c.ADDRESSED)
     ref = goal_target(g.id)
-    if proof is None:  # avant 0419, aucun accusé de transport ne suivait ces écritures
+    if proof is None and not e.data.tracked:  # avant 0419, aucun accusé de transport ne suivait ces écritures
         if run.purpose == "remind" and ref in e.data.provenance:
             return _set(s, replace(g, delivered=True))
         if run.purpose == "share":

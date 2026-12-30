@@ -47,15 +47,10 @@ def clip(text: str, limit: int = QUOTE_MAX) -> str:
 
 def false_part(text: str, span: str | None) -> str:
     """Le passage faux (``début:fin`` de l'annotation) ; toute la réponse si la place est illisible."""
-    try:
-        start, end = (int(v) for v in (span or "").split(":"))
-    except ValueError:
-        return text
-    part = text[max(0, start):max(0, end)].strip()
-    return part or text
+    return expression_c.passage(text, span or "").strip() or text
 
 
-@MEMORY.process("memory.lies", wake_on=[rt.UTTERANCE, c.REMEMBERED], catch_up=CatchUp.ONCE,
+@MEMORY.process("memory.lies", wake_on=[rt.UTTERANCE, expression_c.HANDED_OVER, c.REMEMBERED], catch_up=CatchUp.ONCE,
                 max_quantum_s=600)
 class Lies:
     def __init__(self) -> None:
@@ -91,7 +86,7 @@ class Lies:
         handle = data.get("target")
         ref = (data.get("text") or {}).get("ref")
         said = store.content([ref]).get(ref) if ref else None
-        if not handle or not said:
+        if not handle or not said or data.get("unkept"):
             return None
         span = next((v for k, v in data.get("annotations") or () if k == expression_c.LIE_ANNOTATION), None)
         said = clip(false_part(said, span))

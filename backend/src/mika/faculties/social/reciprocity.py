@@ -26,6 +26,7 @@ from typing import Any
 
 from mika.contracts import agency as agency_c
 from mika.contracts import attention as attention_c
+from mika.contracts import expression as expression_c
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
@@ -66,7 +67,7 @@ def _due(s: SocialState, frame: Frame, p: Any) -> list[str]:
     return out
 
 
-@SOCIAL.process("social.reciprocity", wake_on=[rt.UTTERANCE], catch_up=CatchUp.ONCE,
+@SOCIAL.process("social.reciprocity", wake_on=[rt.UTTERANCE, expression_c.HANDED_OVER], catch_up=CatchUp.ONCE,
                 max_quantum_s=3600, reads=[memory_c.HARD_TIMES])
 class Notice:
     """Elle remarque que c'est toujours elle qui écrit (une pensée, par l'attention)."""

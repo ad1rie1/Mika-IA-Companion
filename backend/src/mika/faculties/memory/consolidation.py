@@ -136,7 +136,8 @@ class Consolidate:
                           about=tuple(json.loads(about)), detail=Content.of("reprise", level=3)))
             tasks.extend((conv, attempts) for conv in _conversations(frame, retry_rows, state, directory,
                                                                      aside=json.loads(aside)))
-        tasks = [(_her_lines(store, conv), attempts) for conv, attempts in tasks]
+        # Le point de contrôle avance aussi sur les brouillons, sans les confier à l'extraction.
+        tasks = [(heard, attempts) for conv, attempts in tasks if (heard := _her_lines(store, conv)).lines]
         vectors = ctx.ports.get("vectors")
         rooms = self._rooms(frame, store) if tasks else {}
         failed = False
@@ -303,7 +304,10 @@ def _previous(frame: Frame, store: Any, conv: Conversation, her: str) -> Line | 
     if role != "assistant" or mode or strand or not text:
         return None
     line = Line(int(seq), int(at), her, text, decision=False)
-    prev, = _her_lines(store, replace(conv, lines=(line,)), before=first.seq).lines
+    lines = _her_lines(store, replace(conv, lines=(line,)), before=first.seq).lines
+    if not lines:
+        return None
+    prev, = lines
     if not prev.decision or prev.unkept or prev.floor or prev.lie or prev.veiled:
         return None
     return prev
@@ -327,7 +331,8 @@ def _her_lines(store: Any, conv: Conversation, *, before: int = 0) -> Conversati
     decisions = {seq for seq, d in said.items() if d.get("kind") in (Kind.REPLY, Kind.INITIATIVE)
                  and d.get("visible", True) and not any(d.get(k) for k in ("room", "mode", "strand", "attachments"))}
     # Même à heure égale, une confirmation après la réaction ne lui donne pas de cause rétroactive.
-    tracked = {seq for seq in decisions if said[seq].get("tracked")}
+    tracked = {seq for seq, d in said.items() if d.get("tracked")}
+    pending: set[int] = set()
     if tracked:
         t = transcript_c.thread_table()
         receipts = dict(store.query_mind(select(t.c.id, t.c.handed_seq).where(t.c.id.in_(tracked))))
@@ -335,9 +340,12 @@ def _her_lines(store: Any, conv: Conversation, *, before: int = 0) -> Conversati
         for line in reversed(conv.lines):
             if line.seq in tracked:
                 confirmed = receipts.get(line.seq)
-                if not confirmed or (following and confirmed >= following):
+                if not confirmed:
+                    pending.add(line.seq)
+                elif following and confirmed >= following:
                     decisions.discard(line.seq)
             following = line.seq
+    decisions -= pending
     sent = {seq: events[seq].correlation for seq in decisions if said[seq]["kind"] == Kind.INITIATIVE
             and events[seq].correlation}
     scopes = {}
@@ -398,7 +406,7 @@ def _her_lines(store: Any, conv: Conversation, *, before: int = 0) -> Conversati
                 unkept=ln.seq in unkept, floor=floors.get(ln.seq, 0))
         if ln.person is None
         else replace(ln, unkept=ln.seq in unkept, floor=floors.get(ln.seq, 0))
-        if ln.seq in unkept or ln.seq in floors else ln for ln in conv.lines))
+        if ln.seq in unkept or ln.seq in floors else ln for ln in conv.lines if ln.seq not in pending))
 
 
 def _near(conv: Conversation, rooms: Mapping[str, set[str]]) -> tuple[str, ...]:

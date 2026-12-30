@@ -20,6 +20,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from mika.app.composition import arbitration
+from mika.contracts import expression as ex
 from mika.contracts import memory as memory_c
 from mika.contracts import others as others_c
 from mika.contracts import runtime as rt
@@ -41,9 +42,10 @@ from mika.faculties.memory.params import MemoryParams
 from mika.faculties.memory.speakers import People
 from mika.faculties.needs import NeedsParams
 from mika.faculties.others.initiative import _cheer, _follow_up
+from mika.faculties.transcript import Thread
 from mika.kernel.arbitration import pool
 from mika.kernel.clock import DAY, HOUR, US
-from mika.kernel.events import Content, Origin
+from mika.kernel.events import Content, Origin, VoiceProvenance
 from mika.kernel.guards import check, combine
 from mika.ports.llm import LLMResponse, ToolCall
 from mika.sim.clock import run_virtual
@@ -413,12 +415,43 @@ WEB = "web_ab12cd"
 class _Linked(Frame):
     """Un cadre où l'adresse ``web_…`` a été reliée à Alice depuis qu'un moment y a été noté."""
 
+    head = 10001
+
     def get(self, key):
         if key.name == "identity.person" and key.arg == WEB:
             return "user_2"
         if key.name == "transcript.head":
-            return 10001
+            return self.head
         return super().get(key)
+
+
+async def test_a_delayed_delivery_follows_the_moment_once_even_after_the_cursor_passed_the_draft():
+    frame, db, follow = _Linked(), Store(), Follow()
+    subject = "son rendez-vous au garage"
+    state = _noted(MemoryState(), _event(_note(subject, FRAME.now - HOUR), 1, FRAME.now - DAY), CX)
+    db.texts[f"{subject}.ref"] = subject
+    emitted = []
+
+    async def emit(*drafts, **_kw):
+        emitted.extend(drafts)
+
+    ctx = NS(frame=frame, state=state, ports={"store": db}, emit=emit)
+    draft = rt.UTTERANCE.draft(kind="INITIATIVE", text=Content.of("Ton rendez-vous au garage est fini ?"),
+                               target="user_2", tracked=True,
+                               voice=VoiceProvenance(call_id="t", persona_hash="h", role="initiative", model="m"))
+    protected = draft.data.model_copy(update={"provenance": ("veiled:3",)})
+    Thread().apply(db, [_event(draft, 71, FRAME.now), NS(type=draft.type, data=protected, seq=72, at=FRAME.now),
+                        _event(ex.HANDED_OVER.draft(utterance=72), 73, FRAME.now)], "")
+    await follow.run(ctx)
+    assert not emitted
+    for seq in (10002, 10003):
+        frame.head = seq
+        Thread().apply(db, [_event(ex.HANDED_OVER.draft(utterance=71), seq, FRAME.now)], "")
+        assert follow.next_due(state, frame, None) == frame.now
+        await follow.run(ctx)
+        assert [d.data.action for d in emitted] == [71]
+        assert follow.next_due(state, frame, None) is None
+    db.conn.close()
 
 
 @pytest.mark.parametrize("message, expected", [

@@ -235,7 +235,7 @@ def derive(t: Temperament, overrides: Any = None) -> AgencyParams:
 
 AGENCY = Faculty("agency", state=AgencyState, init=lambda p: AgencyState(), params=AgencyParams, derive=derive,
                  # 6 : le tirage de la relance est daté, pour garder les plus récents (audit du 2026-10-26)
-                 state_version=6)
+                 state_version=7)  # la prise de parole suivie date du reçu
 #: les adresses dont on garde les hésitations, au plus
 HESITATIONS_KEPT = 64
 #: les adresses dont on garde le délai tiré de la prochaine relance, au plus (les plus récentes)
@@ -251,13 +251,6 @@ def _uncounted(reasons: Any) -> bool:
     parole » — ni le plafond ni la période réfractaire ne s'y appliquent
     (``c.NOT_SPEAKING_UP``)."""
     return bool(c.NOT_SPEAKING_UP & set(reasons))
-
-
-def _spoke_up(reasons: Any) -> bool:
-    """Une initiative dite qui a pris la parole (``c.spoke_up``) compte au plafond du jour et ouvre la période
-    réfractaire de base. La ligne, elle, passe comme une salutation (``_uncounted``) — sauf vers qui ne lui a pas
-    répondu (``_greets_the_silent``)."""
-    return c.spoke_up(reasons)
 
 
 def murmur_reason(reason: str) -> tuple[str, str]:
@@ -320,19 +313,31 @@ def _said(s: AgencyState, e, cx) -> AgencyState:
         if tag == expression_c.MURMUR_ADRIFT and target:
             return replace(s, renounced=s.renounced.set(target, e.at), hesitated_at=e.at)
         return s
-    if not d.visible or not _spoke_up(reason.split(",")):
+    if not d.visible or d.tracked or not c.spoke_up(reason.split(",")):
         return s
-    if d.target and d.target in s.hesitations:
-        s = replace(s, hesitations=s.hesitations.delete(d.target))  # elle a fini par lui écrire : tout repart
+    return _counted(s, d.target, e.at, cx)
+
+
+@AGENCY.reducer(expression_c.HANDED_OVER, reads=[attention_c.OUTGOING])
+def _accepted(s: AgencyState, e, cx) -> AgencyState:
+    msg = cx.facts.get(attention_c.OUTGOING(e.data.utterance))
+    if not msg or msg.reply or e.data.utterance >= e.seq or not c.spoke_up(msg.reasons):
+        return s
+    return _counted(s, msg.address, e.at, cx)
+
+
+def _counted(s: AgencyState, target: str | None, at: int, cx: Any) -> AgencyState:
+    if target and target in s.hesitations:
+        s = replace(s, hesitations=s.hesitations.delete(target))  # elle a fini par lui écrire : tout repart
     p = params(cx.params)
-    kept = tuple(t for t in s.initiatives if e.at - t < DAY)
+    kept = tuple(t for t in s.initiatives if at - t < DAY)
     jittered = round(p.refractory_us * (1.0 + p.jitter * (2.0 * cx.rng.random() - 1.0)))
-    s = replace(s, initiatives=(*kept, e.at)[-KEEP:], refractory_us=jittered)
-    if not d.target:
+    s = replace(s, initiatives=(*kept, at)[-KEEP:], refractory_us=jittered)
+    if not target:
         return s
     # le délai de la prochaine relance envers elle, s'il ne répond pas : daté, pour ne garder que les plus récents
     # (``FrozenDict`` itère par clé, pas par insertion — audit du 2026-10-26)
-    draws = s.follow_up_draws.set(d.target, (e.at, round(1.0 + p.follow_up_jitter * (2.0 * cx.rng.random() - 1.0), 4)))
+    draws = s.follow_up_draws.set(target, (at, round(1.0 + p.follow_up_jitter * (2.0 * cx.rng.random() - 1.0), 4)))
     if len(draws) > DRAWS_KEPT:
         recent = sorted(draws.items(), key=lambda kv: (kv[1][0], kv[0]))[-DRAWS_KEPT:]
         draws = FrozenDict(recent)

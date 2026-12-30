@@ -506,7 +506,8 @@ def talk_subjects(s: GoalsState, frame: Frame, store: Any, p: Any) -> list[Talk]
         select(u.c.id, u.c.at, u.c.person, u.c.room, u.c.text, a.c.emotion, a.c.emotion_intensity)
         .select_from(a.join(u, u.c.id == a.c.reply_to))
         .where(a.c.role == "assistant", a.c.at >= frame.now - p.talk_lookback_us, u.c.role == "user",
-               u.c.mode.is_(None), a.c.mode.is_(None))
+               u.c.mode.is_(None), a.c.mode.is_(None), u.c.strand.is_(None), a.c.strand.is_(None),
+               transcript_c.conveyed(a), a.c.restricted.is_not(True))
         .order_by(u.c.id.desc(), a.c.id).limit(60))
     busy = _live_sources(s, frame.now)
     seen: set[int] = set()

@@ -21,6 +21,7 @@ from sqlalchemy import select
 from mika.contracts import agency as agency_c
 from mika.contracts import attention as c
 from mika.contracts import body as body_c
+from mika.contracts import expression as expression_c
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
@@ -311,7 +312,7 @@ def alone_due(state: AttentionState, p: Any, frame: Frame | None = None) -> int 
     return due
 
 
-@ATTENTION.process("attention.watch", wake_on=[rt.PERCEPTION_RECEIVED, rt.UTTERANCE, rt.EPISODE_STARTED,
+@ATTENTION.process("attention.watch", wake_on=[rt.PERCEPTION_RECEIVED, rt.UTTERANCE, expression_c.HANDED_OVER, rt.EPISODE_STARTED,
                                                memory_c.REMEMBERED, memory_c.BELIEVED, memory_c.PROMISE_NOTICED,
                                                memory_c.PROMISE_RESOLVED, goals_c.GOAL_CLOSED,
                                                projects_c.OBJECTIVE_CLOSED, others_c.READ,

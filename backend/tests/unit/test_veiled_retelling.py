@@ -28,7 +28,7 @@ from mika.faculties.memory.projections import Items, Told
 from mika.faculties.memory.recall import _recall
 from mika.faculties.memory.retelling import retellable, veiled_refusal
 from mika.faculties.memory.speakers import People
-from mika.faculties.memory.veiled import _veiled, asks_news, echoed
+from mika.faculties.memory.veiled import _told, _veiled, asks_news, echoed
 from mika.faculties.memory.veiled_links import links_of
 from mika.kernel.clock import DAY
 from mika.kernel.events import Content, VoiceProvenance
@@ -384,6 +384,19 @@ def test_a_veiled_version_that_names_someone_is_dropped():
 
 
 # ── une fois raconté ───────────────────────────────────────────────────────
+
+
+async def test_an_anonymous_story_is_only_familiar_after_transmission():
+    db = alices_life()
+    shown_and_said(db, 50, CHLOE, 5, "quelqu'un que je connais vient de perdre son travail")
+    db.execute("UPDATE thread SET tracked=1 WHERE id=50")
+    ask(db, CHLOE)
+    for received in (False, True):
+        if received:
+            db.execute("UPDATE thread SET handed_seq=51, handed_at=? WHERE id=50", (NOW,))
+        recall = await _recall(MemoryState(), Hears(CHLOE), {"store": db, "vectors": None})
+        assert [(v.item, v.kept) for v in recall.veiled] == [(5, received)]
+        assert _told(db, (CHLOE,), NOW, MemoryParams().veiled_said_share) == ({5: NOW} if received else {})
 
 
 async def test_once_told_it_is_kept_without_a_name_and_counted():

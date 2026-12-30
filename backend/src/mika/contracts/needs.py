@@ -47,6 +47,15 @@ class Reunited(Payload):
     intensity: float
 
 
+SUGGESTED = "suggested:"
+MENTIONED = "suggestion_mentioned"
+
+
+def suggestions(provenance: tuple[str, ...]) -> tuple[str, ...]:
+    """La suggestion présentée à la rédaction et, le cas échéant, la clé de son fil."""
+    return tuple(ref[len(SUGGESTED):] for ref in provenance if ref.startswith(SUGGESTED))
+
+
 class MatterMentioned(Payload):
     """Une suggestion personnelle effectivement reprise dans l'initiative. Seules ses références sont gardées."""
 

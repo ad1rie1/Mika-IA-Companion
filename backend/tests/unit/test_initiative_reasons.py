@@ -29,6 +29,7 @@ from mika.contracts import rss as rss_c
 from mika.contracts import runtime as rt
 from mika.contracts import social as social_c
 from mika.faculties.agency import brief, crossed_motive, restraint
+from mika.faculties.agency.commitments import review
 from mika.faculties.expression import murmur
 from mika.faculties.needs.faculty import Done, NeedsState, Told
 from mika.faculties.needs.matter import _matter_section, matter
@@ -237,6 +238,29 @@ def test_what_she_told_counts_by_its_weight_and_a_matter_said_is_not_said_again(
     assert then_ref != first_ref  # dite une fois, elle ne resert pas
 
 
+def test_regret_and_memory_wait_for_the_same_accepted_words(tmp_path):
+    async def scenario(kernel):
+        await befriend(kernel, "ext_1", social_c.FRIEND)
+        mind = kernel.mind
+        message = rt.UTTERANCE.draft(kind=Kind.REPLY, target="ext_1", tracked=True, voice=voice(),
+                                     text=Content.of("Je ne savais rien."),
+                                     annotations=((expression_c.LIE_ANNOTATION, "0:18"),
+                                                  (expression_c.EMOTION_ANNOTATION, "angry:0.99")))
+        sent = await mind.append([message], emitter="runtime", correlation="test", origin=Origin.KERNEL)
+        seq = sent.seqs[-1]
+
+        def reactions():
+            return {p.origin for p in mind.frame().state("attention").pending if p.source == seq}
+
+        assert not reactions() and seq not in mind.frame().state("memory").lies
+        await mind.append([expression_c.HANDED_OVER.draft(utterance=seq)], emitter="expression",
+                          correlation="reçu", origin=Origin.KERNEL)
+        assert reactions() == {attention_c.LIE, attention_c.REMORSE}
+        assert mind.frame().state("memory").lies == (seq,)
+
+    run(tmp_path, scenario)
+
+
 @pytest.mark.parametrize("moment", [True, False])
 def test_a_suggestion_on_their_life_waits_until_she_really_speaks_of_it(tmp_path, moment):
     async def scenario(kernel):
@@ -261,17 +285,26 @@ def test_a_suggestion_on_their_life_waits_until_she_really_speaks_of_it(tmp_path
                              attrs=FrozenDict({"reasons": reasons, "args": FrozenDict({"subject": "moment:123"})}))
         assert _matter_section(frame.state("needs"), frame.with_episode(focused, aud), enrich) is None
 
-        async def send(text, correlation, visible=True):
+        async def compose(text, correlation, visible=True):
+            notes = review(frame, text, body.provenance, mind.store.content, {}) or {}
             commit = await mind.append([rt.UTTERANCE.draft(kind=Kind.INITIATIVE, text=Content.of(text),
                                                            target="ext_1", voice=voice(), visible=visible,
+                                                           annotations=tuple(notes.items()), tracked=True,
                                                            provenance=body.provenance)],
                                        emitter="runtime", correlation=correlation, origin=Origin.KERNEL)
-            await kernel.interpret(commit.seqs[-1], correlation)
+            assert mind.frame().get(needs_c.MATTER("ext_1")) == item
+            return commit.seqs[-1]
+
+        async def accept(seq):
+            await mind.append([expression_c.HANDED_OVER.draft(utterance=seq)], emitter="expression",
+                              correlation=f"reçu-{seq}", origin=Origin.KERNEL)
             return mind.frame().get(needs_c.MATTER("ext_1"))
 
-        assert await send("J'ai lu ton mail.", "mail") == item
-        assert await send("Comment va Moustache ?", "brouillon", visible=False) == item
-        assert await send("Comment va Moustache ?", "envoyé") is None
+        assert await accept(await compose("J'ai lu ton mail.", "mail")) == item
+        assert await accept(await compose("Comment va Moustache ?", "brouillon", visible=False)) == item
+        seq = await compose("Comment va Moustache ?", "envoyé")
+        assert await accept(seq) is None
+        await mind.rebuild(["needs", "attention"])
         used = mind.frame().state("needs").used
         assert item.ref in used
         if moment:

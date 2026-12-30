@@ -12,6 +12,7 @@ from __future__ import annotations
 from types import SimpleNamespace as NS
 from zoneinfo import ZoneInfo
 
+from mika.contracts import expression as ex
 from mika.contracts import memory as mc
 from mika.contracts import rss as rss_c
 from mika.contracts import runtime as rt
@@ -23,7 +24,7 @@ from mika.faculties.memory.projections import Readings, Told
 from mika.faculties.memory.reread import Reread, _learned, _learned_section
 from mika.faculties.memory.tables import READINGS_TABLE, TESTIMONIES_TABLE
 from mika.kernel.clock import DAY, HOUR, local_date_of_night
-from mika.kernel.events import Content
+from mika.kernel.events import Content, VoiceProvenance
 from mika.kernel.frame import Audience
 from mika.kernel.prompt import PromptBudgetError
 from mika.plugins.mcp import ExternalArgs, _call
@@ -386,9 +387,17 @@ async def test_she_says_jai_lu_que_once_per_person():
     # le message ne le décide plus)
     shown = await section(CAROL, Kind.REPLY)
     assert WEBB in shown and "Tu peux en parler" not in shown
-    said = NS(type=NS(name=rt.UTTERANCE.name), data=NS(visible=True, target=CAROL, provenance=("memory:12",),
-                                                          text=Content.of("…")), at=NOW)
-    Told().apply(db, [said], "")  # elle l'a raconté à Carol
+    def message(text):
+        return rt.UTTERANCE.draft(kind=Kind.INITIATIVE, target=CAROL, text=Content.of(text), tracked=True,
+                                  voice=VoiceProvenance(call_id="t", persona_hash="", role="initiative", model="m"),
+                                  provenance=("memory:12",))
+
+    Told().apply(db, [event(message("Et toi, ça va ?"), 50, NOW),
+                      event(ex.HANDED_OVER.draft(utterance=50), 51, NOW)], "")
+    assert WEBB in await section(CAROL)  # montrer une lecture sans en parler ne l’épuise pas
+    Told().apply(db, [event(message(WEBB), 52, NOW)], "")
+    assert WEBB in await section(CAROL)  # elle attend le canal
+    Told().apply(db, [event(ex.HANDED_OVER.draft(utterance=52), 53, NOW)], "")
     assert await section(CAROL) is None
     assert WEBB in await section(BOB)  # pas encore à Bob
     db.conn.close()

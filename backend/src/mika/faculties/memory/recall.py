@@ -1022,12 +1022,8 @@ def told_here(frame: Frame, store: Any, recall: Recall) -> dict[int, int]:
     if not wanted:
         return out
     handles = {ep.target, *(identity_c.own_keys(frame.get, person) if is_identifiable(person) else ())}
-    tt = tb.told()
-    for item, at in store.query_mind(
-            select(tt.c.item, func.max(tt.c.said_at))
-            .where(tt.c.item.in_(sorted(set(wanted))), tt.c.handle.in_(sorted({handle_key(h) for h in handles})),
-                   tt.c.said_at > 0).group_by(tt.c.item)):
-        out[int(item)] = max(out.get(int(item), 0), int(at))
+    for item, at in tb.said_to(store, handles, wanted).items():
+        out[item] = max(out.get(item, 0), at)
     return out
 
 
@@ -1375,7 +1371,8 @@ async def _nearest_within(store: Any, vectors: Any, query: str, context: str, wi
     if not ids:
         return []
     near, wider = await search(vectors, query, context, p.max_chunks * 4, kinds={c.CHUNK}, keys=ids)
-    found = exchanges(store.query_mind(select(*columns).where(t.c.id.in_(sorted({*near, *wider}))).order_by(t.c.id)))
+    found = exchanges(store.query_mind(select(*columns).where(*within, t.c.id.in_(sorted({*near, *wider})))
+                                       .order_by(t.c.id)))
     sims = above_floor(scored(near, wider, {e.id: f"{e.user_text}\n{e.reply_text}" for e in found}, query, context),
                        p)
     return sorted((e for e in found if e.id in sims), key=lambda e: (-sims[e.id], -e.at, -e.id))
@@ -1411,6 +1408,13 @@ async def _exchanges_for(frame: Frame, store: Any, vectors: Any, query: str, con
         handles = tuple(sorted({ep.target, *handles}))
         scope = (t.c.room.is_(None), t.c.person.in_(sorted({handle_key(h) for h in handles})))
         among = {"kinds": {c.CHUNK}, "persons": handles}
+    # Une correspondance dans l'index brut ne suffit pas pour citer un échange. Le fil fait foi,
+    # y compris quand une réponse a été transmise après l'indexation ou oubliée depuis.
+    thread = transcript_c.thread_table()
+    usable = select(thread.c.id).where(thread.c.id == t.c.id, transcript_c.conveyed(thread),
+                                       thread.c.restricted.is_not(True), thread.c.mode.is_(None),
+                                       thread.c.strand.is_(None)).exists()
+    scope = (*scope, usable)
     speakers: dict[str, str] = {}
 
     def worth(e: Exchange) -> bool:
@@ -1470,8 +1474,9 @@ def _already_mentioned(moments: list[Moment], frame: Frame, store: Any, handle: 
         return moments
     thread = transcript_c.thread_table()
     rows = store.query_mind(select(thread.c.text)
-                            .where(thread.c.person == handle_key(handle), thread.c.room.is_(None),
-                                   thread.c.role == "assistant", thread.c.at >= frame.now - MENTIONED_SPAN_US)
+                            .where(*transcript_c.thread_where(thread, handles=(handle_key(handle),)),
+                                   thread.c.role == "assistant", thread.c.restricted.is_not(True),
+                                   thread.c.mode.is_(None), thread.c.at >= frame.now - MENTIONED_SPAN_US)
                             .order_by(thread.c.id.desc()).limit(12))
     said = [str(r[0] or "") for r in rows]
     names = (frame.get(identity_c.IDENTITY(handle)).name, self_c.name_of(frame.get(self_c.PERSONA)))
