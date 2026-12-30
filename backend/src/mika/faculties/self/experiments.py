@@ -108,7 +108,7 @@ def compared(s: SelfState, e, cx) -> SelfState:
     documents = a.documents
     if isinstance(d, c.Studied):
         if not (0 < d.reading < d.attempt and 0 <= d.passage[0] < d.passage[1] <= EXCERPT
-                and all(key != d.document for _, key in documents)):
+                and d.document not in a.known_documents):
             return s
         if q := a.inquiry:
             if (not q.reviewing or d.inquiry != q.id or e.at >= q.until or d.author != q.voice

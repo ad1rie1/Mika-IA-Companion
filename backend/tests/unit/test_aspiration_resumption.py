@@ -27,6 +27,7 @@ from mika.sim.outside import FakeFeeds
 from mika.vocab.episodes import goal_target
 from tests.fixtures.memory import event
 from tests.fixtures.mika import DOC, at_paris, boot, build
+from tests.unit.test_aspiration_connections import LINK, REASON, TRY
 from tests.unit.test_aspirations import idea
 from tests.unit.test_goals import when
 from tests.unit.test_inner_story import remember, tell, write
@@ -191,7 +192,7 @@ async def test_a_quiet_new_moment_is_offered_with_its_source_and_reason_but_not_
         assert not _sources_withdrawn(revived, event(mc.RETRACTED.draft(item=item), 44), None).inner.aspirations
 
 
-@pytest.mark.parametrize("route", ["reading", "moment", "unrelated", "removed", "withdrawn", "budget", "cancel"])
+@pytest.mark.parametrize("route", ["reading", "intuition", "moment", "unrelated", "removed", "withdrawn", "budget", "cancel"])
 def test_a_later_event_can_reach_the_workshop_without_requesting_another_search(tmp_path, route):
     who, moments, feeds, calls = "user_1", [], FakeFeeds(), []
     gid = 0
@@ -211,6 +212,8 @@ def test_a_later_event_can_reach_the_workshop_without_requesting_another_search(
         if name == "make_pair":
             return response(name, {} if SUPPORT in prompt else PAIR)
         if name == "compare_pair":
+            if len(moments) == 2:
+                return response(name, REVIEW | dict(bilan="Une tasse vide suggère une présence."))
             return response(name, REVIEW)
         if name == "review_reading":
             if route in ("withdrawn", "budget"):
@@ -221,6 +224,10 @@ def test_a_later_event_can_reach_the_workshop_without_requesting_another_search(
         story = dict(recit="Le temps me travaille.")
         if not aims and len(moments) == 1 and not gid:
             story["aspiration"] = idea(moments[0], question=QUESTION)
+        elif route == "intuition" and len(moments) == 2 and len(aims) == 1:
+            story["aspiration"] = idea(moments[-1], cap="Raconter une amitié en creux.", question=NEXT)
+        elif route == "intuition" and len(aims) == 2 and all(v.paused for v in aims):
+            story["aspiration"] = LINK | dict(relier=[v.id for v in aims], souvenirs=[], question="")
         elif aims and MOMENT in prompt and route == "moment":
             story["aspiration"] = idea(moments[-1], aims[0].id, question=NEXT, appui=SUPPORT)
         elif aims and TITLE in prompt and gid and not aims[0].inquiry:
@@ -229,6 +236,8 @@ def test_a_later_event_can_reach_the_workshop_without_requesting_another_search(
                 await release.wait()
             reading = mind.store.latest([rss_c.READ.name], 1)[0].seq
             story["relecture"] = dict(reprendre=aims[0].id, lecture=reading, attente=HOPE)
+            if route == "intuition":
+                story["relecture"]["question"] = TRY
         return response(name, story)
 
     kernel, clock, _, _ = build(tmp_path, answer, start=at_paris(2026, 10, 6, 10), ports={"feeds": feeds})
@@ -251,6 +260,12 @@ def test_a_later_event_can_reach_the_workshop_without_requesting_another_search(
             await asyncio.sleep(3 * HOUR / US)
             a, = mind.frame().get(c.ASPIRATIONS_FOR(who))
             assert a.paused and not a.pending_review
+            if route == "intuition":
+                await lived("Il restait deux tasses vides à la terrasse.")
+                assert await when(kernel, lambda _: len(mind.frame().get(c.ASPIRATIONS_FOR(who))) == 3,
+                                  every=HOUR, limit=3 * DAY)
+                a, *_ = mind.frame().get(c.ASPIRATIONS_FOR(who))
+                assert a.inspiration and not a.test_question and not a.aim.sources
             await kernel.set_params("self", SelfParams(narrative_every_us=HOUR))
             if route in ("moment", "unrelated"):
                 await lived(MOMENT if route == "moment" else "Mon pull a deux poches.")
@@ -287,18 +302,24 @@ def test_a_later_event_can_reach_the_workshop_without_requesting_another_search(
             assert len(mind.store.latest([gc.GOAL_OPENED.name], 5)) == 1
             if route == "cancel":
                 assert not mind.frame().get(c.ASPIRATIONS_FOR(who))[0].inquiry
-            if route != "reading":
+            if route not in ("reading", "intuition"):
                 assert not mind.store.latest([c.STUDIED.name], 1)
                 return
             assert len(mind.store.latest([c.STUDIED.name], 5)) == 1
             assert any(TITLE in p and TEXT not in p and ASSESSMENT in p for n, p in calls if n == "record_story")
             assert [n for n, _ in calls].count("review_reading") == 1
-            latest, = mind.frame().get(c.ASPIRATIONS_FOR(who))
-            assert latest.id == a.id and latest.attempts == 2 and len(latest.experiences) == 2
+            works = mind.frame().get(c.ASPIRATIONS_FOR(who))
+            latest = works[0]
+            assert latest.id == a.id and latest.attempts == len(latest.experiences) == a.attempts + 1
             refs = latest.private_refs()
+            if route == "intuition":
+                assert any(TRY in p and REASON in p and TEXT in p for n, p in calls if n == "review_reading")
+                assert TRY in mind.store.content(refs).values() and not latest.opening
+                assert not mind.store.latest([c.INQUIRED.name], 1)
+                assert all(t not in e.data for e in mind.store.read() for t in (TRY, REASON, HOPE))
             assert HOPE in mind.store.content(refs).values()
             await mind.rebuild(["self", "goals", "memory"])
-            assert mind.frame().get(c.ASPIRATIONS_FOR(who)) == (latest,)
+            assert mind.frame().get(c.ASPIRATIONS_FOR(who)) == works
             await kernel.forget(who)
             await mind.rebuild(["self", "memory"])
             assert not mind.frame().get(c.ASPIRATIONS_FOR(who)) and not any(mind.store.content(refs).values())

@@ -147,8 +147,9 @@ Un nouveau moment à deux, vécu un jour ultérieur, peut nourrir cette découve
 Sans nouvel échange, deux bilans distincts des versions actuelles peuvent suffire si l’un vient d’arriver.
 Mika sait quand ils viennent du même document et apprécie ce que chacun apporte. Une copie littérale
 ne compte pas double. Reprendre le même cap reste possible dans son propre fil (ADR 0433).
-L’intuition reste alors privée et sans essai jusqu’à une reprise sur un nouveau jour vécu. Elle expire
-au plus tard avec la première des deux échéances d’origine.
+L’intuition reste privée. À elle seule, elle ne déclenche aucun essai. Une lecture personnelle plus
+récente peut lui donner sa première question (ADR 0434). Tant qu’un nouveau moment à deux ne l’a pas
+nourrie, l’intuition expire au plus tard à la première des deux échéances d’origine.
 
 ## Ses essais privés (ADR 0426 et 0428)
 
@@ -191,9 +192,12 @@ avec le bilan. Un moment à deux peut remonter même si les souvenirs plus marqu
 Pour lancer un essai à partir de ce moment, elle dit en privé ce qu’il rend possible. L’atelier retrouve ce
 motif en choisissant la méthode. La reprise conserve les droits des deux moments.
 
-Une autre voie passe par les lectures personnelles des intérêts. Le récit présente des titres récents.
-Le choix reste facultatif. Une attente motivée réserve la relecture du seul document choisi dans la version
-en cours. La disparition du document ou du droit de lecture ne donne lieu à aucun essai de remplacement.
+Une autre voie passe par les lectures personnelles des intérêts. Le récit présente chaque titre une fois
+avec les pistes possibles. Mika peut passer ou choisir une seule piste. Elle garde la question en pause
+ou en formule une première pour l’intuition, en écartant les documents déjà étudiés par les deux fils.
+Sa question et son attente réservent ce seul texte. La disparition du document ou du droit de lecture
+ne donne lieu à aucun essai de remplacement. Seul un bilan sur un passage vérifié peut ouvrir une suite,
+dans les limites de temps et d’essais de la version en cours.
 
 La fréquence de ses explorations et les projets interrompus lui donnent des repères. Une période
 sans lecture ne suffit pas à lui attribuer une perte de goût. Mika apprécie elle-même la portée de ces indices.

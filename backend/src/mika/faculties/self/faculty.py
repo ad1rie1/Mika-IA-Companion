@@ -129,7 +129,8 @@ class SelfState:
 #: v35 : occasions de reprendre une piste suspendue (ADR 0431).
 #: v36 : filiations distinctes de l’historique des reprises (ADR 0432).
 #: v37 : document effectivement confronté dans chaque bilan et protection des anciens récits.
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=37,
+#: v38 : lectures héritées des bilans et première question réservée à une lecture locale (ADR 0434).
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=38,
                retired_params=("achieved_knock",))
 SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.COMPARED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN, c.EXPERIMENT_STARTED, c.INQUIRED,

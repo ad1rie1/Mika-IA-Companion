@@ -180,7 +180,8 @@
 - 0430 — Bilans
 - 0431 — Reprises
 - 0432 — Rapprochements
-- 0433 — Droits des révisions et valeur des bilans
+- 0433 — Révisions et bilans
+- 0434 — Première lecture
 
 ## Buts et projets
 

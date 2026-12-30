@@ -338,8 +338,11 @@ def inner_changes(s: SelfState, frame: Frame, p: SelfParams, *, include_readings
     if (keeper := keeper_of(frame)) and (not o.keeper or o.keeper == keeper):
         if any(a.moment and a.active(frame.now) for a in o.aspirations):
             changes = max(1.0, changes)
-        changes += sum(1 for a in o.aspirations if a.active(frame.now)
-                       and (a.pending_review or include_readings and next(opportunities(frame, a, p.experiment_budget), None)))
+        changes += sum(1 for a in o.aspirations if a.active(frame.now) and a.pending_review)
+        # La même lecture peut se présenter à plusieurs pistes. Une seule occasion de choisir.
+        if include_readings and any(not a.pending_review and next(opportunities(frame, a, p.experiment_budget), None)
+                                    for a in o.aspirations):
+            changes += 1
         feedback = frame.get(memory_c.FEEDBACK_TO(keeper))
         aims = {i for a in o.aspirations if a.active(frame.now) for i in (a.id, *a.previous)}
         wishes = {v.id for v in o.motivations if v.remaining(frame.now)}
@@ -816,7 +819,7 @@ class Confide:
                 and inner_changes(state, frame, p, include_readings=False) < p.narrative_min_changes):
             self.retry_at = frame.now + p.narrative_every_us
             return
-        if not m.shared and not seen:
+        if not m.shared and not seen and not m.workshop.offers:
             self.retry_at = frame.now + p.narrative_every_us  # rien que le récit de tous ne dise déjà
             return
         persona = persona_for(frame, "full")
@@ -831,10 +834,13 @@ class Confide:
         if story is None:
             return  # le délai est déjà armé, les bilans restent disponibles
         names = [*known_names(frame), frame.get(identity_c.IDENTITY(keeper)).name]
-        chosen = m.workshop.reread(story.relecture, names) if story.relecture else None
+        copied = Workshop(sketches=[k.text for k in m.told]).copied
+        chosen = None
+        if reading := story.relecture:
+            if not copied(reading.attente) and not copied(reading.question):
+                chosen = m.workshop.reread(reading, names)
         note = story.aspiration
-        if note and note.appui and (m.workshop.copied(note.appui)
-                                   or Workshop(sketches=[k.text for k in m.told]).copied(note.appui)):
+        if note and note.appui and (m.workshop.copied(note.appui) or copied(note.appui)):
             note = None  # le prochain essai reçoit son interprétation, pas la copie du souvenir
         if note and note.relier:
             chosen = m.workshop.connect(note, m.recent_personal, names, frame.local(frame.now).date().toordinal())
@@ -851,14 +857,15 @@ class Confide:
         trial, observations = _trial(story.essai, m, state.inner, frame, keeper)
         motivation, feeling = _motivation(story.motivation, m, frame, keeper, state.inner.at)
         work = chosen or m.workshop.develop(note, m.recent_personal, set(personal), names)
-        offers = tuple((aid, src.goal, src.reading, src.document) for (aid, _), src in m.workshop.offers.items())
+        offers = tuple((aid, book.source.goal, book.source.reading, book.source.document)
+                       for book, ids in m.workshop.offers.items() for aid in ids)
         kept = _retained(state.inner, keeper, frame, reviewed, story.abandonner_essai, observations, m.feedback)
         reactions = tuple(f.reaction for f in m.feedback if (f.item, f.at) in observations)
 
         def current(view):
             return (keeper_of(view) == keeper
                     and all(a in view.get(c.ASPIRATIONS_FOR(keeper)) for a in m.workshop.shown.values())
-                    and all(src.available(view) for src in m.workshop.offers.values()))
+                    and all(book.source.available(view) for book in m.workshop.offers))
 
         await record_story(ctx,
             c.INNER_NARRATED.draft(
@@ -871,7 +878,8 @@ class Confide:
                 trial_shift=story.essai.elan if trial and story.essai else 0.0,
                 keep_trials=kept, feedback_through=m.feedback_through, pending_feedback=m.pending_feedback,
                 text=Content.of(text, level=int(Sensitivity.PERSONAL)), voice=voice, keeper=keeper,
-                souvenirs=state.souvenirs, about=(*m.through, keeper) if reflection or work.aspiration else m.through,
+                souvenirs=state.souvenirs,
+                about=(*m.through, keeper) if reflection or work.aspiration or work.selected else m.through,
                 lineage=m.lineage, sources=tuple(k.id for k in m.told),
                 reviewed=tuple(k.id for k in m.notes), knows=tuple(frame.get(c.KNOWS)),
                 interests=tuple((i.key, i.level) for i in frame.get(c.INTERESTS))),

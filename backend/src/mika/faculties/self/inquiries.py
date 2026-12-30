@@ -141,6 +141,6 @@ def returned(s: SelfState, e, cx) -> SelfState:
         return _update(s, a, None)
     seen = {key for step in item.path if step.goal != q.goal
             for _, key in (*step.readings, *step.withdrawal_readings)}
-    seen.update(key for _, key in a.documents)
+    seen.update(a.known_documents)
     fresh = tuple((seq, key) for seq, key in d.readings if q.goal < seq < e.seq and key not in seen)
     return _update(s, a, replace(q, readings=fresh) if fresh else None)

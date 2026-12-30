@@ -300,7 +300,7 @@ class InnerNarrated(Payload):
     comparisons_seen: tuple[int, ...] = ()  # impressions réellement présentées au récit intime
     offered_readings: tuple[tuple[int, int, int, int], ...] = ()  # aspiration, séance, lecture, document
     selected_reading: tuple[int, int] | None = None  # aspiration, lecture
-    support: Content | None = None  # motif d’une reprise ou d’un rapprochement (ADR 0431 et 0432)
+    support: Content | None = None  # motif d’une aspiration ou attente avant une lecture
     motivation: Motivation | None = None
     feeling: Content | None = None
     aspiration: Aspiration | None = None
@@ -627,6 +627,7 @@ class Inquiry:
     readings: tuple[tuple[int, int], ...] = ()
     reviewing: bool = False
     local: bool = False  # lecture déjà acquise, choisie pendant le récit intime
+    question: str = ""  # première question d’une intuition, réservée à cette lecture
 
 
 @dataclass(frozen=True, slots=True)
@@ -637,6 +638,7 @@ class Inspiration:
     sources: tuple[int, ...]
     reason: str
     until: int  # date limite de l'intuition tant qu'aucun autre jour vécu ne l'a nourrie
+    documents: tuple[int, ...] = ()  # lectures des deux fils dont les bilans ont inspiré cette piste
 
 
 @dataclass(frozen=True, slots=True)
@@ -663,7 +665,7 @@ class AspirationRef:
     documents: tuple[tuple[int, int], ...] = ()
     support: str = ""
     moment: int = 0  # nouveau moment à deux à examiner au prochain récit
-    offered: tuple[tuple[int, int], ...] = ()  # titres déjà examinés pour cette pause
+    offered: tuple[tuple[int, int], ...] = ()  # titres déjà proposés à cette version
     inspiration: Inspiration | None = None
 
     @property
@@ -682,16 +684,39 @@ class AspirationRef:
         return bool(not self.question and last and last.id > self.id and last.assessment)
 
     @property
+    def reading_after(self) -> int:
+        """Une lecture peut rouvrir le dernier bilan ou donner sa première prise à une intuition."""
+        if self.paused:
+            return self.experiences[-1].id
+        if self.inspiration and not self.aim.sources and not self.experiences and not self.question:
+            return self.id
+        return 0
+
+    @property
+    def known_documents(self) -> set[int]:
+        keys = {key for _, key in self.documents}
+        if self.inspiration:
+            keys.update(self.inspiration.documents)
+        return keys
+
+    @property
+    def offered_or_studied(self) -> set[int]:
+        return self.known_documents | {key for _, key in self.offered}
+
+    @property
     def test_question(self) -> str:
         # La réservation d’une relecture ne rouvre jamais une question à essayer par d’autres moyens.
-        if self.paused and self.inquiry and self.inquiry.local:
-            return self.experiences[-1].question
+        if self.inquiry and self.inquiry.local:
+            return self.experiences[-1].question if self.paused else self.inquiry.question
         return self.question
 
+    @property
+    def expires_at(self) -> int:
+        until = self.at + self.aim.days * DAY
+        return min(until, self.inspiration.until) if self.inspiration and not self.aim.sources else until
+
     def active(self, now: int) -> bool:
-        if self.inspiration and not self.aim.sources and now >= self.inspiration.until:
-            return False
-        return now < self.at + self.aim.days * DAY
+        return now < self.expires_at
 
     @property
     def comparison(self) -> Comparison | Study | None:
@@ -707,6 +732,8 @@ class AspirationRef:
             refs = (*refs, self.inspiration.reason)
         if self.inquiry:
             refs = (*refs, self.inquiry.expectation)
+            if self.inquiry.question:
+                refs = (*refs, self.inquiry.question)
         return (*refs, *(r for result in self.experiences for r in result.private_refs()))
 
     def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],

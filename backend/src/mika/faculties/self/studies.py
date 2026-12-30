@@ -53,23 +53,23 @@ def sources(view: Any) -> Iterator[Source]:
 
 
 def opportunities(view: Any, aim: c.AspirationRef, budget: int) -> Iterator[Source]:
-    """Une lecture personnelle, postérieure à la pause et encore inédite pour ce fil."""
-    if not aim.paused or aim.attempts >= budget or not aim.active(view.now):
+    """Une lecture personnelle, postérieure à cette pause ou intuition et inédite pour ce fil."""
+    after = aim.reading_after
+    if not after or aim.attempts >= budget or not aim.active(view.now):
         return
     if aim.inquiry and not aim.inquiry.reviewing and any(
             Source(aim.inquiry.goal, seq, key).available(view) for seq, key in aim.inquiry.readings):
         return
-    seen = {key for _, key in (*aim.documents, *aim.offered)}
-    pause = aim.experiences[-1].id
+    seen = aim.offered_or_studied
     for interest in view.get(c.INTERESTS):
-        # Le parcours inclut le dernier bilan. Seules ses lectures postérieures à la pause sont candidates.
+        # Le parcours inclut le dernier bilan. Seules ses lectures postérieures à ce point de départ sont candidates.
         if last := interest.latest:
             count = len(last.readings) + len(last.withdrawal_readings)
             seen.update(interest.documents[:-count] if count else interest.documents)
-            seen.update(key for seq, key in last.readings if seq <= pause)
+            seen.update(key for seq, key in last.readings if seq <= after)
             seen.update(key for _, key in last.withdrawal_readings)
     for source in sources(view):
-        if (0 < source.goal < source.reading and source.reading > pause
+        if (0 < source.goal < source.reading and source.reading > after
                 and source.document and source.document not in seen):
             yield source
 
@@ -80,7 +80,7 @@ def shelf(view: Any, store: Any, aim: c.AspirationRef) -> tuple[Book, ...]:
 
 
 def books_from(candidates: Iterator[Source], store: Any, aim: c.AspirationRef) -> tuple[Book, ...]:
-    used = {key for _, key in aim.documents}
+    used = aim.known_documents
     choices = {}
     for source in candidates:
         if source.document in used:

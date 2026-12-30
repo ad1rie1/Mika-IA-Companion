@@ -12,7 +12,7 @@ from mika.contracts import memory as memory_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
 from mika.faculties.self.faculty import SELF, SelfState
-from mika.faculties.self.studies import Book, Source
+from mika.faculties.self.studies import Book
 from mika.kernel.clock import DAY
 from mika.kernel.events import Content
 from mika.kernel.language import quoted
@@ -50,6 +50,7 @@ class Reread(BaseModel):
     reprendre: int = Field(gt=0, description=phrase("self.inner.fields.resume"))
     lecture: int = Field(gt=0, description=phrase("self.inner.fields.reading"))
     attente: str = Field(min_length=1, max_length=300, description=phrase("self.inner.fields.expectation"))
+    question: str = Field(default="", max_length=300, description=phrase("self.inner.fields.first_question"))
 
 
 @dataclass(frozen=True)
@@ -107,7 +108,7 @@ class Workshop:
     reactions: dict[int, set[int]] = field(default_factory=dict)
     sketches: list[str] = field(default_factory=list)
     seen: list[int] = field(default_factory=list)
-    offers: dict[tuple[int, int], Source] = field(default_factory=dict)
+    offers: dict[Book, list[int]] = field(default_factory=dict)
 
     def show(self, a: c.AspirationRef, aim: str, sketch: str, replies: list[int]) -> None:
         self.shown[a.id] = a
@@ -134,6 +135,8 @@ class Workshop:
             self.lines.append(phrase("self.inner.pending", text=quoted(neutral(texts[a.question]))))
         if a.inquiry:
             self.sketches.append(texts[a.inquiry.expectation])
+            if a.inquiry.question:
+                self.sketches.append(texts[a.inquiry.question])
         for result in a.experiences:
             self.sketches.extend(texts[r] for r in result.private_refs())
             if not result.pending and result != a.comparison:
@@ -159,20 +162,24 @@ class Workshop:
                 self.lines.append(phrase("self.inner.assessment", text=quoted(neutral(texts[result.assessment]))))
 
     def offer(self, a: c.AspirationRef, books: tuple[Book, ...]) -> None:
-        if not books:
-            return
-        self.lines.extend((phrase("self.inner.opportunity", id=a.id), UNTRUSTED_NOTE))
+        if books and not a.paused:
+            self.lines.append(phrase("self.inner.first_reading", id=a.id))
         for book in books:
-            self.offers[a.id, book.source.reading] = book.source
-            self.lines.append(f"[{book.source.reading}] {book.title}")
-            self.sketches.append(book.title)
+            self.offers.setdefault(book, []).append(a.id)
 
     def reread(self, note: Reread, names: list[str]) -> Work:
         pair = note.reprendre, note.lecture
         support = private(note.attente, names)
-        if pair not in self.offers or not support or self.copied(note.attente):
+        if not any(note.reprendre in ids and book.source.reading == note.lecture for book, ids in self.offers.items()):
             return Work()
-        return Work(support=support, selected=pair)
+        if not support or self.copied(note.attente):
+            return Work()
+        if self.shown[note.reprendre].paused:
+            return Work() if note.question.strip() else Work(support=support, selected=pair)
+        question = private(note.question, names)
+        if not question or self.copied(note.question) or _words(note.question) == _words(note.attente):
+            return Work()
+        return Work(question=question, support=support, selected=pair)
 
     def copied(self, text: str) -> bool:
         """Filet contre une reprise littérale d'ébauche dans un champ qui sort de l'atelier."""
@@ -187,6 +194,13 @@ class Workshop:
                 and len({text for text in self.assessments.values() if text}) == 2)
 
     def possibilities(self, days: dict[int, int]) -> None:
+        # Un titre peut éclairer plusieurs pistes. Ne lui donner qu'une place dans le récit.
+        groups: dict[tuple[int, ...], list[str]] = {}
+        for book, ids in self.offers.items():
+            groups.setdefault(tuple(ids), []).append(f"[{book.source.reading}] {book.title}")
+            self.sketches.append(book.title)
+        for group, titles in groups.items():
+            self.lines.extend((phrase("self.inner.opportunity", ids=", ".join(map(str, group))), UNTRUSTED_NOTE, *titles))
         works = tuple(self.shown.values())
         if days and works and not self.full:
             self.lines.append(phrase("self.inner.distinguish"))
@@ -262,13 +276,17 @@ class Workshop:
         return Work(meta, aim, sketch, opening, question, note.delai, support)
 
 
+def _retains(a: c.AspirationRef, d: c.InnerNarrated) -> bool:
+    return (set(a.lineage.sources) <= set(d.lineage.sources)
+            and set(a.lineage.requirements) <= set(d.lineage.requirements)
+            and set(a.about) <= set(d.about))
+
+
 def _inspiration(works: tuple[c.AspirationRef, ...], d: c.InnerNarrated, meta: c.Aspiration) -> c.Inspiration | None:
     """Rejouer les deux filiations avant d'acquitter les bilans. Les mots restent dans le journal effaçable."""
     if (not independent(works) or set(meta.parents) != {a.id for a in works}
             or not d.support or not d.support.ref or d.opening or d.sketch or d.selected_reading
-            or any(not set(a.lineage.sources) <= set(d.lineage.sources)
-                   or not set(a.lineage.requirements) <= set(d.lineage.requirements)
-                   or not set(a.about) <= set(d.about) for a in works)):
+            or not all(_retains(a, d) for a in works)):
         return None
     if meta.sources:
         if not all(later(works, i, meta.day) for i in meta.sources):
@@ -277,8 +295,9 @@ def _inspiration(works: tuple[c.AspirationRef, ...], d: c.InnerNarrated, meta: c
           or any(a.experiences[-1].id not in d.comparisons_seen for a in works)):
         return None
     sources = tuple(dict.fromkeys([*meta.sources, *(i for a in works for i in a.anchors)]))
-    until = min(a.at + a.aim.days * DAY for a in works)
-    return c.Inspiration(meta.parents, sources, d.support.ref, until)
+    until = min(a.expires_at for a in works)
+    documents = () if meta.sources else tuple(sorted({key for a in works for key in a.known_documents}))
+    return c.Inspiration(meta.parents, sources, d.support.ref, until, documents)
 
 
 def _reviewed(a: c.AspirationRef, event: Any) -> c.AspirationRef:
@@ -290,20 +309,24 @@ def _reviewed(a: c.AspirationRef, event: Any) -> c.AspirationRef:
         a = replace(a, experiences=tuple(
             replace(result, pending=False) if result.id in d.comparisons_seen else result
             for result in a.experiences))
-    if not a.paused or not d.offered_readings or not set(a.lineage.sources) <= set(d.lineage.sources):
+    after = a.reading_after
+    if not after or not d.offered_readings or not _retains(a, d):
         return a
+    seen = a.offered_or_studied
     offered = [(goal, seq, key) for aim, goal, seq, key in d.offered_readings
-               if aim == a.id and 0 < goal < seq < event.seq and seq > a.experiences[-1].id
-               and key and all(key != old for _, old in (*a.documents, *a.offered))]
+               if aim == a.id and 0 < goal < seq < event.seq and seq > after and key and key not in seen]
     if not offered:
         return a
     a = replace(a, offered=(*a.offered, *((seq, key) for _, seq, key in offered))[-OFFERED:])
     if d.aspiration or not d.selected_reading or not d.support or not d.support.ref:
         return a
+    question = (d.question.ref or "") if d.question else ""
+    if (a.paused and d.question) or (not a.paused and question in ("", d.support.ref)):
+        return a
     for goal, seq, key in offered:
         if d.selected_reading == (a.id, seq):
-            q = c.Inquiry(event.seq, 0, d.support.ref, d.voice, a.at + a.aim.days * DAY,
-                          goal=goal, readings=((seq, key),), local=True)
+            q = c.Inquiry(event.seq, 0, d.support.ref, d.voice, a.expires_at,
+                          goal=goal, readings=((seq, key),), local=True, question=question)
             return replace(a, inquiry=q, attempts=a.attempts + 1, lineage=d.lineage, about=d.about)
     return a
 
