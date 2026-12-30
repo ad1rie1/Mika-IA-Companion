@@ -286,6 +286,9 @@ class InnerNarrated(Payload):
     feedback_through: int | None = None  # dernière inscription visible à la préparation du récit
     pending_feedback: tuple[int, ...] = ()  # inscriptions encore à examiner
     comparisons_seen: tuple[int, ...] = ()  # impressions réellement présentées au récit intime
+    offered_readings: tuple[tuple[int, int, int, int], ...] = ()  # aspiration, séance, lecture, document
+    selected_reading: tuple[int, int] | None = None  # aspiration, lecture
+    support: Content | None = None  # ce qui rend une reprise envisageable (ADR 0431)
     motivation: Motivation | None = None
     feeling: Content | None = None
     aspiration: Aspiration | None = None
@@ -508,7 +511,7 @@ DREAMT = event_type("self.dreamt", OWNER, Dreamt, public=True, content=("text",)
 NARRATED = event_type("self.narrated", OWNER, Narrated, public=True, content=("text",), subjects=("about",),
                       authored=True)
 INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=True,
-                            content=("text", "reflection", "trial", "feeling", "aim", "sketch", "opening", "question"),
+                            content=("text", "reflection", "trial", "feeling", "aim", "sketch", "opening", "question", "support"),
                             subjects=("about",), authored=True)
 EXPERIMENT_STARTED = event_type("self.experiment_started", OWNER, ExperimentStarted)
 COMPARED = event_type("self.compared", OWNER, Compared, public=True,
@@ -591,6 +594,7 @@ class Study:
     assessment: str
     reading: int
     inquiry: int
+    searched: bool
     pending: bool = True
 
     def private_refs(self) -> tuple[str, ...]:
@@ -607,6 +611,7 @@ class Inquiry:
     goal: int = 0
     readings: tuple[tuple[int, int], ...] = ()
     reviewing: bool = False
+    local: bool = False  # lecture déjà acquise, choisie pendant le récit intime
 
 
 @dataclass(frozen=True, slots=True)
@@ -630,6 +635,21 @@ class AspirationRef:
     inquiry: Inquiry | None = None
     #: Version et clé du document, sur la même fenêtre que les retours tardifs.
     documents: tuple[tuple[int, int], ...] = ()
+    support: str = ""
+    moment: int = 0  # nouveau moment à deux depuis la mise en pause, à examiner au prochain récit
+    offered: tuple[tuple[int, int], ...] = ()  # titres déjà examinés pour cette pause
+
+    @property
+    def paused(self) -> bool:
+        last = self.comparison
+        return bool(not self.question and last and last.id > self.id and last.assessment)
+
+    @property
+    def test_question(self) -> str:
+        # La réservation d’une relecture ne rouvre jamais une question à essayer par d’autres moyens.
+        if self.paused and self.inquiry and self.inquiry.local:
+            return self.experiences[-1].question
+        return self.question
 
     def active(self, now: int) -> bool:
         return now < self.at + self.aim.days * DAY
@@ -643,7 +663,7 @@ class AspirationRef:
         return any(result.pending for result in self.experiences)
 
     def private_refs(self) -> tuple[str, ...]:
-        refs = tuple(r for r in (self.ref, self.sketch, self.question) if r)
+        refs = tuple(r for r in (self.ref, self.sketch, self.question, self.support) if r)
         if self.inquiry:
             refs = (*refs, self.inquiry.expectation)
         return (*refs, *(r for result in self.experiences for r in result.private_refs()))
@@ -654,6 +674,7 @@ class AspirationRef:
                 and _private(self.lineage, person, audience, resolve, presumed))
 
 
+EXPERIMENT_BUDGET = FactKey("self.experiment_budget", type=int)
 #: Uniquement les clés des intérêts qu’elle veut creuser, sans raison privée ni identifiant d’aspiration.
 REQUESTED_TOPICS = FactKey("self.requested_topics", type=tuple, time_varying=True)
 AWAITED_READINGS = FactKey("self.awaited_readings", type=tuple, time_varying=True)

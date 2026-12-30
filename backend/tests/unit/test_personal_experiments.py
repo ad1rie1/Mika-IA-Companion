@@ -42,6 +42,8 @@ class Quiet(Workshop):
     withdrawals = 0
 
     def get(self, key):
+        if key == c.EXPERIMENT_BUDGET:
+            return self.env.params_of("self", self.root).experiment_budget
         if key == mc.WITHDRAWAL_SEQ:
             return self.withdrawals
         if key == body_c.SLEEP:

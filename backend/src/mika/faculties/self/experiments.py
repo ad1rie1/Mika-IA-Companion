@@ -77,7 +77,7 @@ class ReadingReview(Outcome):
 def started(s: SelfState, e, cx) -> SelfState:
     d, inner = e.data, s.inner
     a = next((v for v in inner.aspirations if v.id == d.aspiration), None)
-    if not (a and a.active(e.at) and a.question and a.question == d.question_ref):
+    if not (a and a.active(e.at) and a.test_question and a.test_question == d.question_ref):
         return s
     # Une panne ou un redémarrage coûte aussi une tentative. Aucun rattrapage en rafale.
     if d.resume:
@@ -85,7 +85,7 @@ def started(s: SelfState, e, cx) -> SelfState:
         if not (q and q.id == d.resume and q.readings and not q.reviewing and e.at < q.until):
             return s
         reserved = replace(a, inquiry=replace(q, reviewing=True), attempt=e.seq, due=e.at + DAY)
-    elif a.due <= e.at:
+    elif a.question and a.due <= e.at:
         reserved = replace(a, attempts=a.attempts + 1, attempt=e.seq, due=e.at + DAY, inquiry=None)
     else:
         return s
@@ -96,7 +96,8 @@ def started(s: SelfState, e, cx) -> SelfState:
 def compared(s: SelfState, e, cx) -> SelfState:
     d, inner = e.data, s.inner
     a = next((v for v in inner.aspirations if v.id == d.aspiration), None)
-    if not (a and a.active(e.at) and a.question and a.question == d.question_ref and a.attempt and a.attempt == d.attempt
+    if not (a and a.active(e.at) and a.test_question and a.test_question == d.question_ref
+            and a.attempt and a.attempt == d.attempt
             and d.about == a.about) or (d.drop and d.question):
         return s
     finding = d.finding.ref if d.finding else ""
@@ -119,7 +120,8 @@ def compared(s: SelfState, e, cx) -> SelfState:
         else:
             expectation = d.expectation.ref
         documents = (*documents, (a.id, d.document))
-        result = c.Study(e.seq, expectation, a.question, finding, assessment, d.reading, d.inquiry)
+        result = c.Study(e.seq, expectation, a.test_question, finding, assessment, d.reading, d.inquiry,
+                         searched=bool(q and not q.local))
     else:
         if a.inquiry or not d.first.ref or not d.second.ref:
             return s
@@ -170,12 +172,13 @@ type Checked = tuple[Outcome, VoiceProvenance, dict[str, Any]]
 
 
 async def study(ctx: Any, lines: list[str], books: tuple[Book, ...], store: Any, expectation: Content,
-                inquiry: int = 0) -> Checked | None:
+                inquiry: int = 0, *, local: bool = False) -> Checked | None:
     pieces = [(b, text) for b in books if (text := b.excerpt(store)).strip()]
     if not pieces or not expectation.text:
         return None
+    searched = inquiry and not local
     lines.extend((phrase("self.experiment.expected", text=quoted(neutral(expectation.text))),
-                  phrase("self.experiment.fresh") if inquiry else phrase("self.experiment.local"), UNTRUSTED_NOTE))
+                  phrase("self.experiment.fresh") if searched else phrase("self.experiment.local"), UNTRUSTED_NOTE))
     shown = []
     for book, piece in pieces:
         shown.append(cited(piece, EXCERPT, note=False))
@@ -233,7 +236,7 @@ def experience_lines(a: c.AspirationRef, show: Callable[[str], str]) -> list[str
     for result in a.experiences:
         if isinstance(result, c.Comparison):
             lines.append(phrase("self.experiment.wrote", text=show(result.question)))
-        elif result.inquiry:
+        elif result.searched:
             lines.append(phrase("self.experiment.explored", text=show(result.question)))
         else:
             lines.append(phrase("self.experiment.reread", text=show(result.question)))
@@ -283,6 +286,11 @@ async def request_reading(ctx: Any, a: c.AspirationRef, topics: tuple[inquiries.
     return True
 
 
+@SELF.fact(c.EXPERIMENT_BUDGET)
+def _experiment_budget(s: SelfState, cx) -> int:
+    return params(cx.params).experiment_budget
+
+
 @SELF.process("self.experiment", wake_on=[c.INNER_NARRATED, body_c.WOKE, c.COMPARED, c.STUDIED, goals_c.GOAL_CLOSED],
               catch_up=CatchUp.ONCE,
               max_quantum_s=HOUR)
@@ -294,15 +302,15 @@ class Experiment:
         inner = state.inner
         if not inner.aspirations or inner.keeper != keeper_of(frame) or not available(frame):
             return None
-        budget = params(frame.env.params_of("self", frame.root)).experiment_budget
+        budget = frame.get(c.EXPERIMENT_BUDGET)
         options = []
         for a in inner.aspirations:
-            if not a.question or not a.active(frame.now) or not budget:
+            if not a.test_question or not a.active(frame.now) or not budget:
                 continue
             q = waiting(a, frame)
             if q and q.readings and a.attempts <= budget:
                 due = frame.now  # la deuxième moitié de l'essai est déjà payée
-            elif a.attempts < budget:
+            elif a.question and a.attempts < budget:
                 due = max(a.due, q.until) if q else a.due
             else:
                 continue
@@ -331,17 +339,21 @@ class Experiment:
 
         # refresh() avance la base de la garde. Un retrait depuis le départ doit néanmoins invalider l'essai.
         withdrawals = frame.get(memory_c.WITHDRAWAL_SEQ)
+        budget = frame.get(c.EXPERIMENT_BUDGET)
         resume = waiting(a, frame)
         book: Book | None = None
 
         def current(view):
-            return (available(view) and keeper_of(view) == keeper and a in view.get(c.ASPIRATIONS_FOR(keeper))
+            # Une arrivée à raconter plus tard ne modifie pas l'essai déjà lancé.
+            unchanged = any(replace(v, moment=a.moment) == a for v in view.get(c.ASPIRATIONS_FOR(keeper)))
+            return (available(view) and keeper_of(view) == keeper and unchanged
                     and view.get(memory_c.WITHDRAWAL_SEQ) == withdrawals
+                    and view.get(c.EXPERIMENT_BUDGET) == budget
                     and (not resume or view.now < resume.until and inquiries.current(view, resume))
                     and (book is None or book.source.available(view)))
 
         try:
-            draft = c.EXPERIMENT_STARTED.draft(aspiration=a.id, question_ref=a.question,
+            draft = c.EXPERIMENT_STARTED.draft(aspiration=a.id, question_ref=a.test_question,
                                                resume=resume.id if resume else 0)
             commit = await ctx.emit(draft, guard=Guard("question privée", reads=(memory_c.WITHDRAWAL_SEQ,),
                                                        predicate=current))
@@ -356,7 +368,9 @@ class Experiment:
             return quoted(neutral(texts[ref]))
 
         lines = [phrase("self.experiment.aim", text=show(a.ref)), *experience_lines(a, show),
-                 phrase("self.experiment.question", text=show(a.question))]
+                 phrase("self.experiment.question", text=show(a.test_question))]
+        if a.support:
+            lines.append(phrase("self.experiment.support", text=show(a.support)))
         if a.sketch:
             lines.append(phrase("self.inner.draft", text=show(a.sketch)))
 
@@ -378,7 +392,7 @@ class Experiment:
             expectation = private(texts[resume.expectation], names)
             if not expectation:
                 return
-            checked = await study(ctx, lines, books, store, expectation, resume.id)
+            checked = await study(ctx, lines, books, store, expectation, resume.id, local=resume.local)
             result = c.STUDIED
         elif isinstance(plan, SearchChoice) and plan.recherche:
             if await request_reading(ctx, a, topics, plan, author, names, current):
@@ -407,7 +421,7 @@ class Experiment:
         if (not assessment or (review.impression.strip() and not finding)
                 or (review.suite.strip() and (review.abandonner or not question))):
             return
-        draft = result.draft(aspiration=a.id, question_ref=a.question, attempt=a.attempt,
+        draft = result.draft(aspiration=a.id, question_ref=a.test_question, attempt=a.attempt,
                              author=author, voice=voice, finding=finding, assessment=assessment, question=question,
                              delay=review.delai, drop=review.abandonner, about=a.about, **evidence)
         try:

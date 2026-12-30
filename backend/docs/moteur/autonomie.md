@@ -66,5 +66,10 @@ Mika peut juger qu’une autre approche ouvrirait une piste ou que la question n
 Une impasse étayée peut ainsi clore une question sans éteindre l’aspiration. Une panne ou un extrait
 introuvable ne justifient aucune décision. Voir [ses essais privés](facultes/self.md).
 
+Une question laissée en pause peut revenir au récit (ADR 0431). Un nouveau moment à deux peut donner
+à Mika une raison de reprendre le fil. Une lecture faite de son côté peut aussi lui permettre de vérifier
+l’ancienne question sans attendre une conversation. Le titre propose une occasion, le passage lu étaye
+le bilan. Aucun de ces rapprochements n’impose une reprise ou un partage.
+
 Le résultat d'un projet ne désigne encore aucune version d'aspiration à réexaminer. La réussite
 générale de Mika ne dit pas si une action a répondu à une question précise.

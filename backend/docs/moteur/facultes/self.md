@@ -173,6 +173,15 @@ Même après expiration du fil, reprendre un récit antérieur conserve ses rest
 et ses personnes. Si ses sources supplémentaires dépassent le budget d’une relecture, son texte reste
 de côté. Les variantes restent hors de ce récit. Ni le portrait commun ni les goûts publiés ne sont modifiés par l’atelier.
 
+Une question en pause peut retrouver une occasion (ADR 0431). Lors du récit intime, Mika revoit la question
+avec le bilan. Un moment à deux peut remonter même si les souvenirs plus marquants masquaient le nouveau.
+Pour lancer un essai à partir de ce moment, elle dit en privé ce qu’il rend possible. L’atelier retrouve ce
+motif en choisissant la méthode. La reprise conserve les droits des deux moments.
+
+Une autre voie passe par les lectures personnelles des intérêts. Le récit présente des titres récents.
+Le choix reste facultatif. Une attente motivée réserve la relecture du seul document choisi dans la version
+en cours. La disparition du document ou du droit de lecture ne donne lieu à aucun essai de remplacement.
+
 La fréquence de ses explorations et les projets interrompus lui donnent des repères. Une période
 sans lecture ne suffit pas à lui attribuer une perte de goût. Mika apprécie elle-même la portée de ces indices.
 Quand son doute nomme déjà plusieurs blocages ou promesses manquées, la même tendance ne lui revient

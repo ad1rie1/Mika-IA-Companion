@@ -15,6 +15,7 @@ from mika.contracts import web as web_c
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.inner import keeper_of, shared_with
 from mika.faculties.self.params import params
+from mika.faculties.self.studies import Source
 from mika.kernel.clock import DAY
 from mika.kernel.prompt import cited
 from mika.vocab.interests import INTEREST_SOURCE, subject_of, topic_key
@@ -55,6 +56,8 @@ def topics(frame: Any, ports: Any) -> tuple[Topic, ...]:
 
 def current(view: Any, q: c.Inquiry) -> bool:
     """Le sujet doit encore être le même quand le bilan revient et quand il est relu."""
+    if q.local:
+        return bool(q.readings) and all(Source(q.goal, seq, key).available(view) for seq, key in q.readings)
     # Entre les séances, inner retire déjà toute aspiration dont une source est démentie.
     return any(i.topic == q.topic and not i.about and i.follow
                and (not i.latest or not q.goal or i.latest.goal <= q.goal) for i in view.get(c.INTERESTS))

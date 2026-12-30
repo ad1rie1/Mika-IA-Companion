@@ -1,4 +1,4 @@
-# Les décisions de Mika
+# Décisions
 
 Archives `backendv2/docs/adr/`.
 
@@ -180,6 +180,7 @@ Archives `backendv2/docs/adr/`.
 - 0428 — Relire
 - 0429 — Chercher
 - 0430 — Bilans
+- 0431 — Reprises
 
 ## Buts et projets
 
@@ -457,7 +458,7 @@ Archives `backendv2/docs/adr/`.
 - 0318 — Se connecter à un compte Microsoft ou Google n'est à aucun domaine
 - 0320 — La doc se lit par cartes et par fiches, et sa taille est gardée
 
-## Sondes et audits
+## Audits
 
 - 0043 — Ce qu'une semaine avec un vrai modèle a montré
 - 0048 — Les noms dont on lui a parlé, les au revoir, et la sonde

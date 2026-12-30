@@ -74,7 +74,8 @@ async def test_a_revised_aspiration_remembers_why_it_stopped_before_choosing_wha
     after = apply(state, db, frame, data, seq=16)
     assert Experiment().next_due(after, frame, None) is None
     advance(frame, db, 17, days=14)
-    revised, prompt = await tell(frame, db, after, 18, aspiration=idea(17, 14, question=NEXT, partage=ASSESSMENT))
+    revised, prompt = await tell(frame, db, after, 18, aspiration=idea(17, 14, question=NEXT, partage=ASSESSMENT,
+                                                                 appui="Le thym du soir me donne un nouveau repère."))
     a, = revised.inner.aspirations
     assert not a.opening and not a.attempts and a.id == 18 and not a.pending_review
     assert ASSESSMENT in prompt and FIRST not in prompt and SECOND not in prompt
