@@ -310,6 +310,20 @@ class ExperimentStarted(Payload):
 
     aspiration: int
     question_ref: str
+    resume: int = 0  # second appel, après une exploration, dans le budget réservé
+
+
+class Inquired(Payload):
+    """Le sujet déjà public est désigné par sa clé. Seul l’atelier connaît la raison du choix."""
+
+    aspiration: int
+    question_ref: str
+    attempt: int
+    topic: int
+    expectation: Content
+    voice: VoiceProvenance
+    about: tuple[str, ...]
+    days: int = Field(ge=1, le=90)
 
 
 class ExperimentResult(Payload):
@@ -338,7 +352,8 @@ class Compared(ExperimentResult):
 class Studied(ExperimentResult):
     """L'attente formulée avant de relire un passage local. Aucun double de l'article (ADR 0428)."""
 
-    expectation: Content
+    expectation: Content | None = None  # déjà conservée par l’enquête si elle en revient
+    inquiry: int = 0
     reading: int
     document: int
     passage: tuple[int, int]
@@ -497,6 +512,8 @@ INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=
 EXPERIMENT_STARTED = event_type("self.experiment_started", OWNER, ExperimentStarted)
 COMPARED = event_type("self.compared", OWNER, Compared, public=True,
                       content=("first", "second", "finding", "question"), subjects=("about",), authored=True)
+INQUIRED = event_type("self.inquired", OWNER, Inquired, public=True,
+                      content=("expectation",), subjects=("about",), authored=True)
 STUDIED = event_type("self.studied", OWNER, Studied, public=True,
                      content=("expectation", "finding", "question"), subjects=("about",), authored=True)
 RECONSIDERED = event_type("self.reconsidered", OWNER, Reconsidered, public=True, content=("text",),
@@ -575,6 +592,18 @@ class Study:
 
 
 @dataclass(frozen=True, slots=True)
+class Inquiry:
+    id: int
+    topic: int
+    expectation: str
+    voice: VoiceProvenance
+    until: int
+    goal: int = 0
+    readings: tuple[tuple[int, int], ...] = ()
+    reviewing: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class AspirationRef:
     """La dernière version. Les anciennes références relient un retour tardif à ce même fil."""
 
@@ -592,6 +621,7 @@ class AspirationRef:
     comparison: Comparison | Study | None = None
     attempts: int = 0
     attempt: int = 0
+    inquiry: Inquiry | None = None
     #: Version et clé du document, sur la même fenêtre que les retours tardifs.
     documents: tuple[tuple[int, int], ...] = ()
 
@@ -600,6 +630,8 @@ class AspirationRef:
 
     def private_refs(self) -> tuple[str, ...]:
         refs = tuple(r for r in (self.ref, self.sketch, self.question) if r)
+        if self.inquiry:
+            refs = (*refs, self.inquiry.expectation)
         if result := self.comparison:
             return (*refs, *result.private_refs())
         return refs
@@ -610,6 +642,9 @@ class AspirationRef:
                 and _private(self.lineage, person, audience, resolve, presumed))
 
 
+#: Uniquement les clés des intérêts qu’elle veut creuser, sans raison privée ni identifiant d’aspiration.
+REQUESTED_TOPICS = FactKey("self.requested_topics", type=tuple, time_varying=True)
+AWAITED_READINGS = FactKey("self.awaited_readings", type=tuple, time_varying=True)
 ASPIRATIONS_FOR = FactFamily("self.aspirations_for", arg=str, type=tuple, time_varying=True)
 ASPIRATION_PROVENANCE = "aspiration:"
 

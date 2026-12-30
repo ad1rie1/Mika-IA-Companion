@@ -1,24 +1,27 @@
-"""Un essai privé, par écrit ou à partir d’une lecture locale, puis un second regard (ADR 0426, 0428)."""
+"""Un essai privé par écrit, relecture ou recherche, puis un second regard (ADR 0426, 0428, 0429)."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from mika.contracts import body as body_c
+from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
+from mika.faculties.self import inquiries
 from mika.faculties.self.aspirations import Workshop, private
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.inner import keeper_of, personal_sources
 from mika.faculties.self.narrative import known_names
 from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
-from mika.faculties.self.studies import EXCERPT, Book, shelf
+from mika.faculties.self.studies import EXCERPT, Book, Source, books_from, shelf
 from mika.kernel.clock import DAY, HOUR
 from mika.kernel.events import Content, VoiceProvenance
 from mika.kernel.faculty import CatchUp, schema_of
@@ -44,6 +47,11 @@ class Choice(Pair):
     attente: str = Field(default="", max_length=300, description=phrase("self.experiment.expect"))
 
 
+class SearchChoice(Choice):
+    recherche: int = Field(default=0, ge=0, description=phrase("self.experiment.search_index"))
+    patience: int = Field(default=3, ge=1, le=90, description=phrase("self.experiment.wait"))
+
+
 class Outcome(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     impression: str = Field(max_length=360, description=phrase("self.experiment.insight"))
@@ -65,10 +73,18 @@ class ReadingReview(Outcome):
 def started(s: SelfState, e, cx) -> SelfState:
     d, inner = e.data, s.inner
     a = next((v for v in inner.aspirations if v.id == d.aspiration), None)
-    if not (a and a.active(e.at) and a.question and a.question == d.question_ref and a.due <= e.at):
+    if not (a and a.active(e.at) and a.question and a.question == d.question_ref):
         return s
     # Une panne ou un redémarrage coûte aussi une tentative. Aucun rattrapage en rafale.
-    reserved = replace(a, attempts=a.attempts + 1, attempt=e.seq, due=e.at + DAY)
+    if d.resume:
+        q = a.inquiry
+        if not (q and q.id == d.resume and q.readings and not q.reviewing and e.at < q.until):
+            return s
+        reserved = replace(a, inquiry=replace(q, reviewing=True), attempt=e.seq, due=e.at + DAY)
+    elif a.due <= e.at:
+        reserved = replace(a, attempts=a.attempts + 1, attempt=e.seq, due=e.at + DAY, inquiry=None)
+    else:
+        return s
     return replace(s, inner=replace(inner, aspirations=tuple(reserved if v == a else v for v in inner.aspirations)))
 
 
@@ -81,13 +97,22 @@ def compared(s: SelfState, e, cx) -> SelfState:
         return s
     documents = a.documents
     if isinstance(d, c.Studied):
-        if not (d.expectation.ref and 0 < d.reading < d.attempt and 0 <= d.passage[0] < d.passage[1] <= EXCERPT
+        if not (0 < d.reading < d.attempt and 0 <= d.passage[0] < d.passage[1] <= EXCERPT
                 and all(key != d.document for _, key in documents)):
             return s
+        if q := a.inquiry:
+            if (not q.reviewing or d.inquiry != q.id or e.at >= q.until or d.author != q.voice
+                    or d.expectation or (d.reading, d.document) not in q.readings):
+                return s
+            expectation = q.expectation
+        elif d.inquiry or not d.expectation or not d.expectation.ref:
+            return s
+        else:
+            expectation = d.expectation.ref
         documents = (*documents, (a.id, d.document))
-        result = c.Study(e.seq, d.expectation.ref, d.finding.ref, d.reading)
+        result = c.Study(e.seq, expectation, d.finding.ref, d.reading)
     else:
-        if not d.first.ref or not d.second.ref:
+        if a.inquiry or not d.first.ref or not d.second.ref:
             return s
         result = c.Comparison(e.seq, d.first.ref, d.second.ref, d.finding.ref)
     if d.drop:
@@ -95,7 +120,7 @@ def compared(s: SelfState, e, cx) -> SelfState:
     else:
         due = e.at + d.delay * DAY
         question = d.question.ref if d.question and a.active(due) else ""
-        updated = replace(a, comparison=result, documents=documents, attempt=0, question=question or "",
+        updated = replace(a, comparison=result, documents=documents, attempt=0, inquiry=None, question=question or "",
                           due=due if question else 0)
         remaining = tuple(updated if v == a else v for v in inner.aspirations)
     return replace(s, inner=replace(inner, aspirations=remaining))
@@ -134,27 +159,40 @@ async def write[T: BaseModel](ctx: Any, model: type[T], name: str, purpose: str,
 type Checked = tuple[Outcome, VoiceProvenance, dict[str, Any]]
 
 
-async def study(ctx: Any, lines: list[str], book: Book, piece: str, expectation: Content) -> Checked | None:
-    if not piece.strip() or not expectation.text:
+async def study(ctx: Any, lines: list[str], books: tuple[Book, ...], store: Any, expectation: Content,
+                inquiry: int = 0) -> Checked | None:
+    pieces = [(b, text) for b in books if (text := b.excerpt(store)).strip()]
+    if not pieces or not expectation.text:
         return None
-    shown = cited(piece, EXCERPT, note=False)
     lines.extend((phrase("self.experiment.expected", text=quoted(neutral(expectation.text))),
-                  phrase("self.experiment.local"), UNTRUSTED_NOTE, book.title, shown))
+                  phrase("self.experiment.fresh") if inquiry else phrase("self.experiment.local"), UNTRUSTED_NOTE))
+    shown = []
+    for book, piece in pieces:
+        shown.append(cited(piece, EXCERPT, note=False))
+        lines.extend((book.title, shown[-1]))
     read = await write(ctx, ReadingReview, "review_reading", phrase("self.experiment.study"),
                        phrase("self.experiment.reflect"), lines)
     if not read:
         return None
     review, voice = read
     quote = review.extrait.strip()
+    # L'extrait désigne sans ambiguïté une seule des lectures réellement montrées.
+    matches = [i for i, (_, piece) in enumerate(pieces) if quote in piece]
+    if len(quote) < 12 or len(matches) != 1:
+        return None
+    i, = matches
+    book, piece = pieces[i]
     span = passage(piece, expectation.text, quote)
-    if not span or len(quote) < 12 or quote in piece[span[0] + 1:] or quote not in shown:
+    if not span or quote in piece[span[0] + 1:] or quote not in shown[i]:
         return None
-    # Le repère doit être vérifiable dans ce qui a été montré, sans recopier l'article.
     protected = Workshop(sketches=[expectation.text, quote])
-    if any(protected.copied(t) or (t.strip() and t.strip() in piece) for t in (review.impression, review.suite)):
+    if any(protected.copied(t) or (t.strip() and any(t.strip() in raw for _, raw in pieces))
+           for t in (review.impression, review.suite)):
         return None
-    return review, voice, dict(expectation=expectation, reading=book.source.reading,
-                               document=book.source.document, passage=span)
+    if any(b.excerpt(store) != raw for b, raw in pieces):
+        return None
+    return review, voice, dict(expectation=None if inquiry else expectation, inquiry=inquiry,
+                               reading=book.source.reading, document=book.source.document, passage=span)
 
 
 async def compare(ctx: Any, lines: list[str], plan: Pair, names: list[str], texts: dict[str, str]) -> Checked | None:
@@ -178,7 +216,47 @@ async def compare(ctx: Any, lines: list[str], plan: Pair, names: list[str], text
     return review, voice, dict(first=first, second=second, passages=(left, right))
 
 
-@SELF.process("self.experiment", wake_on=[c.INNER_NARRATED, body_c.WOKE, c.COMPARED, c.STUDIED], catch_up=CatchUp.ONCE,
+def waiting(a: c.AspirationRef, frame: Frame) -> c.Inquiry | None:
+    q = a.inquiry
+    return q if q and not q.reviewing and frame.now < q.until and inquiries.current(frame, q) else None
+
+
+async def choose(ctx: Any, lines: list[str], books: tuple[Book, ...],
+                 topics: tuple[inquiries.Topic, ...]) -> tuple[Pair, VoiceProvenance] | None:
+    if not books and not topics:
+        return await write(ctx, Pair, "make_pair", phrase("self.experiment.pair"), phrase("self.experiment.make"), lines)
+    menu = [UNTRUSTED_NOTE, *(f"[{i}] {b.title}" for i, b in enumerate(books, 1))]
+    instruction = phrase("self.experiment.choose")
+    if topics:
+        instruction += "\n" + phrase("self.experiment.search")
+        menu.extend((phrase("self.experiment.topics"), UNTRUSTED_NOTE))
+        menu.extend(f"[{i}] {t.title}" for i, t in enumerate(topics, 1))
+    return await write(ctx, SearchChoice if topics else Choice, "choose_experiment",
+                       phrase("self.experiment.choice"), instruction, [*lines, *menu])
+
+
+async def request_reading(ctx: Any, a: c.AspirationRef, topics: tuple[inquiries.Topic, ...], plan: SearchChoice,
+                          author: VoiceProvenance, names: list[str], current: Callable[[Any], bool]) -> bool:
+    if plan.lecture or plan.a.strip() or plan.b.strip() or not 1 <= plan.recherche <= len(topics):
+        return False
+    topic = topics[plan.recherche - 1]
+    expectation = private(plan.attente, names)
+    if not expectation or topic not in inquiries.topics(ctx.frame, ctx.ports):
+        return False
+    draft = c.INQUIRED.draft(aspiration=a.id, question_ref=a.question, attempt=a.attempt,
+                             expectation=expectation, topic=topic.key, days=plan.patience,
+                             voice=author, about=a.about)
+    guard = Guard("attente privée", reads=(memory_c.WITHDRAWAL_SEQ, goals_c.RESEARCH_TOPICS, c.REQUESTED_TOPICS),
+                  predicate=current)
+    try:
+        await ctx.emit(draft, guard=guard)
+    except Superseded:
+        return False
+    return True
+
+
+@SELF.process("self.experiment", wake_on=[c.INNER_NARRATED, body_c.WOKE, c.COMPARED, c.STUDIED, goals_c.GOAL_CLOSED],
+              catch_up=CatchUp.ONCE,
               max_quantum_s=HOUR)
 class Experiment:
     def __init__(self) -> None:
@@ -189,9 +267,19 @@ class Experiment:
         if not inner.aspirations or inner.keeper != keeper_of(frame) or not available(frame):
             return None
         budget = params(frame.env.params_of("self", frame.root)).experiment_budget
-        return min(((max(a.due, self.retry.get(a.id, 0)), a) for a in inner.aspirations
-                    if a.question and a.attempts < budget and a.active(frame.now)),
-                   key=lambda pair: (pair[0], pair[1].id), default=None)
+        options = []
+        for a in inner.aspirations:
+            if not a.question or not a.active(frame.now) or not budget:
+                continue
+            q = waiting(a, frame)
+            if q and q.readings and a.attempts <= budget:
+                due = frame.now  # la deuxième moitié de l'essai est déjà payée
+            elif a.attempts < budget:
+                due = max(a.due, q.until) if q else a.due
+            else:
+                continue
+            options.append((max(due, self.retry.get(a.id, 0)), a))
+        return min(options, key=lambda pair: (pair[0], pair[1].id), default=None)
 
     def next_due(self, state: SelfState, frame: Frame, last_run: int | None) -> int | None:
         pending = self.pending(state, frame)
@@ -215,15 +303,18 @@ class Experiment:
 
         # refresh() avance la base de la garde. Un retrait depuis le départ doit néanmoins invalider l'essai.
         withdrawals = frame.get(memory_c.WITHDRAWAL_SEQ)
+        resume = waiting(a, frame)
         book: Book | None = None
 
         def current(view):
             return (available(view) and keeper_of(view) == keeper and a in view.get(c.ASPIRATIONS_FOR(keeper))
                     and view.get(memory_c.WITHDRAWAL_SEQ) == withdrawals
+                    and (not resume or view.now < resume.until and inquiries.current(view, resume))
                     and (book is None or book.source.available(view)))
 
         try:
-            draft = c.EXPERIMENT_STARTED.draft(aspiration=a.id, question_ref=a.question)
+            draft = c.EXPERIMENT_STARTED.draft(aspiration=a.id, question_ref=a.question,
+                                               resume=resume.id if resume else 0)
             commit = await ctx.emit(draft, guard=Guard("question privée", reads=(memory_c.WITHDRAWAL_SEQ,),
                                                        predicate=current))
         except Superseded:
@@ -241,31 +332,40 @@ class Experiment:
         if a.sketch:
             lines.append(phrase("self.inner.draft", text=show(a.sketch)))
 
-        # Le choix remplace le premier appel habituel. Aucun outil d'exécution n'est offert au modèle.
-        books = shelf(ctx.frame, store, a)
-        if books:
-            menu = [UNTRUSTED_NOTE, *(f"[{i}] {b.title}" for i, b in enumerate(books, 1))]
-            made = await write(ctx, Choice, "choose_experiment", phrase("self.experiment.choice"),
-                               phrase("self.experiment.choose"), [*lines, *menu])
-        else:
-            made = await write(ctx, Pair, "make_pair", phrase("self.experiment.pair"),
-                               phrase("self.experiment.make"), lines)
-        if not made or not current(await ctx.refresh()):
-            return
-        plan, author = made
+        books = ()
+        topics = ()
+        if not resume:
+            books = shelf(ctx.frame, store, a)
+            topics = inquiries.topics(ctx.frame, ctx.ports)
+            made = await choose(ctx, lines, books, topics)
+            if not made or not current(await ctx.refresh()):
+                return
+            plan, author = made
+
         names = [*known_names(ctx.frame), ctx.frame.get(identity_c.IDENTITY(keeper)).name]
         if a.comparison:
             lines.append(phrase("self.experiment.past", text=show(a.comparison.finding)))
-        piece = ""
-        if isinstance(plan, Choice) and plan.lecture:
+        if resume:
+            author = resume.voice
+            selected = (Source(resume.goal, seq, key) for seq, key in resume.readings)
+            books = books_from(selected, store, a)
+            expectation = private(texts[resume.expectation], names)
+            if not expectation:
+                return
+            checked = await study(ctx, lines, books, store, expectation, resume.id)
+            result = c.STUDIED
+        elif isinstance(plan, SearchChoice) and plan.recherche:
+            if await request_reading(ctx, a, topics, plan, author, names, current):
+                self.retry.pop(a.id, None)
+            return
+        elif isinstance(plan, Choice) and plan.lecture:
             if plan.lecture > len(books) or plan.a.strip() or plan.b.strip():
                 return
             book = books[plan.lecture - 1]
             expectation = private(plan.attente, names)
             if not (expectation and book.source.available(ctx.frame)):
                 return
-            piece = book.excerpt(store)
-            checked = await study(ctx, lines, book, piece, expectation)
+            checked = await study(ctx, lines, (book,), store, expectation)
             result = c.STUDIED
         else:
             if isinstance(plan, Choice) and plan.attente.strip():
@@ -274,8 +374,6 @@ class Experiment:
             result = c.COMPARED
 
         if not checked or not current(await ctx.refresh()):
-            return
-        if book and piece != book.excerpt(store):
             return
         review, voice, evidence = checked
         finding, question = private(review.impression, names), private(review.suite, names)

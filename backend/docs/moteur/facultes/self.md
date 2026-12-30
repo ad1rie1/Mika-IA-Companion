@@ -152,6 +152,13 @@ l’attente à l’extrait déjà conservé. Un passage unique vérifiable étay
 le récit intime, l’attente et l’extrait restent dans l’atelier. Le parcours des intérêts garde les lectures
 d’origine. La relecture ne renforce pas le goût et ne sollicite aucun service de recherche.
 
+Dans `faculties/self/inquiries.py`, une aspiration peut aussi attendre une lecture nouvelle (ADR 0429).
+Mika désigne un sujet du tirage ordinaire et choisit combien de temps attendre. L’attente reste liée
+à la question, à sa version et à la personne concernée. L’exploration connaît le sujet seul. Au retour,
+l’atelier confronte les nouveaux extraits à l’attente dans le second appel déjà prévu. La réservation
+de ce second appel survit au redémarrage. Un bilan refusé, une source déjà connue du parcours ou
+une attente devenue caduque ne donnent aucune impression.
+
 Le budget du récit plafonne les tentatives par version de l’aspiration, échecs compris. Le régler à zéro
 suspend l’atelier. L’enregistrement préalable résiste au redémarrage. Un nouvel essai peut suivre une
 question différente, dans les limites du budget et de l’échéance initiale. Un abandon ferme le fil.

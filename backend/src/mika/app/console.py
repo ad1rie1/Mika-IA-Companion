@@ -309,6 +309,7 @@ EVENT_LABELS: dict[str, str] = _named("events", {
     "self.experiment_started": "Un essai en atelier",
     "self.compared": "Une expérience privée",
     "self.studied": "Une relecture privée",
+    "self.inquired": "Une question en attente de nouvelles lectures",
     "self.inner_narrated": "Son récit intime", "self.reconsidered": "Elle revient sur ce qu'elle pensait d'elle",
     "self.character_written": "Son caractère, écrit",
     "self.persona_revised": "Sa persona révisée",

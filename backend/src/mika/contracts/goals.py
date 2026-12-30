@@ -173,6 +173,8 @@ class GoalOpened(Payload):
     #: une rêverie (un de ses centres d'intérêt, sans endroit où chercher du neuf) : elle s'y laisse aller, rien de
     #: neuf n'arrivera — ce n'est pas « se lancer » dans quelque chose (``False`` dans un journal plus ancien)
     musing: bool = False
+    #: Une recherche documentaire, seulement tant qu'une lecture est attendue. Aucune raison privée.
+    reading_only: bool = False
     #: d'où vient ce qu'il sait — la filiation de la pensée d'où il est né (ce qu'on lui a confié, et comment) : y
     #: repenser ne le rend pas plus dicible (ADR 0097) ; ``None`` : rien de ce qu'elle sait, ou un journal d'avant
     lineage: Lineage | None = None
@@ -283,6 +285,8 @@ class GoalView:
 
 #: Les buts vivants (actifs ou en attente), du plus ancien au plus récent.
 LIVE = FactKey("goals.live", type=tuple, time_varying=True)
+#: Les intérêts sans tiers actuellement explorables avec une source extérieure.
+RESEARCH_TOPICS = FactKey("goals.research_topics", type=tuple, time_varying=True)
 #: L'exploration qui peut encore ouvrir ou clore un projet pendant ce pas, ou rien.
 PROJECT_STEP = FactFamily("goals.project_step", arg=int, type=GoalView, time_varying=True)
 #: Le statut d'un but (``""`` : inconnu).

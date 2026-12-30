@@ -336,6 +336,7 @@ class Goal:
     notable: float = 0.0
     result_ref: str = ""
     shareable: bool = True
+    reading_only: bool = False
     shared: bool = False
     share_attempts: int = 0
     #: une exploration : ce qui l'a fait naître (``exchange``, ``revision``, ``signal``, ``interest``) et quand
@@ -440,7 +441,7 @@ def curious_today(s: GoalsState, day: str, local_date: Any) -> int:
 #: v9 : refus de partager une découverte conservé à la clôture (ADR 0418).
 #: v10 : séparation entre parole et prise en charge par le canal (ADR 0419).
 GOALS = Faculty("goals", state=GoalsState, init=lambda p: GoalsState(), params=GoalsParams, derive=derive,
-                state_version=12,  # aucune parole suivie ne vaut preuve sans annotation (ADR 0424)
+                state_version=13,  # séances documentaires sans transfert ni annonce (ADR 0429)
                 # les réglages des projets, quand ils étaient des buts (ADR 0031) : d'anciens journaux les portent
                 retired_params=("project_spacing_us", "project_steps", "project_evidence"))
 GOALS.declare(*c.ALL)
@@ -712,7 +713,7 @@ def _opened(s: GoalsState, e, cx) -> GoalsState:
         about=tuple(d.about), sensitivity=d.sensitivity, source=d.source, bundles=tuple(d.bundles),
         max_steps=d.max_steps, due=d.due, urgent=d.urgent, schedule=d.schedule, approval=d.approval,
         desire=d.desire, desire_at=e.at, priority=d.priority if d.priority in c.PRIORITIES else c.NORMAL,
-        origin=d.origin, origin_at=d.origin_at, lineage=d.lineage,
+        origin=d.origin, origin_at=d.origin_at, lineage=d.lineage, reading_only=d.reading_only,
     )
     s = _set(s, g)
     if d.source.startswith((*CURIOSITY_SOURCES, CHECK_SOURCE, PROMISE_SOURCE, REPAIR_SOURCE)):
@@ -1025,7 +1026,7 @@ def _closed(s: GoalsState, e, cx) -> GoalsState:
     if g is None or g.status in c.CLOSED_STATUSES:
         return s
     g = replace(g, status=d.status, closed_at=e.at, notable=d.notable, paused_at=0, readings=(),
-                shareable=d.readings != (),
+                shareable=not g.reading_only and d.readings != (),
                 result_ref=d.result.ref or "" if d.result is not None else "")
     s = _set(s, g)
     if g.source:
@@ -1094,7 +1095,7 @@ def _project_step(s: GoalsState, cx, goal: int) -> c.GoalView | None:
     """Le projet hérite des personnes et du niveau, mais ne sait pas porter une filiation plus fine."""
     g = s.goals.get(goal)
     if (g is None or g.kind != c.EXPLORATION or status(g, cx.now) != c.ACTIVE or g.became
-            or "projects" not in g.bundles or g.lineage is not None or musing(g) or g.origin in c.REFLECTIONS):
+            or g.reading_only or "projects" not in g.bundles or g.lineage is not None or musing(g) or g.origin in c.REFLECTIONS):
         return None
     return view(g, cx.now)
 

@@ -54,9 +54,13 @@ def sources(view: Any) -> Iterator[Source]:
 
 def shelf(view: Any, store: Any, aim: c.AspirationRef) -> tuple[Book, ...]:
     """Le premier appel ne reçoit que les titres. L'extrait est lu après le choix et l'attente de Mika."""
+    return books_from(sources(view), store, aim)
+
+
+def books_from(candidates: Iterator[Source], store: Any, aim: c.AspirationRef) -> tuple[Book, ...]:
     used = {key for _, key in aim.documents}
     choices = {}
-    for source in sources(view):
+    for source in candidates:
         if source.document in used:
             continue
         choices[source.reading] = source

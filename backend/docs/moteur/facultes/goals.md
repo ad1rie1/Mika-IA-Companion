@@ -46,6 +46,11 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 
 ## Ce qui la fait entreprendre (ADR 0160)
 
+- Quand Mika attend une nouvelle lecture, elle peut orienter un créneau de curiosité vers un intérêt
+  disponible sans tiers (ADR 0429). Le tirage garde le repos du sujet, les plafonds et la priorité des
+  autres engagements. La séance documentaire se limite au suivi du but et aux sources disponibles.
+  Si l’attente disparaît, la garde annule la séance. Le bilan ne crée ni initiative de partage du but
+  ni projet. Les preuves d’une lecture admise alimentent le parcours de l’intérêt comme d’habitude.
 - `report_step.evolution` peut enrichir la clôture d'une exploration personnelle après une lecture effective.
   `faculties/goals/evolution.py` vérifie la provenance. À la clôture, le but libère ses références de travail.
   La reprise lit ensemble le bilan et la question du même intérêt dans `self.interests` (ADR 0406). Les dates

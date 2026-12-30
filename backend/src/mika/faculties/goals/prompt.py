@@ -132,7 +132,7 @@ async def _texts(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[
     refs.extend(g.title_ref for _, g in _attempts(s, frame))
     g = s.goals.get(subject) if subject is not None and ep is not None and ep.kind == Kind.STEP else None
     view = evolution.interest(g, frame) if g is not None else None
-    if view and view.previous:
+    if view and view.previous and not g.reading_only:
         refs.append(view.previous[1])
         if last := view.latest:
             refs.extend(r for r in (last.taste_ref, last.reflection_ref) if r)
@@ -146,7 +146,9 @@ async def _texts(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[
                 for step in view.earlier:
                     refs.extend((step.result_ref, step.question_ref))
     texts = store.content(refs) if refs else {}
-    lines = _continuation(view, frame, texts) if view else []
+    lines = _continuation(view, frame, {} if g.reading_only else texts) if view else []
+    if g and g.reading_only:
+        lines.append(phrase("goals.step.reading_only"))
     if view and g:
         earliest = g.opened_at + params(frame.env.params_of("goals", frame.root)).interest_rest_us
         if earliest > frame.now:

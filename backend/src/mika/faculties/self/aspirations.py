@@ -84,6 +84,8 @@ class Workshop:
         if a.question:
             self.sketches.append(texts[a.question])
             self.lines.append(phrase("self.inner.pending", text=quoted(neutral(texts[a.question]))))
+        if a.inquiry:
+            self.sketches.append(texts[a.inquiry.expectation])
         if result := a.comparison:
             # La voix peut reconsidérer son impression. Les productions restent dans l'atelier.
             self.sketches.extend(texts[r] for r in result.private_refs())

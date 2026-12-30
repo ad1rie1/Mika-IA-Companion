@@ -34,6 +34,11 @@ STOP = frozenset({"surtout", "mais", "sans", "avec", "pour", "dans", "tout", "to
 _WORD = re.compile(r"[a-z]{4,}")
 
 
+def topic_key(key: str, born: int) -> int:
+    """Un intérêt précis. Le retirer et le recréer, même à l’identique, change sa clé."""
+    return h64("interest", key, born)
+
+
 def document_key(url: str) -> int:
     """Un article, même ouvert depuis le Web ou lu par morceaux. Ne conserve pas son adresse."""
     try:
@@ -140,6 +145,10 @@ class InterestView:
     #: L'attente et l'essai qui l'a mise à l'épreuve, tant que les deux restent dans le parcours.
     review: tuple[Exploration, Exploration] | None = None
     documents: tuple[int, ...] = ()
+
+    @property
+    def topic(self) -> int:
+        return topic_key(self.key, self.born_seq)
 
     @property
     def source(self) -> str:

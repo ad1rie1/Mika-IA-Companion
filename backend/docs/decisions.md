@@ -178,6 +178,7 @@ Archives `backendv2/docs/adr/`.
 - 0426 — Essais privés
 - 0427 — Autonomie
 - 0428 — Relire
+- 0429 — Chercher
 
 ## Buts et projets
 
@@ -325,7 +326,7 @@ Archives `backendv2/docs/adr/`.
 - 0397 — Un compte déconnecté retient le fond, comme un crédit épuisé
 - 0378 — ChatGPT comme moteur, par Codex (son login, ses outils par stdio, dans la cage)
 
-## Voix, persona et genèse
+## Voix
 
 - 0070 — Une vie importée : sa nature, son nom, la genèse et l'avance rapide
 - 0071 — Sa voix dans un seul fichier : `persona/voix.yaml`

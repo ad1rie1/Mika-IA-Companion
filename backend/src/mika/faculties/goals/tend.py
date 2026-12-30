@@ -90,7 +90,7 @@ from mika.kernel.codec import h64
 from mika.kernel.events import Content
 from mika.kernel.faculty import CatchUp
 from mika.kernel.frame import Frame
-from mika.kernel.guards import Guard
+from mika.kernel.guards import Guard, Superseded
 from mika.kernel.language import english
 from mika.ports.sql import alias_of
 from mika.vocab import affect as A
@@ -190,7 +190,7 @@ def _day_opens(frame: Frame, p: Any) -> int | None:
     return at if at > frame.now else None
 
 
-def _sources(frame: Frame) -> tuple[str, ...]:
+def _sources(frame: Any) -> tuple[str, ...]:
     """Où elle peut aller chercher du neuf maintenant : ses flux, s'ils ont quelque chose, et le web, s'il est
     actif (ADR 0160)."""
     try:
@@ -216,7 +216,29 @@ def explored_title(t: attention_c.ThoughtReading, name: str) -> str:
     return phrase("goals.title.thought")
 
 
-@GOALS.process("goals.seed", wake_on=[attention_c.THOUGHT_BORN, attention_c.DWELT, needs_c.FELT, *body_c.ALL,
+def reading_expected(view: Any, goal: Goal) -> bool:
+    """Le sujet reste demandé et aucun des accès prévus à l'ouverture n'a été retiré."""
+    return (goal.id in view.get(self_c.AWAITED_READINGS)
+            and set(goal.bundles) - {"goals"} <= set(_sources(view)))
+
+
+def _eligible(s: GoalsState, view: Any, now: int, p: Any) -> tuple[InterestView, ...]:
+    busy = _live_sources(s, now)
+    return tuple(i for i in view.get(self_c.INTERESTS) if i.follow and i.source not in busy
+                 and (not (last := s.explored.get(i.source)) or now - last >= p.interest_rest_us))
+
+
+@GOALS.fact(c.RESEARCH_TOPICS, reads=[self_c.INTERESTS, rss_c.HEADLINES, web_c.AVAILABLE])
+def _topics(s: GoalsState, cx) -> tuple[InterestView, ...]:
+    """La même offre qu'au tirage. Ni rêverie sans source, ni sujet venu de quelqu'un."""
+    p = params(cx.params)
+    if not p.musings_per_day or not p.live_self_max or not p.steps_per_hour or not _sources(cx.facts):
+        return ()
+    return tuple(i for i in _eligible(s, cx.facts, cx.now, p) if not i.about and i.born_seq)
+
+
+@GOALS.process("goals.seed", wake_on=[attention_c.THOUGHT_BORN, attention_c.DWELT, needs_c.FELT, self_c.INQUIRED,
+                                      *body_c.ALL,
                                       memory_c.PROMISE_NOTICED, *c.ALL], catch_up=CatchUp.ONCE,
                max_quantum_s=1800, priority=60)
 class Seed:
@@ -294,16 +316,14 @@ class Seed:
             return False
         return not capped(s, frame, p) and (anytime or frame.now >= spaced_until(s, p))
 
-    def _interest(self, s: GoalsState, frame: Frame, p: Any) -> InterestView | None:
-        busy = _live_sources(s, frame.now)
+    def _interest(self, s: GoalsState, frame: Frame, p: Any, requested: tuple[int, ...] = ()) -> InterestView | None:
+        choices = _eligible(s, frame, frame.now, p)
+        # Mika a déjà choisi ces sujets. Ils se départagent au même tirage et dans le créneau ordinaire.
+        if requested:
+            choices = tuple(i for i in choices if not i.about and i.topic in requested) or choices
         options: list[tuple[float, InterestView]] = []
-        for interest in frame.get(self_c.INTERESTS):
-            source = interest.source
-            last = s.explored.get(source, 0)
-            if source in busy or (last and frame.now - last < p.interest_rest_us):
-                continue
-            if not interest.follow:
-                continue
+        for interest in choices:
+            last = s.explored.get(interest.source, 0)
             # ce qu'elle a délaissé l'attire davantage (jamais exploré : comme une semaine), sans ordre fixe — un
             # tourniquet sur la liste de sa persona, un sujet par jour dans l'ordre, se reconnaît (sonde du 2026-10-02)
             # ; ce qui la passionne en ce moment, deux fois plus, ce qui s'est endormi, quatre fois moins (ADR 0089)
@@ -418,7 +438,8 @@ class Seed:
             # que de rêvasser autour (ADR 0160)
             self.idle_until = frame.now + HOUR
             return
-        view = self._interest(s, frame, p)
+        requested = frame.get(self_c.REQUESTED_TOPICS) if sources else ()
+        view = self._interest(s, frame, p, requested)
         texts = store.content([r for r in (view.label_ref, view.detail_ref) if r]) \
             if view is not None and view.origin == LIVED and store is not None else {}
         # un intérêt vécu se dit par son sujet (le sien, dit par elle) ; oublié, il n'a plus rien à explorer
@@ -433,14 +454,25 @@ class Seed:
         subject = of_words(lowered(subject_of(interest)))
         title = phrase("goals.title.interest_search", subject=subject) if sources else \
             phrase("goals.title.interest_muse", subject=subject)
-        await ctx.emit(c.GOAL_OPENED.draft(
+        # Aucune raison privée, aucune ébauche, aucun identifiant de l’atelier ne passe dans le but.
+        reading = view.topic in requested
+        bundles = tuple(sorted({*EXPLORE_BUNDLES, *sources})) if sources else REFLECT_BUNDLES
+        draft = c.GOAL_OPENED.draft(
             kind=c.EXPLORATION, authority=c.SELF, title=Content.of(title, level=0),
-            details=Content.of(texts.get(view.detail_ref) or interest, level=0), about=view.about,
-            # une rêverie dit « j'aimerais », pas « je fais » : elle ne devient pas un projet
-            bundles=tuple(sorted({*EXPLORE_BUNDLES, *sources})) if sources else REFLECT_BUNDLES,
+            details=None if reading else Content.of(texts.get(view.detail_ref) or interest, level=0), about=view.about,
+            bundles=("goals", *sources) if reading else bundles, reading_only=reading,
             max_steps=p.exploration_steps if sources else p.musing_steps, source=source, sensitivity=0,
             origin=c.FROM_INTEREST, origin_at=frame.now, musing=not sources,
-            desire=round(min(1.0, frame.get(needs_c.NEEDS).curiosity), 4), dedupe_key=f"but:{source}:{day}"))
+            desire=round(min(1.0, frame.get(needs_c.NEEDS).curiosity), 4), dedupe_key=f"but:{source}:{day}")
+        if reading:
+            guard = Guard("sujet de lecture", reads=(self_c.REQUESTED_TOPICS, c.RESEARCH_TOPICS),
+                          predicate=lambda v: _sources(v) == sources)
+            try:
+                await ctx.emit(draft, guard=guard)
+            except Superseded:
+                return
+        else:
+            await ctx.emit(draft)
 
 
 def capped(s: GoalsState, frame: Frame, p: Any) -> bool:
@@ -590,7 +622,9 @@ def closures(s: GoalsState, frame: Frame) -> list[tuple[Goal, str, str]]:
             continue
         if _busy(s, g):
             continue
-        if g.failures >= p.failures_before_failed:
+        if g.reading_only and not reading_expected(frame, g):
+            out.append((g, c.CANCELLED, "lecture sans suite"))
+        elif g.failures >= p.failures_before_failed:
             out.append((g, c.FAILED, "le modèle ne répond pas"))
         elif musing(g) and (g.silent >= p.silent_before_blocked or g.steps >= budget(g, p)
                             or desire(g, now, p) < p.abandon_below):

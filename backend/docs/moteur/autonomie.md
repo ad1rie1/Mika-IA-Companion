@@ -7,7 +7,7 @@ Pour comprendre ce que Mika peut entreprendre seule, suivre l'origine du travail
 
 | Origine | Ce que Mika peut faire | Ce qui revient |
 |---|---|---|
-| Aspiration libre | Écrire deux variantes, relire un extrait local ou s’abstenir | Une impression étayée, une autre question ou un arrêt |
+| Aspiration libre | Écrire deux variantes, relire un extrait, choisir un sujet à explorer ou s’abstenir | Une impression étayée, une autre question ou un arrêt |
 | Conversation | Repenser en silence à un sujet qui l'a intéressée | Une piste possible pour la nuit, sans découverte à annoncer |
 | Centre d'intérêt | Lire, poursuivre une question, suspendre une piste ou réviser son avis | Une observation documentée, parfois une préférence qui reste à confirmer |
 | Signal extérieur | Explorer une source admissible | Un bilan, éventuellement un projet |
@@ -26,7 +26,8 @@ Pour comprendre ce que Mika peut entreprendre seule, suivre l'origine du travail
    les pensées, les vérifications puis la curiosité. Dans ce dernier groupe, un échange marquant
    passe encore avant les centres d'intérêt. Le choix entre ces derniers tient compte de ce que Mika
    veut reprendre, du repos et de l'ancienneté. L'arbitre du noyau décide ensuite du départ des
-   séances proposées. L'atelier intime possède son propre budget et ne participe pas à cette compétition.
+   séances proposées. L'atelier possède son propre budget. Il peut orienter
+   le choix d'un sujet dans le créneau des intérêts, sans ouvrir de séance supplémentaire.
    Voir [les buts](facultes/goals.md).
 
 3. **De la séance au travail suivi.** La politique d'épisode et les lots retenus bornent les outils.
@@ -43,7 +44,7 @@ Pour comprendre ce que Mika peut entreprendre seule, suivre l'origine du travail
    droit de partage et l'accusé du canal. Voir [l'expression](facultes/expression.md) et les ADR 0406,
    0422 et 0424.
 
-## De la question privée à la relecture locale
+## De la question privée à la lecture
 
 Le même atelier peut maintenant éprouver une attente sur une lecture antérieure (ADR 0428).
 Dans `faculties/self/studies.py`, les preuves du dernier bilan d'un intérêt disponible permettent de
@@ -51,7 +52,12 @@ retrouver des titres dans le journal. Seul l'extrait choisi est présenté au se
 vérifiable situe ce qui a compté pour Mika. Le récit intime reçoit son impression. Revoir la même
 page par un flux ou par le Web ne donne pas une seconde expérience au même fil.
 
-La référence privée va de l'aspiration vers la lecture. Le but d'origine et le document n'apprennent
-rien de cette question. L'atelier ne se sert d'aucune recherche en ligne et ne crée aucun projet.
+Quand une lecture manque (ADR 0429), Mika peut choisir par numéro un sujet que ses intérêts rendent
+déjà accessible. L'exploration formule ses recherches à partir du sujet public avec les outils Web ou
+les flux disponibles. Le choix du sujet peut se deviner. La raison intime, la question et l'attente
+restent dans l'atelier. Le modèle configuré pour cet atelier les lit, y compris si ce modèle est distant.
+Le retour suit la séance précise, puis la preuve de lecture et la version de l'aspiration. Une recherche
+sans article lu peut rester sans suite. Aucun projet n'est ouvert par ce chemin.
+
 Le résultat d'un projet ne désigne encore aucune version d'aspiration à réexaminer. La réussite
 générale de Mika ne dit pas si une action a répondu à une question précise.
