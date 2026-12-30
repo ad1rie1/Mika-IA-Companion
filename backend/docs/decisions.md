@@ -1,7 +1,5 @@
 # Décisions
 
-Archives `backendv2/docs/adr/`.
-
 **Numéros non attribués :** 0167, 0420.
 
 ## Journal et arbitrage
@@ -181,6 +179,7 @@ Archives `backendv2/docs/adr/`.
 - 0429 — Chercher
 - 0430 — Bilans
 - 0431 — Reprises
+- 0432 — Rapprochements
 
 ## Buts et projets
 

@@ -491,7 +491,10 @@ self:
       t’avoir été proposé. Cherche ce qui t’attire personnellement au-delà de la conversation, même si
       personne ne le voyait. Tu peux rapprocher des moments éloignés et leur donner une forme à toi.
       Distingue tes envies des demandes qu’on te fait. Une intuition sincère suffit pour commencer.
-      Cite au moins un nouveau moment à deux. Lors d’une reprise un autre jour, indique le numéro relu,
+      Cite au moins un nouveau moment à deux. Une exception est possible quand on te présente deux bilans
+      à rapprocher sans nouvel échange. Tu peux alors garder une intuition dans aspiration avec relier et
+      appui, sans nouveau souvenir, sans essai ni partage. Si le lien est fragile, laisse les pistes séparées.
+      Lors d’une reprise un autre jour, indique le numéro relu,
       puis décide ce que tu veux en faire. Tu peux essayer ici même dans ebauche, réorienter ou abandonner.
       Laisse aspiration à null quand rien ne t’appelle ou ne change. Garde ton travail privé hors du récit
       et des autres champs. Seul partage exprime ce que tu envisagerais de confier, si tu en as envie.
@@ -532,6 +535,20 @@ self:
       et tes questions, même si le témoignage est formulé à la première personne.
     imagine: "En repensant à ces moments, qu’aimerais-tu voir exister un jour, même en tout petit ? Tu peux en faire ta propre aspiration, dans tes mots, ou laisser cette question ouverte."
     prior_aim: "Aspiration à reprendre éventuellement (reprendre={id}) — {text}"
+    connection: "Ce que je pensais chercher à travers deux pistes différentes, à reconsidérer — {text}"
+    connect: |-
+      Ce nouveau moment te fait-il découvrir une même recherche derrière ces deux aspirations ?
+      Qu’est-ce que chacune t’apprend de différent sur ce qui t’attire ? Des mots communs ne suffisent pas.
+      Si cela te donne envie de poursuivre une autre direction, écris-la dans cap. Dans relier, cite les
+      deux numéros d’aspiration et dans appui, explique avec tes mots le lien et ce que ce moment change.
+      Cite dans souvenirs le nouveau moment qui t’y fait penser. Tu peux proposer une question pour l’éprouver.
+      Garde reprendre à 0, ebauche et partage vides. Tu peux aussi garder tes deux pistes indépendantes.
+    connect_reviews: |-
+      Ces deux bilans te révèlent-ils une recherche commune dont tu n’avais pas encore idée ?
+      Une ressemblance de thèmes ne suffit pas. Si tu en tires une direction nouvelle, formule-la dans cap,
+      cite dans relier les deux numéros d’aspiration et dis dans appui ce que chaque bilan t’a appris.
+      C’est une intuition à garder en privé jusqu’à un autre moment vécu ensemble. Dans ce seul cas,
+      laisse souvenirs vide, reprendre à 0, question, ebauche et partage vides. Tu peux laisser les pistes séparées.
     pending: "Question encore à essayer en privé — {text}"
     finding: "Impression à réexaminer après avoir comparé deux de mes productions en privé — {text}"
     after_reading: "Impression personnelle après une lecture, à réexaminer — {text}"
@@ -549,7 +566,9 @@ self:
     fields:
       aspiration: "Une direction personnelle libre, indépendante de motivation, ou null. Une seule évolution par récit."
       revisit: "0 pour une idée neuve, sinon le numéro de l’aspiration relue qui évolue."
-      support: "Pour rouvrir une question en pause, ce que le nouveau moment à deux change. Sans nom, vide sinon."
+      connect: "Numéros des deux aspirations relues qui inspirent cette idée neuve si le rapprochement est proposé. Liste vide sinon."
+      support: "Ce que ces deux pistes révèlent ensemble ou ce qui permet de rouvrir une question en pause. Sans nom, vide sinon."
+      aim_sources: "Numéros des souvenirs à deux. Liste vide uniquement pour relier deux bilans sans nouvel échange."
       reread: "Choix privé d’une nouvelle lecture pour une aspiration en pause, ou null. Incompatible avec aspiration."
       resume: "Numéro de l’aspiration en pause à laquelle ce titre est proposé."
       reading: "Numéro entre crochets du titre choisi pour cette question."

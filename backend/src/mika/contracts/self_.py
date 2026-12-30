@@ -253,8 +253,19 @@ class Aspiration(Payload):
     revisits: int = Field(ge=0)
     day: int = Field(gt=0)
     days: int = Field(ge=1, le=90)
-    sources: tuple[int, ...] = Field(min_length=1, max_length=6)
+    sources: tuple[int, ...] = Field(max_length=6)
     drop: bool = False
+    parents: tuple[int, ...] = ()  # deux versions distinctes, sans les confondre avec une reprise
+
+    @model_validator(mode="after")
+    def _grounded(self):
+        if self.parents:
+            if (len(self.parents) != 2 or len(set(self.parents)) != 2 or min(self.parents) <= 0
+                    or self.revisits or self.drop):
+                raise ValueError("un rapprochement crée un fil à partir de deux autres")
+        elif not self.sources:
+            raise ValueError("une aspiration ordinaire s’ancre dans un souvenir")
+        return self
 
 
 class InnerNarrated(Payload):
@@ -288,7 +299,7 @@ class InnerNarrated(Payload):
     comparisons_seen: tuple[int, ...] = ()  # impressions réellement présentées au récit intime
     offered_readings: tuple[tuple[int, int, int, int], ...] = ()  # aspiration, séance, lecture, document
     selected_reading: tuple[int, int] | None = None  # aspiration, lecture
-    support: Content | None = None  # ce qui rend une reprise envisageable (ADR 0431)
+    support: Content | None = None  # motif d’une reprise ou d’un rapprochement (ADR 0431 et 0432)
     motivation: Motivation | None = None
     feeling: Content | None = None
     aspiration: Aspiration | None = None
@@ -615,6 +626,16 @@ class Inquiry:
 
 
 @dataclass(frozen=True, slots=True)
+class Inspiration:
+    """L'origine d'une piste, conservée quand ses deux sources évoluent séparément (ADR 0432)."""
+
+    parents: tuple[int, ...]
+    sources: tuple[int, ...]
+    reason: str
+    until: int  # date limite de l'intuition tant qu'aucun autre jour vécu ne l'a nourrie
+
+
+@dataclass(frozen=True, slots=True)
 class AspirationRef:
     """La dernière version, ses essais récents et les références qui relient un retour tardif au même fil."""
 
@@ -626,6 +647,7 @@ class AspirationRef:
     aim: Aspiration
     lineage: Lineage
     about: tuple[str, ...]
+    roots: tuple[int, ...]  # premiers fils, indépendamment de la fenêtre des réactions tardives
     previous: tuple[int, ...] = ()
     question: str = ""
     due: int = 0
@@ -636,8 +658,19 @@ class AspirationRef:
     #: Version et clé du document, sur la même fenêtre que les retours tardifs.
     documents: tuple[tuple[int, int], ...] = ()
     support: str = ""
-    moment: int = 0  # nouveau moment à deux depuis la mise en pause, à examiner au prochain récit
+    moment: int = 0  # nouveau moment à deux à examiner au prochain récit
     offered: tuple[tuple[int, int], ...] = ()  # titres déjà examinés pour cette pause
+    inspiration: Inspiration | None = None
+
+    @property
+    def anchors(self) -> tuple[int, ...]:
+        if not self.inspiration:
+            return self.aim.sources
+        return tuple(dict.fromkeys((*self.aim.sources, *self.inspiration.sources)))
+
+    @property
+    def awaiting_moment(self) -> bool:
+        return self.paused or bool(self.inspiration and not self.aim.sources)
 
     @property
     def paused(self) -> bool:
@@ -652,6 +685,8 @@ class AspirationRef:
         return self.question
 
     def active(self, now: int) -> bool:
+        if self.inspiration and not self.aim.sources and now >= self.inspiration.until:
+            return False
         return now < self.at + self.aim.days * DAY
 
     @property
@@ -664,13 +699,15 @@ class AspirationRef:
 
     def private_refs(self) -> tuple[str, ...]:
         refs = tuple(r for r in (self.ref, self.sketch, self.question, self.support) if r)
+        if self.inspiration:
+            refs = (*refs, self.inspiration.reason)
         if self.inquiry:
             refs = (*refs, self.inquiry.expectation)
         return (*refs, *(r for result in self.experiences for r in result.private_refs()))
 
     def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],
                 presumed: Callable[[str], str]) -> bool:
-        return (bool(self.previous and self.opening) and set(self.aim.sources).issubset(self.lineage.sources)
+        return (bool(self.previous and self.opening) and set(self.anchors).issubset(self.lineage.sources)
                 and _private(self.lineage, person, audience, resolve, presumed))
 
 

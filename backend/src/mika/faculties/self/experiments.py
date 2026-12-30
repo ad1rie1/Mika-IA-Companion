@@ -330,7 +330,7 @@ class Experiment:
         self.retry = {v.id: self.retry[v.id] for v in state.inner.aspirations if v.id in self.retry}
         self.retry[a.id] = frame.now + DAY
         keeper = state.inner.keeper
-        if not personal_sources(a.aim.sources, a.lineage, keeper, (), store, frame):
+        if not personal_sources(a.anchors, a.lineage, keeper, (), store, frame):
             return
         refs = a.private_refs()
         texts = store.content(refs)
@@ -369,6 +369,8 @@ class Experiment:
 
         lines = [phrase("self.experiment.aim", text=show(a.ref)), *experience_lines(a, show),
                  phrase("self.experiment.question", text=show(a.test_question))]
+        if a.inspiration:
+            lines.append(phrase("self.inner.connection", text=show(a.inspiration.reason)))
         if a.support:
             lines.append(phrase("self.experiment.support", text=show(a.support)))
         if a.sketch:

@@ -23,7 +23,15 @@ from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import self_ as c
 from mika.contracts import social as social_c
-from mika.faculties.self.aspirations import CAPACITY, Direction, Reread, Workshop, continued
+from mika.faculties.self.aspirations import (
+    CAPACITY,
+    Direction,
+    Reread,
+    Workshop,
+    assessed_together,
+    continued,
+    independent,
+)
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.narrative import (
     STIRRING,
@@ -234,7 +242,8 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, keeper: str) -
     whole = [*rows, *(k for k, _gist in lived)]
     told = strongest((k for k in whole if mine(k)), p.narrative_max_souvenirs)
     # Un moment discret peut éclairer un essai même si les grands souvenirs occupent déjà toutes les places.
-    if s.inner.keeper == keeper and any(a.paused and a.active(frame.now) for a in s.inner.aspirations):
+    active = tuple(a for a in s.inner.aspirations if a.active(frame.now))
+    if s.inner.keeper == keeper and (independent(active) or any(a.awaiting_moment for a in active)):
         recent = strongest((k for k in whole if s.inner.at < k.born_at <= frame.now and _personal(k, keeper)), 1)
         if recent and recent[0] not in told:
             told = strongest([*told[:-1], *recent], p.narrative_max_souvenirs)
@@ -465,6 +474,8 @@ class Story(BaseModel):
     def keep_sketches_private(self, workshop: Workshop) -> None:
         """L'ébauche de ce tour est aussi privée que celles qu'elle vient de relire."""
         if self.aspiration:
+            if self.aspiration.relier:
+                workshop.sketches.append(self.aspiration.cap)
             workshop.sketches.extend(t for t in (self.aspiration.ebauche, self.aspiration.question,
                                                   self.aspiration.appui) if t)
         if self.relecture:
@@ -637,15 +648,16 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
     """Ne lui rendre ses travaux qu'avec leurs droits, même après la sortie des souvenirs de la fenêtre usuelle."""
     if inner.keeper != keeper:
         return
-    active = [a for a in inner.aspirations if a.active(frame.now)]
+    active = tuple(a for a in inner.aspirations if a.active(frame.now))
+    together = assessed_together(active)
     limit = len(m.lineage.sources) + CAPACITY * budget
     attempts = params(frame.env.params_of("self", frame.root)).experiment_budget
     for a in active:
         replies = [f for f in m.feedback if f.fresh(inner.at) and f.aspiration_shown in (a.id, *a.previous)]
         books = books_from(opportunities(frame, a, attempts), store, a)
-        if not (m.recent_personal or replies or a.pending_review or books):
+        if not (m.recent_personal or replies or a.pending_review or books or together):
             continue
-        if not _still_personal(a.aim.sources, a.lineage, keeper, m, store, frame, limit):
+        if not _still_personal(a.anchors, a.lineage, keeper, m, store, frame, limit):
             continue
         refs = a.private_refs()
         texts = store.content(refs)
@@ -657,6 +669,7 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
         m.lineage = merged(m.lineage, a.lineage)
         m.through = tuple(dict.fromkeys((*m.through, *a.about)))
     m.workshop.full = len(active) >= CAPACITY
+    m.workshop.possibilities(m.recent_personal)
     if m.workshop.full and m.recent_personal:
         m.workshop.lines.append(phrase("self.inner.full"))
 
@@ -814,6 +827,8 @@ class Confide:
         if note and note.appui and (m.workshop.copied(note.appui)
                                    or Workshop(sketches=[k.text for k in m.told]).copied(note.appui)):
             note = None  # le prochain essai reçoit son interprétation, pas la copie du souvenir
+        if note and note.relier:
+            chosen = m.workshop.connect(note, m.recent_personal, names, frame.local(frame.now).date().toordinal())
         story.keep_sketches_private(m.workshop)
         text = untagged(story.recit)[:STORY_CHARS]
         if not text or m.workshop.copied(text) or mentions(text, strangers(frame, m, keeper)):

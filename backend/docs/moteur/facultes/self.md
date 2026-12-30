@@ -137,6 +137,16 @@ ce retour permet un abandon explicite. Le filtre de copie intégrale protège l�
 littérale dans un autre champ. Il ne garantit pas la détection des paraphrases. Les numéros
 attestent les occasions et les sources. C’est la voix qui juge le lien, la nouveauté et l’intérêt du projet.
 
+Deux aspirations actives issues de souvenirs distincts peuvent en inspirer une troisième (ADR 0432).
+Mika identifie les deux versions qu’elle vient de relire et formule en privé ce qu’elle cherche à travers
+elles. L’atelier retrouve cette hypothèse au fil des reprises et conserve les droits des deux sources.
+Les essais et les réactions restent attachés à leur propre fil. Aucune piste n’est évincée à l’atelier.
+
+Un nouveau moment à deux, vécu un jour ultérieur, peut nourrir cette découverte et un premier essai.
+Sans nouvel échange, les bilans vérifiés des deux versions peuvent suffire si l’un vient d’arriver.
+L’intuition reste alors privée et sans essai jusqu’à une reprise sur un nouveau jour vécu. Elle expire
+au plus tard avec la première des deux échéances d’origine.
+
 ## Ses essais privés (ADR 0426 et 0428)
 
 Dans `faculties/self/experiments.py`, une aspiration peut porter une question que Mika souhaite explorer

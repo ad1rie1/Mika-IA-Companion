@@ -75,7 +75,7 @@ CONTENT_FIELDS: dict[str, str] = {
     "expectation": "son attente avant la relecture",
     "finding": "son impression provisoire",
     "assessment": "ce qui motive son choix après l’essai",
-    "support": "ce qui lui permet de reprendre une piste",
+    "support": "ce qui lui permet de reprendre ou de relier des pistes",
     "opening": "ce qu’elle envisagerait de partager",
     "feeling": "ce qui l’attire et la retient",
     "text": "le texte", "summary": "le résumé", "title": "le titre", "note": "la note", "name": "le nom",

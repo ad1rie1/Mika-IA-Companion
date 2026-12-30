@@ -71,5 +71,9 @@ Une question laissée en pause peut revenir au récit (ADR 0431). Un nouveau mom
 l’ancienne question sans attendre une conversation. Le titre propose une occasion, le passage lu étaye
 le bilan. Aucun de ces rapprochements n’impose une reprise ou un partage.
 
+Deux pistes indépendantes peuvent révéler une aspiration nouvelle (ADR 0432). Mika en formule le lien
+dans son récit intime. Si seuls leurs bilans l’inspirent, elle garde une intuition jusqu’à une nouvelle
+expérience à deux. Cette réflexion ne lui accorde aucun essai supplémentaire.
+
 Le résultat d'un projet ne désigne encore aucune version d'aspiration à réexaminer. La réussite
 générale de Mika ne dit pas si une action a répondu à une question précise.

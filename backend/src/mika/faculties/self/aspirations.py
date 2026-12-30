@@ -31,6 +31,8 @@ OFFERED = 64
 class Direction(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     reprendre: int = Field(default=0, ge=0, description=phrase("self.inner.fields.revisit"))
+    relier: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list, max_length=2,
+                                                      description=phrase("self.inner.fields.connect"))
     abandonner: bool = Field(default=False, description=phrase("self.inner.fields.drop_aim"))
     cap: str = Field(default="", max_length=360, description=phrase("self.inner.fields.aim"))
     ebauche: str = Field(default="", max_length=600, description=phrase("self.inner.fields.sketch"))
@@ -39,8 +41,8 @@ class Direction(BaseModel):
     appui: str = Field(default="", max_length=300, description=phrase("self.inner.fields.support"))
     delai: int = Field(default=1, ge=1, le=90, description=phrase("self.inner.fields.delay"))
     jours: int = Field(default=30, ge=1, le=90, description=phrase("self.inner.fields.horizon"))
-    souvenirs: list[Annotated[int, Field(gt=0)]] = Field(min_length=1, max_length=6,
-                                                         description=phrase("self.inner.fields.moments"))
+    souvenirs: list[Annotated[int, Field(gt=0)]] = Field(max_length=6,
+                                                         description=phrase("self.inner.fields.aim_sources"))
 
 
 class Reread(BaseModel):
@@ -73,6 +75,25 @@ def _words(text: str) -> str:
     return " ".join(re.findall(r"\w+", fold(untagged(visible(text)))))
 
 
+def independent(works: tuple[c.AspirationRef, ...]) -> bool:
+    """Deux fils, et non deux usages du même souvenir ni une idée et l'une de ses origines."""
+    if len(works) != 2:
+        return False
+    a, b = works
+    return set(a.roots).isdisjoint(b.roots) and set(a.anchors).isdisjoint(b.anchors)
+
+
+def assessed_together(works: tuple[c.AspirationRef, ...]) -> bool:
+    """Chaque bilan porte sur la version actuelle. Au moins un n'a pas encore été relu."""
+    return (independent(works)
+            and all((r := a.comparison) and r.id > a.id and r.assessment for a in works)
+            and any(a.experiences[-1].pending for a in works))
+
+
+def later(works: tuple[c.AspirationRef, ...], item: int, day: int) -> bool:
+    return all(item > a.id and day > a.aim.day for a in works)
+
+
 @dataclass
 class Workshop:
     """Ce qui lui a réellement été montré. Les textes en clair ne vivent que le temps de l'appel."""
@@ -87,6 +108,7 @@ class Workshop:
 
     def show(self, a: c.AspirationRef, aim: str, sketch: str, replies: list[int]) -> None:
         self.shown[a.id] = a
+        self.sketches.append(aim)
         self.lines.append(phrase("self.inner.prior_aim", id=a.id, text=quoted(neutral(aim))))
         if sketch:
             self.sketches.append(sketch)
@@ -97,6 +119,10 @@ class Workshop:
     def reflect(self, a: c.AspirationRef, texts: dict[str, str]) -> None:
         if a.paused:
             self.lines.append(phrase("self.inner.paused", text=quoted(neutral(texts[a.experiences[-1].question]))))
+        if a.inspiration:
+            reason = texts[a.inspiration.reason]
+            self.sketches.append(reason)
+            self.lines.append(phrase("self.inner.connection", text=quoted(neutral(reason))))
         if a.support:
             self.sketches.append(texts[a.support])
         if a.question:
@@ -142,9 +168,41 @@ class Workshop:
         words = f" {_words(text)} "
         return any(f" {part} " in words for draft in self.sketches if (part := _words(draft)))
 
+    def possibilities(self, days: dict[int, int]) -> None:
+        works = tuple(self.shown.values())
+        if self.full or not independent(works):
+            return
+        if any(later(works, i, day) for i, day in days.items()):
+            self.lines.append(phrase("self.inner.connect"))
+        elif assessed_together(works):
+            self.lines.append(phrase("self.inner.connect_reviews"))
+
+    def connect(self, note: Direction, days: dict[int, int], names: list[str], today: int) -> Work:
+        works = tuple(self.shown.values())
+        if (self.full or note.reprendre or note.abandonner or not independent(works)
+                or set(note.relier) != set(self.shown) or note.ebauche.strip() or note.partage.strip()):
+            return Work()
+        sources = tuple(dict.fromkeys(note.souvenirs))
+        if sources:
+            if not all(later(works, i, days.get(i, 0)) for i in sources):
+                return Work()
+            day = max(days[i] for i in sources)
+        else:
+            if not assessed_together(works) or note.question.strip():
+                return Work()
+            day = today
+        aim, support = private(note.cap, names), private(note.appui, names)
+        question = private(note.question, names)
+        if (not aim or not support or self.copied(note.cap) or self.copied(note.question)
+                or _words(note.appui) in (_words(note.cap), _words(note.question))
+                or (note.question.strip() and (not question or note.delai >= note.jours))):
+            return Work()
+        meta = c.Aspiration(revisits=0, day=day, days=note.jours, sources=sources, parents=tuple(note.relier))
+        return Work(meta, aim, question=question, delay=note.delai, support=support)
+
     def develop(self, note: Direction | None, days: dict[int, int], personal: set[int], names: list[str]) -> Work:
         """Un retour tardif peut faire renoncer à son fil, sans le faire mûrir par simple relecture."""
-        if not note or not set(note.souvenirs) <= personal:
+        if not note or note.relier or not note.souvenirs or not set(note.souvenirs) <= personal:
             return Work()
         day = max(days.get(i, 0) for i in note.souvenirs)
         prior = self.shown.get(note.reprendre)
@@ -178,33 +236,56 @@ class Workshop:
         return Work(meta, aim, sketch, opening, question, note.delai, support)
 
 
+def _inspiration(works: tuple[c.AspirationRef, ...], d: c.InnerNarrated, meta: c.Aspiration) -> c.Inspiration | None:
+    """Rejouer les deux filiations avant d'acquitter les bilans. Les mots restent dans le journal effaçable."""
+    if (not independent(works) or set(meta.parents) != {a.id for a in works}
+            or not d.support or not d.support.ref or d.opening or d.sketch or d.selected_reading
+            or any(not set(a.lineage.sources) <= set(d.lineage.sources)
+                   or not set(a.lineage.requirements) <= set(d.lineage.requirements)
+                   or not set(a.about) <= set(d.about) for a in works)):
+        return None
+    if meta.sources:
+        if not all(later(works, i, meta.day) for i in meta.sources):
+            return None
+    elif (d.question or not assessed_together(works)
+          or any(a.experiences[-1].id not in d.comparisons_seen for a in works)):
+        return None
+    sources = tuple(dict.fromkeys([*meta.sources, *(i for a in works for i in a.anchors)]))
+    until = min(a.at + a.aim.days * DAY for a in works)
+    return c.Inspiration(meta.parents, sources, d.support.ref, until)
+
+
+def _reviewed(a: c.AspirationRef, event: Any) -> c.AspirationRef:
+    """Acquitter uniquement ce que ce récit a vu, même si Mika a choisi une autre piste."""
+    d = event.data
+    if a.moment:
+        a = replace(a, moment=0)
+    if a.pending_review and d.comparisons_seen:
+        a = replace(a, experiences=tuple(
+            replace(result, pending=False) if result.id in d.comparisons_seen else result
+            for result in a.experiences))
+    if not a.paused or not d.offered_readings or not set(a.lineage.sources) <= set(d.lineage.sources):
+        return a
+    offered = [(goal, seq, key) for aim, goal, seq, key in d.offered_readings
+               if aim == a.id and 0 < goal < seq < event.seq and seq > a.experiences[-1].id
+               and key and all(key != old for _, old in (*a.documents, *a.offered))]
+    if not offered:
+        return a
+    a = replace(a, offered=(*a.offered, *((seq, key) for _, seq, key in offered))[-OFFERED:])
+    if d.aspiration or not d.selected_reading or not d.support or not d.support.ref:
+        return a
+    for goal, seq, key in offered:
+        if d.selected_reading == (a.id, seq):
+            q = c.Inquiry(event.seq, 0, d.support.ref, d.voice, a.at + a.aim.days * DAY,
+                          goal=goal, readings=((seq, key),), local=True)
+            return replace(a, inquiry=q, attempts=a.attempts + 1, lineage=d.lineage, about=d.about)
+    return a
+
+
 def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
     d, inner = event.data, state.inner
-    def reviewed(a: c.AspirationRef) -> c.AspirationRef:
-        if a.moment:
-            a = replace(a, moment=0)
-        if a.pending_review and d.comparisons_seen:
-            a = replace(a, experiences=tuple(
-                replace(result, pending=False) if result.id in d.comparisons_seen else result
-                for result in a.experiences))
-        if not a.paused or not d.offered_readings or not set(a.lineage.sources) <= set(d.lineage.sources):
-            return a
-        offered = [(goal, seq, key) for aim, goal, seq, key in d.offered_readings
-                   if aim == a.id and 0 < goal < seq < event.seq and seq > a.experiences[-1].id
-                   and key and all(key != old for _, old in (*a.documents, *a.offered))]
-        if not offered:
-            return a
-        a = replace(a, offered=(*a.offered, *((seq, key) for _, seq, key in offered))[-OFFERED:])
-        if d.aspiration or not d.selected_reading or not d.support or not d.support.ref:
-            return a
-        for goal, seq, key in offered:
-            if d.selected_reading == (a.id, seq):
-                q = c.Inquiry(event.seq, 0, d.support.ref, d.voice, a.at + a.aim.days * DAY,
-                              goal=goal, readings=((seq, key),), local=True)
-                return replace(a, inquiry=q, attempts=a.attempts + 1, lineage=d.lineage, about=d.about)
-        return a
-
-    current = tuple(reviewed(a) for a in inner.aspirations if inner.keeper == d.keeper and a.active(event.at))
+    active = tuple(a for a in inner.aspirations if inner.keeper == d.keeper and a.active(event.at))
+    current = tuple(_reviewed(a, event) for a in active)
     meta = d.aspiration
     if not meta or not set(meta.sources) <= set(d.sources).intersection(d.lineage.sources):
         return current
@@ -218,14 +299,26 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
         return current
     if prior and (meta.day <= prior.aim.day or not set(prior.lineage.sources) <= set(d.lineage.sources)):
         return current
+    roots = prior.roots if prior else (event.seq,)
+    inspiration = prior.inspiration if prior else None
+    if meta.parents:
+        inspiration = _inspiration(active, d, meta)
+        if not inspiration:
+            return current
+        roots = tuple(i for a in active for i in a.roots)
     history = (prior.id, *prior.previous)[:HISTORY] if prior else ()
     sketch = (d.sketch.ref or "") if d.sketch else (prior.sketch if prior else "")
     opening = (d.opening.ref or "") if prior and d.opening else ""
     question = (d.question.ref or "") if d.question else ""
-    latest = c.AspirationRef(event.seq, d.aim.ref, sketch, opening, event.at, meta, d.lineage, d.about, history,
-                             question, event.at + d.delay * DAY if question else 0, prior.experiences if prior else (),
-                             documents=tuple(row for row in prior.documents if row[0] in history) if prior else (),
-                             support=d.support.ref if d.support and d.support.ref else "")
+    latest = c.AspirationRef(
+        id=event.seq, ref=d.aim.ref, sketch=sketch, opening=opening, at=event.at, aim=meta,
+        lineage=d.lineage, about=d.about, roots=roots, previous=history,
+        question=question, due=event.at + d.delay * DAY if question else 0,
+        experiences=prior.experiences if prior else (),
+        documents=tuple(row for row in prior.documents if row[0] in history) if prior else (),
+        support=d.support.ref if not meta.parents and d.support and d.support.ref else "",
+        inspiration=inspiration,
+    )
     return (latest, *others)
 
 
@@ -236,7 +329,8 @@ def _new_moment(state: SelfState, event, cx) -> SelfState:
     if (not inner.aspirations or not inner.keeper or not d.about == d.heard_by == d.told_by == (inner.keeper,)
             or d.lie or d.secret or d.internal_only or d.sensitivity >= Sensitivity.CONFIDENCE):
         return state
-    active = tuple(replace(a, moment=event.seq) if a.active(event.at) and a.paused else a
+    pair = independent(tuple(a for a in inner.aspirations if a.active(event.at)))
+    active = tuple(replace(a, moment=event.seq) if a.active(event.at) and (a.awaiting_moment or pair) else a
                    for a in inner.aspirations)
     return replace(state, inner=replace(inner, aspirations=active)) if active != inner.aspirations else state
 
