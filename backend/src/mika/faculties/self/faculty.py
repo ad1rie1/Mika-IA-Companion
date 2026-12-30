@@ -125,7 +125,8 @@ class SelfState:
 #: v31 : question et dernière comparaison privée d’une aspiration (ADR 0426).
 #: v32 : relectures locales et documents déjà confrontés à une aspiration (ADR 0428).
 #: v33 : attente privée entre le choix d’un intérêt et le retour de sa recherche (ADR 0429).
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=33,
+#: v34 : parcours des expériences et raisons de poursuivre ou de s’arrêter (ADR 0430).
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=34,
                retired_params=("achieved_knock",))
 SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.COMPARED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN, c.EXPERIMENT_STARTED, c.INQUIRED,

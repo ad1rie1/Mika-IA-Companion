@@ -32,7 +32,8 @@ FIRST = "La croûte craque, le beurre fait une île sur la mie."
 SECOND = "Deux miettes durcies sur la nappe et le bruit du balai."
 PAIR = dict(a=FIRST, b=SECOND)
 FINDING = "Je pensais aimer les débuts, mais la trace presque effacée me touche davantage."
-REVIEW = dict(extrait_a="le beurre fait une île", extrait_b="le bruit du balai", impression=FINDING)
+ASSESSMENT = "Le contraste vient du son autant que des mots, je peux faire varier le silence."
+REVIEW = dict(extrait_a="le beurre fait une île", extrait_b="le bruit du balai", impression=FINDING, bilan=ASSESSMENT)
 NEXT = "Est-ce le silence après ce bruit qui me touche ?"
 
 
@@ -63,7 +64,7 @@ def response(name, data):
     return LLMResponse("", tool_calls=(ToolCall("test", name, data),), stop="tool_use")
 
 
-async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=0, withdraw=0):
+async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=0, withdraw=0, seq=15):
     calls, events = [], []
 
     async def call(req):
@@ -83,9 +84,9 @@ async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=
         if not guard.predicate(frame):
             raise Superseded("essai", "interrompu")
         if draft.type == c.EXPERIMENT_STARTED:
-            frame.reserved = started(state, NS(data=draft.data, at=frame.now, seq=15), None)
+            frame.reserved = started(state, NS(data=draft.data, at=frame.now, seq=seq), None)
             frame.works = frame.reserved.inner.aspirations
-            return NS(seqs=(15,))
+            return NS(seqs=(seq,))
         events.append(draft.data)
 
     ctx = NS(frame=frame, state=state, ports={"store": db}, llm=NS(call=call), run_id="essai", emit=emit,
@@ -94,14 +95,14 @@ async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=
     return calls, events
 
 
-def apply(state, db, frame, data):
+def apply(state, db, frame, data, *, seq=15):
     refs = {}
-    for key in ("first", "second", "expectation", "finding", "question"):
+    for key in ("first", "second", "expectation", "finding", "assessment", "question"):
         if content := getattr(data, key, None):
-            ref = f"15.{key}"
+            ref = f"{seq}.{key}"
             db.texts[ref] = content.text
             refs[key] = Content(ref=ref)
-    e = NS(data=data.model_copy(update=refs), at=frame.now, seq=15)
+    e = NS(data=data.model_copy(update=refs), at=frame.now, seq=seq)
     assert compared(state, e, None) == state
     result = compared(frame.reserved, e, None)
     assert compared(result, e, None) == result
@@ -273,10 +274,10 @@ def test_real_scheduler_replay_forgetting_and_withdrawal_during_review(tmp_path,
                 assert not saved.aspirations and not mind.store.latest([c.COMPARED.name], 1)
             else:
                 work, = saved.aspirations
-                refs.extend((work.comparison.first, work.comparison.second, work.comparison.finding))
+                refs.extend(work.comparison.private_refs())
                 assert mind.store.content([saved.text_ref])[saved.text_ref] == "Je découvre mon goût pour les fins ouvertes."
-                assert set(mind.store.content(refs).values()) >= {QUESTION, FIRST, SECOND, FINDING}
-                assert all(t not in e.data for e in mind.store.read() for t in (QUESTION, FIRST, SECOND, FINDING))
+                assert set(mind.store.content(refs).values()) >= {QUESTION, FIRST, SECOND, FINDING, ASSESSMENT}
+                assert all(t not in e.data for e in mind.store.read() for t in (QUESTION, FIRST, SECOND, FINDING, ASSESSMENT))
             await mind.rebuild(["self", "memory"])
             assert mind.frame().state("self").inner == saved
             await kernel.forget(who)

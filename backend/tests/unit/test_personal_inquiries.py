@@ -32,8 +32,8 @@ from tests.fixtures.mika import DOC, at_paris, boot, build
 from tests.unit.test_aspirations import AIM, SKETCH, idea
 from tests.unit.test_goals import events, when
 from tests.unit.test_interests import event, persona
-from tests.unit.test_personal_experiments import QUESTION, response, run
-from tests.unit.test_personal_readings import FINDING, HOPE, QUOTE, RESULT, TEXT, ready
+from tests.unit.test_personal_experiments import FIRST, PAIR, QUESTION, REVIEW, SECOND, response, run
+from tests.unit.test_personal_readings import ASSESSMENT, FINDING, HOPE, QUOTE, RESULT, TEXT, ready
 from tests.unit.test_projects import llm_call
 from tests.unit.test_senses import entry
 from tests.unit.test_web_pdf_pieces import WebPort, web_read
@@ -58,11 +58,15 @@ class Library(WebPort):
 
 
 @pytest.mark.parametrize("stop", ["", "rss", "search", "review", "refused", "disabled", "removed", "links",
-                                  "budget", "unrelated"])
+                                  "budget", "unrelated", "redirect"])
 def test_the_private_reason_never_reaches_a_real_step_and_only_its_new_reading_returns(tmp_path, stop):
     port, who, moments = Library(), "user_1", []
     feeds = FakeFeeds() if stop == "rss" else None
     calls, steps = [], []
+    redirect = stop == "redirect"
+    budget = 2 if redirect else 1
+    limit = "Comparer des phrases ne me montre pas comment une ombre varie, il me faut une observation."
+    follow = "Comment la longueur d’une ombre change-t-elle au fil des saisons ?"
     busy, release = asyncio.Event(), asyncio.Event()
 
     async def answer(req):
@@ -86,13 +90,17 @@ def test_the_private_reason_never_reaches_a_real_step_and_only_its_new_reading_r
         prompt = req.messages[0].content
         calls.append((name, prompt))
         if name == "choose_experiment":
+            if redirect and limit not in prompt:
+                return response(name, PAIR)
             return response(name, PLAN)
+        if name == "compare_pair":
+            return response(name, REVIEW | dict(impression="", bilan=limit, suite=follow))
         if name == "review_reading":
             if stop == "review":
                 busy.set()
                 await release.wait()
             return response(name, RESULT)
-        if FINDING in prompt:
+        if FINDING in prompt or limit in prompt:
             return response(name, dict(recit="Mon regard sur le temps change."))
         return response(name, dict(recit="Je cherche encore.", aspiration=idea(moments[0], question=QUESTION)))
 
@@ -106,7 +114,7 @@ def test_the_private_reason_never_reaches_a_real_step_and_only_its_new_reading_r
             await kernel.set_params("goals", GoalsParams(seed_curiosity_from=1.0, musings_per_day=1))
             await kernel.set_params("identity", IdentityParams(owners=(who,)))
             await kernel.set_params("self", SelfParams(narrative_min_souvenirs=1, narrative_every_us=HOUR,
-                                                        experiment_budget=1))
+                                                        experiment_budget=budget))
             if feeds:
                 await kernel.set_params("web", WebParams(enabled=False))
                 feeds.publish(entry(1, TOPIC, clock.now()), article=TEXT)
@@ -118,10 +126,10 @@ def test_the_private_reason_never_reaches_a_real_step_and_only_its_new_reading_r
                                         importance=0.8, heard_by=(who,), about=(who,), told_by=(who,))
             moments.extend((await mind.append([draft], emitter="memory", correlation="vécu",
                                               origin=Origin.GENESIS)).seqs)
-            assert await when(kernel, lambda _: mind.frame().get(c.REQUESTED_TOPICS), every=HOUR, limit=2 * DAY)
+            assert await when(kernel, lambda _: mind.frame().get(c.REQUESTED_TOPICS), every=HOUR, limit=3 * DAY)
             a, = mind.frame().get(c.ASPIRATIONS_FOR(who))
             assert a.inquiry and not a.inquiry.goal and not steps and not port.calls
-            assert a.attempts == 1 and mind.frame().get(c.REQUESTED_TOPICS) == (a.inquiry.topic,)
+            assert a.attempts == budget and mind.frame().get(c.REQUESTED_TOPICS) == (a.inquiry.topic,)
             if stop == "unrelated":
                 # Seule une source de cette aspiration doit pouvoir annuler l'attente entre deux séances.
                 unrelated = mc.REMEMBERED.draft(text=Content.of("Le train était en avance."), sensitivity=1,
@@ -158,7 +166,8 @@ def test_the_private_reason_never_reaches_a_real_step_and_only_its_new_reading_r
                 assert port.calls == [("web", "search", {"query": TOPIC})]
             else:
                 assert port.calls == [("web", "search", {"query": TOPIC}), ("web", "read", {"url": URL})]
-            assert all(t not in repr(steps) for t in (QUESTION, AIM, SKETCH, HOPE, FINDING))
+            assert all(t not in repr(steps) for t in (QUESTION, AIM, SKETCH, HOPE, FINDING, ASSESSMENT,
+                                                         FIRST, SECOND, limit, follow))
             assert all(not {"start_project", "remember"} & {t.name for t in req.tools} for req in steps)
             saved = mind.frame().state("self").inner
             journal = events(kernel)
@@ -169,7 +178,7 @@ def test_the_private_reason_never_reaches_a_real_step_and_only_its_new_reading_r
             assert not mind.frame().state("goals").goals[opened.seq].shareable
             if interrupted:
                 assert mind.frame().get(gc.STATUS(opened.seq)) == gc.CANCELLED
-            if stop and stop not in ("unrelated", "rss"):
+            if stop and stop not in ("unrelated", "rss", "redirect"):
                 assert not mind.store.latest([c.STUDIED.name], 1)
                 assert [n for n, _ in calls].count("review_reading") == int(stop == "review")
                 return
@@ -179,16 +188,26 @@ def test_the_private_reason_never_reaches_a_real_step_and_only_its_new_reading_r
             assert a.inquiry.id == studied.data.inquiry < opened.seq == reading.data.goal
             assert reading.seq == studied.data.reading < studied.data.attempt
             assert not studied.data.expectation and studied.data.author == a.inquiry.voice
-            assert [n for n, _ in calls].count("choose_experiment") == 1
-            before, = [p for n, p in calls if n == "choose_experiment"]
+            choices = [p for n, p in calls if n == "choose_experiment"]
+            assert len(choices) == budget
+            before = choices[-1]
             after, = [p for n, p in calls if n == "review_reading"]
+            if redirect:
+                assert limit not in choices[0]
+                for text in (before, after):
+                    assert limit in text and follow in text and FIRST not in text and SECOND not in text
             assert TOPIC in before and QUOTE not in before and HOPE in after and TEXT in after
             assert any(FINDING in p and QUOTE not in p and HOPE not in p for n, p in calls if n == "record_story")
             latest, = saved.aspirations
-            assert latest.attempts == 1 and not latest.inquiry and not latest.comparison.pending
+            assert latest.attempts == len(latest.experiences) == budget and not latest.inquiry and not latest.pending_review
             assert latest.documents == ((a.id, reading.data.document),)
-            refs = latest.comparison.private_refs()
-            assert set(mind.store.content(refs).values()) == {HOPE, FINDING}
+            question = follow if redirect else QUESTION
+            assert set(mind.store.content(latest.comparison.private_refs()).values()) == {
+                HOPE, question, FINDING, ASSESSMENT}
+            refs = latest.private_refs()
+            if redirect:
+                assert {QUESTION, FIRST, SECOND, limit, follow} <= set(mind.store.content(refs).values())
+                assert not latest.experiences[0].finding
             await mind.rebuild(["self", "memory", "goals"])
             assert mind.frame().state("self").inner == saved
             await kernel.forget(who)

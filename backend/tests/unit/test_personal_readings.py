@@ -41,7 +41,8 @@ TEXT = f"Dans les jardins, {QUOTE} change au fil des saisons."
 HOPE = "Je m'attends à retrouver la régularité des horloges."
 FINDING = "Je préfère peut-être les traces qui varient avec les saisons."
 PLAN = dict(lecture=1, attente=HOPE)
-RESULT = dict(extrait=QUOTE, impression=FINDING)
+ASSESSMENT = "La variation saisonnière me donne envie de changer ce que je mesure."
+RESULT = dict(extrait=QUOTE, impression=FINDING, bilan=ASSESSMENT)
 
 
 async def ready(**changes):
@@ -150,7 +151,7 @@ async def test_local_web_and_rss_copies_count_once_and_a_resting_interest_is_lef
     ("a" * 13, RESULT | dict(extrait="a" * 12)),
     ("a" * EXCERPT + QUOTE, RESULT), (TEXT * 2, RESULT), (TEXT, RESULT | dict(extrait=" " * 22)),
     (TEXT, RESULT | dict(impression=QUOTE)), (TEXT, RESULT | dict(suite=QUOTE)),
-    (TEXT, RESULT | dict(impression=HOPE)), (TEXT, RESULT | dict(impression="")),
+    (TEXT, RESULT | dict(impression=HOPE)), (TEXT, RESULT | dict(impression="", bilan="")),
     (TEXT, RESULT | dict(suite=NEXT, abandonner=True)),
 ])
 async def test_a_missing_ambiguous_or_copied_passage_leaves_no_finding(body, review):
@@ -267,9 +268,9 @@ def test_from_a_real_reading_to_a_private_aspiration_then_replay_and_erasure(tmp
             assert not a.comparison.pending and not a.opening and not a.question
             assert mind.frame().state("self").interests[topic].path == path
             refs = a.comparison.private_refs()
-            assert set(mind.store.content(refs).values()) == {HOPE, FINDING}
+            assert set(mind.store.content(refs).values()) == {HOPE, QUESTION, FINDING, ASSESSMENT}
             assert mind.store.content([saved.text_ref])[saved.text_ref] == "Mon regard sur le temps change."
-            assert all(t not in e.data for e in mind.store.read() for t in (QUESTION, QUOTE, HOPE, FINDING))
+            assert all(t not in e.data for e in mind.store.read() for t in (QUESTION, QUOTE, HOPE, FINDING, ASSESSMENT))
             await mind.rebuild(["self", "memory"])
             assert mind.frame().state("self").inner == saved
             await kernel.forget(who)

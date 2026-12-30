@@ -162,8 +162,14 @@ une attente devenue caduque ne donnent aucune impression.
 Le budget du récit plafonne les tentatives par version de l’aspiration, échecs compris. Le régler à zéro
 suspend l’atelier. L’enregistrement préalable résiste au redémarrage. Un nouvel essai peut suivre une
 question différente, dans les limites du budget et de l’échéance initiale. Un abandon ferme le fil.
-L’impression peut alimenter le récit intime sans attendre de nouveau message. Seule l’impression effectivement
-présentée compte comme relue. Même après expiration du fil, reprendre un récit antérieur conserve ses restrictions
+Le second appel distingue ce que Mika retire de l’essai et ce qui motive son choix (ADR 0430).
+Une limite observée peut suffire à changer de question ou à s’arrêter sans conclure. Avant le choix de
+l’essai suivant, elle retrouve les questions, méthodes, impressions éventuelles et bilans récents de ce fil.
+Une reprise nourrie par un autre jour vécu conserve cette matière. Les anciens journaux sans bilan restent lisibles.
+
+Les bilans et impressions peuvent alimenter le récit intime sans attendre de nouveau message. Plusieurs
+essais peuvent avoir eu lieu entre deux récits. Seuls ceux présentés comptent comme relus.
+Même après expiration du fil, reprendre un récit antérieur conserve ses restrictions
 et ses personnes. Si ses sources supplémentaires dépassent le budget d’une relecture, son texte reste
 de côté. Les variantes restent hors de ce récit. Ni le portrait commun ni les goûts publiés ne sont modifiés par l’atelier.
 

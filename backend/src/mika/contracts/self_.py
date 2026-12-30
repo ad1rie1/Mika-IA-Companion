@@ -334,7 +334,8 @@ class ExperimentResult(Payload):
     attempt: int
     author: VoiceProvenance
     voice: VoiceProvenance
-    finding: Content
+    finding: Content | None = None  # une impasse peut motiver un choix sans découverte
+    assessment: Content | None = None  # absent des anciens essais
     question: Content | None = None
     delay: int = Field(default=1, ge=1, le=90)
     drop: bool = False
@@ -511,11 +512,11 @@ INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=
                             subjects=("about",), authored=True)
 EXPERIMENT_STARTED = event_type("self.experiment_started", OWNER, ExperimentStarted)
 COMPARED = event_type("self.compared", OWNER, Compared, public=True,
-                      content=("first", "second", "finding", "question"), subjects=("about",), authored=True)
+                      content=("first", "second", "finding", "assessment", "question"), subjects=("about",), authored=True)
 INQUIRED = event_type("self.inquired", OWNER, Inquired, public=True,
                       content=("expectation",), subjects=("about",), authored=True)
 STUDIED = event_type("self.studied", OWNER, Studied, public=True,
-                     content=("expectation", "finding", "question"), subjects=("about",), authored=True)
+                     content=("expectation", "finding", "assessment", "question"), subjects=("about",), authored=True)
 RECONSIDERED = event_type("self.reconsidered", OWNER, Reconsidered, public=True, content=("text",),
                           subjects=("about", "told_by"), authored=True)
 WOKE_WITH = event_type("self.woke_with", OWNER, WokeWith, public=True)
@@ -572,23 +573,28 @@ class Comparison:
     id: int
     first: str
     second: str
+    question: str
     finding: str
+    assessment: str
     pending: bool = True
 
     def private_refs(self) -> tuple[str, ...]:
-        return self.first, self.second, self.finding
+        return tuple(r for r in (self.first, self.second, self.question, self.finding, self.assessment) if r)
 
 
 @dataclass(frozen=True, slots=True)
 class Study:
     id: int
     expectation: str
+    question: str
     finding: str
+    assessment: str
     reading: int
+    inquiry: int
     pending: bool = True
 
     def private_refs(self) -> tuple[str, ...]:
-        return self.expectation, self.finding
+        return tuple(r for r in (self.expectation, self.question, self.finding, self.assessment) if r)
 
 
 @dataclass(frozen=True, slots=True)
@@ -605,7 +611,7 @@ class Inquiry:
 
 @dataclass(frozen=True, slots=True)
 class AspirationRef:
-    """La dernière version. Les anciennes références relient un retour tardif à ce même fil."""
+    """La dernière version, ses essais récents et les références qui relient un retour tardif au même fil."""
 
     id: int
     ref: str
@@ -618,7 +624,7 @@ class AspirationRef:
     previous: tuple[int, ...] = ()
     question: str = ""
     due: int = 0
-    comparison: Comparison | Study | None = None
+    experiences: tuple[Comparison | Study, ...] = ()  # du plus ancien au dernier
     attempts: int = 0
     attempt: int = 0
     inquiry: Inquiry | None = None
@@ -628,13 +634,19 @@ class AspirationRef:
     def active(self, now: int) -> bool:
         return now < self.at + self.aim.days * DAY
 
+    @property
+    def comparison(self) -> Comparison | Study | None:
+        return self.experiences[-1] if self.experiences else None
+
+    @property
+    def pending_review(self) -> bool:
+        return any(result.pending for result in self.experiences)
+
     def private_refs(self) -> tuple[str, ...]:
         refs = tuple(r for r in (self.ref, self.sketch, self.question) if r)
         if self.inquiry:
             refs = (*refs, self.inquiry.expectation)
-        if result := self.comparison:
-            return (*refs, *result.private_refs())
-        return refs
+        return (*refs, *(r for result in self.experiences for r in result.private_refs()))
 
     def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],
                 presumed: Callable[[str], str]) -> bool:

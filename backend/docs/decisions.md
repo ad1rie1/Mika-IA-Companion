@@ -179,6 +179,7 @@ Archives `backendv2/docs/adr/`.
 - 0427 — Autonomie
 - 0428 — Relire
 - 0429 — Chercher
+- 0430 — Bilans
 
 ## Buts et projets
 
@@ -347,7 +348,7 @@ Archives `backendv2/docs/adr/`.
 - 0368 — Ses habitudes voient ses émojis, et la seconde passe les lit
 - 0376 — Son humour est une précision de son expressivité ; ce qui l'agace ne se dit pas en trait
 
-## Clients, fil et monde
+## Clients et monde
 
 - 0041 — Le fil tel qu'on le perçoit : le temps, qui parle, et la tête qu'on ne peut pas imiter
 - 0049 — Où elle est dans sa chambre
@@ -402,7 +403,7 @@ Archives `backendv2/docs/adr/`.
 - 0380 — La langue de l'interface : une variable de l'installation, le français dans le code
 - 0381 — Une seule langue d'un bout à l'autre : sa voix, ses outils et les textes du serveur suivent `MIKA_LANGUAGE`
 
-## Console et exploitation
+## Console
 
 - 0024 — L'exploitation : voir, sonder, sauvegarder, oublier pour de bon
 - 0025 — La console : un back-office que les facultés déclarent

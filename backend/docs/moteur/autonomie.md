@@ -7,7 +7,7 @@ Pour comprendre ce que Mika peut entreprendre seule, suivre l'origine du travail
 
 | Origine | Ce que Mika peut faire | Ce qui revient |
 |---|---|---|
-| Aspiration libre | Écrire deux variantes, relire un extrait, choisir un sujet à explorer ou s’abstenir | Une impression étayée, une autre question ou un arrêt |
+| Aspiration libre | Écrire deux variantes, relire un extrait, choisir un sujet à explorer ou s’abstenir | Un bilan étayé, une impression éventuelle et un choix pour la suite |
 | Conversation | Repenser en silence à un sujet qui l'a intéressée | Une piste possible pour la nuit, sans découverte à annoncer |
 | Centre d'intérêt | Lire, poursuivre une question, suspendre une piste ou réviser son avis | Une observation documentée, parfois une préférence qui reste à confirmer |
 | Signal extérieur | Explorer une source admissible | Un bilan, éventuellement un projet |
@@ -58,6 +58,13 @@ les flux disponibles. Le choix du sujet peut se deviner. La raison intime, la qu
 restent dans l'atelier. Le modèle configuré pour cet atelier les lit, y compris si ce modèle est distant.
 Le retour suit la séance précise, puis la preuve de lecture et la version de l'aspiration. Une recherche
 sans article lu peut rester sans suite. Aucun projet n'est ouvert par ce chemin.
+
+## Décider de la suite (ADR 0430)
+
+L’atelier présente les essais récents du même fil avant de choisir la prochaine méthode. À la relecture,
+Mika peut juger qu’une autre approche ouvrirait une piste ou que la question ne mérite plus d’essai.
+Une impasse étayée peut ainsi clore une question sans éteindre l’aspiration. Une panne ou un extrait
+introuvable ne justifient aucune décision. Voir [ses essais privés](facultes/self.md).
 
 Le résultat d'un projet ne désigne encore aucune version d'aspiration à réexaminer. La réussite
 générale de Mika ne dit pas si une action a répondu à une question précise.

@@ -70,6 +70,7 @@ class Workshop:
     shown: dict[int, c.AspirationRef] = field(default_factory=dict)
     reactions: dict[int, set[int]] = field(default_factory=dict)
     sketches: list[str] = field(default_factory=list)
+    seen: list[int] = field(default_factory=list)
 
     def show(self, a: c.AspirationRef, aim: str, sketch: str, replies: list[int]) -> None:
         self.shown[a.id] = a
@@ -86,14 +87,20 @@ class Workshop:
             self.lines.append(phrase("self.inner.pending", text=quoted(neutral(texts[a.question]))))
         if a.inquiry:
             self.sketches.append(texts[a.inquiry.expectation])
-        if result := a.comparison:
-            # La voix peut reconsidérer son impression. Les productions restent dans l'atelier.
+        for result in a.experiences:
             self.sketches.extend(texts[r] for r in result.private_refs())
-            finding = quoted(neutral(texts[result.finding]))
-            if isinstance(result, c.Study):
-                self.lines.append(phrase("self.inner.after_reading", text=finding))
-            else:
-                self.lines.append(phrase("self.inner.finding", text=finding))
+            if not result.pending and result != a.comparison:
+                continue
+            # Seuls les bilans présentés au récit sont acquittés. Les pièces restent dans l'atelier.
+            if result.finding:
+                finding = quoted(neutral(texts[result.finding]))
+                if isinstance(result, c.Study):
+                    self.lines.append(phrase("self.inner.after_reading", text=finding))
+                else:
+                    self.lines.append(phrase("self.inner.finding", text=finding))
+            if result.assessment:
+                self.lines.append(phrase("self.inner.assessment", text=quoted(neutral(texts[result.assessment]))))
+            self.seen.append(result.id)
 
     def copied(self, text: str) -> bool:
         """Filet contre une reprise littérale d'ébauche dans un champ qui sort de l'atelier."""
@@ -135,10 +142,11 @@ class Workshop:
 def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
     d, inner = event.data, state.inner
     def reviewed(a: c.AspirationRef) -> c.AspirationRef:
-        result = a.comparison
-        if result and result.pending and result.id in d.comparisons_seen:
-            return replace(a, comparison=replace(result, pending=False))
-        return a
+        if not a.pending_review or not d.comparisons_seen:
+            return a
+        return replace(a, experiences=tuple(
+            replace(result, pending=False) if result.id in d.comparisons_seen else result
+            for result in a.experiences))
 
     current = tuple(reviewed(a) for a in inner.aspirations if inner.keeper == d.keeper and a.active(event.at))
     meta = d.aspiration
@@ -159,7 +167,7 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
     opening = (d.opening.ref or "") if prior and d.opening else ""
     question = (d.question.ref or "") if d.question else ""
     latest = c.AspirationRef(event.seq, d.aim.ref, sketch, opening, event.at, meta, d.lineage, d.about, history,
-                             question, event.at + d.delay * DAY if question else 0, prior.comparison if prior else None,
+                             question, event.at + d.delay * DAY if question else 0, prior.experiences if prior else (),
                              documents=tuple(row for row in prior.documents if row[0] in history) if prior else ())
     return (latest, *others)
 

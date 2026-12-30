@@ -317,7 +317,7 @@ def inner_changes(s: SelfState, frame: Frame, p: SelfParams) -> float:
                                                o.lived, o.knows, o.interests))
     # Un souvenir neuf compte déjà. Une nouvelle réaction peut aussi éclairer une source ou une aspiration.
     if (keeper := keeper_of(frame)) and (not o.keeper or o.keeper == keeper):
-        changes += sum(1 for a in o.aspirations if a.active(frame.now) and a.comparison and a.comparison.pending)
+        changes += sum(1 for a in o.aspirations if a.active(frame.now) and a.pending_review)
         feedback = frame.get(memory_c.FEEDBACK_TO(keeper))
         aims = {i for a in o.aspirations if a.active(frame.now) for i in (a.id, *a.previous)}
         wishes = {v.id for v in o.motivations if v.remaining(frame.now)}
@@ -622,7 +622,7 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
     limit = len(m.lineage.sources) + CAPACITY * budget
     for a in active:
         replies = [f for f in m.feedback if f.fresh(inner.at) and f.aspiration_shown in (a.id, *a.previous)]
-        if not (m.recent_personal or replies or (a.comparison and a.comparison.pending)):
+        if not (m.recent_personal or replies or a.pending_review):
             continue
         if not _still_personal(a.aim.sources, a.lineage, keeper, m, store, frame, limit):
             continue
@@ -766,7 +766,7 @@ class Confide:
                              if state.inner.at < k.born_at <= frame.now}
         _weigh(state.inner, keeper, m, store, frame, p.narrative_max_souvenirs)
         _workshop(state.inner, keeper, m, store, frame, p.narrative_max_souvenirs)
-        seen = tuple(a.comparison.id for a in m.workshop.shown.values() if a.comparison)
+        seen = tuple(m.workshop.seen)
         if not m.shared and not seen:
             self.retry_at = frame.now + p.narrative_every_us  # rien que le récit de tous ne dise déjà
             return

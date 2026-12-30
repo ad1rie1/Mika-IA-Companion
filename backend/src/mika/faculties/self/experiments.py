@@ -1,4 +1,4 @@
-"""Un essai privé par écrit, relecture ou recherche, puis un second regard (ADR 0426, 0428, 0429)."""
+"""Un essai privé par écrit, relecture ou recherche, puis un second regard (ADR 0426, 0428 à 0430)."""
 
 from __future__ import annotations
 
@@ -33,6 +33,9 @@ from mika.ports.llm import LLMRequest, Message, ToolDecl
 from mika.vocab.phrasebook import phrase
 from mika.vocab.words import same_words
 
+# L’atelier peut comparer plusieurs essais sans charger tout le journal ni prolonger le budget.
+RECENT_EXPERIENCES = 3
+
 
 class Pair(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
@@ -55,6 +58,7 @@ class SearchChoice(Choice):
 class Outcome(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     impression: str = Field(max_length=360, description=phrase("self.experiment.insight"))
+    bilan: str = Field(min_length=1, max_length=360, description=phrase("self.experiment.assess"))
     suite: str = Field(default="", max_length=300, description=phrase("self.experiment.follow"))
     delai: int = Field(default=1, ge=1, le=90, description=phrase("self.inner.fields.delay"))
     abandonner: bool = Field(default=False, description=phrase("self.experiment.drop"))
@@ -93,7 +97,12 @@ def compared(s: SelfState, e, cx) -> SelfState:
     d, inner = e.data, s.inner
     a = next((v for v in inner.aspirations if v.id == d.aspiration), None)
     if not (a and a.active(e.at) and a.question and a.question == d.question_ref and a.attempt and a.attempt == d.attempt
-            and d.about == a.about and d.finding.ref):
+            and d.about == a.about) or (d.drop and d.question):
+        return s
+    finding = d.finding.ref if d.finding else ""
+    assessment = d.assessment.ref if d.assessment else ""
+    # Les anciens événements n'avaient que l'impression. Ne leur prêter aucune décision rétrospective.
+    if finding is None or assessment is None or not (finding or assessment):
         return s
     documents = a.documents
     if isinstance(d, c.Studied):
@@ -110,17 +119,18 @@ def compared(s: SelfState, e, cx) -> SelfState:
         else:
             expectation = d.expectation.ref
         documents = (*documents, (a.id, d.document))
-        result = c.Study(e.seq, expectation, d.finding.ref, d.reading)
+        result = c.Study(e.seq, expectation, a.question, finding, assessment, d.reading, d.inquiry)
     else:
         if a.inquiry or not d.first.ref or not d.second.ref:
             return s
-        result = c.Comparison(e.seq, d.first.ref, d.second.ref, d.finding.ref)
+        result = c.Comparison(e.seq, d.first.ref, d.second.ref, a.question, finding, assessment)
     if d.drop:
         remaining = tuple(v for v in inner.aspirations if v != a)
     else:
         due = e.at + d.delay * DAY
         question = d.question.ref if d.question and a.active(due) else ""
-        updated = replace(a, comparison=result, documents=documents, attempt=0, inquiry=None, question=question or "",
+        recent = (*a.experiences, result)[-RECENT_EXPERIENCES:]
+        updated = replace(a, experiences=recent, documents=documents, attempt=0, inquiry=None, question=question or "",
                           due=due if question else 0)
         remaining = tuple(updated if v == a else v for v in inner.aspirations)
     return replace(s, inner=replace(inner, aspirations=remaining))
@@ -171,7 +181,7 @@ async def study(ctx: Any, lines: list[str], books: tuple[Book, ...], store: Any,
         shown.append(cited(piece, EXCERPT, note=False))
         lines.extend((book.title, shown[-1]))
     read = await write(ctx, ReadingReview, "review_reading", phrase("self.experiment.study"),
-                       phrase("self.experiment.reflect"), lines)
+                       phrase("self.experiment.reflect") + "\n" + phrase("self.experiment.weigh"), lines)
     if not read:
         return None
     review, voice = read
@@ -187,7 +197,7 @@ async def study(ctx: Any, lines: list[str], books: tuple[Book, ...], store: Any,
         return None
     protected = Workshop(sketches=[expectation.text, quote])
     if any(protected.copied(t) or (t.strip() and any(t.strip() in raw for _, raw in pieces))
-           for t in (review.impression, review.suite)):
+           for t in (review.impression, review.bilan, review.suite)):
         return None
     if any(b.excerpt(store) != raw for b, raw in pieces):
         return None
@@ -206,14 +216,32 @@ async def compare(ctx: Any, lines: list[str], plan: Pair, names: list[str], text
     lines.extend((phrase("self.experiment.first", text=quoted(neutral(x))),
                   phrase("self.experiment.second", text=quoted(neutral(y)))))
     pair = await write(ctx, Review, "compare_pair", phrase("self.experiment.review"),
-                       phrase("self.experiment.read"), lines)
+                       phrase("self.experiment.read") + "\n" + phrase("self.experiment.weigh"), lines)
     if not pair:
         return None
     review, voice = pair
     left, right = passage(x, y, review.extrait_a), passage(y, x, review.extrait_b)
-    if not left or not right or Workshop(sketches=[x, y]).copied(review.impression):
+    protected = Workshop(sketches=[x, y])
+    if not left or not right or any(protected.copied(t) for t in (review.impression, review.bilan, review.suite)):
         return None
     return review, voice, dict(first=first, second=second, passages=(left, right))
+
+
+def experience_lines(a: c.AspirationRef, show: Callable[[str], str]) -> list[str]:
+    """La même matière pour décider quoi tenter et pour juger ce que l'essai apporte."""
+    lines = []
+    for result in a.experiences:
+        if isinstance(result, c.Comparison):
+            lines.append(phrase("self.experiment.wrote", text=show(result.question)))
+        elif result.inquiry:
+            lines.append(phrase("self.experiment.explored", text=show(result.question)))
+        else:
+            lines.append(phrase("self.experiment.reread", text=show(result.question)))
+        if result.finding:
+            lines.append(phrase("self.experiment.past", text=show(result.finding)))
+        if result.assessment:
+            lines.append(phrase("self.experiment.decision", text=show(result.assessment)))
+    return lines
 
 
 def waiting(a: c.AspirationRef, frame: Frame) -> c.Inquiry | None:
@@ -327,7 +355,7 @@ class Experiment:
         def show(ref: str) -> str:
             return quoted(neutral(texts[ref]))
 
-        lines = [phrase("self.experiment.aim", text=show(a.ref)),
+        lines = [phrase("self.experiment.aim", text=show(a.ref)), *experience_lines(a, show),
                  phrase("self.experiment.question", text=show(a.question))]
         if a.sketch:
             lines.append(phrase("self.inner.draft", text=show(a.sketch)))
@@ -343,8 +371,6 @@ class Experiment:
             plan, author = made
 
         names = [*known_names(ctx.frame), ctx.frame.get(identity_c.IDENTITY(keeper)).name]
-        if a.comparison:
-            lines.append(phrase("self.experiment.past", text=show(a.comparison.finding)))
         if resume:
             author = resume.voice
             selected = (Source(resume.goal, seq, key) for seq, key in resume.readings)
@@ -377,10 +403,12 @@ class Experiment:
             return
         review, voice, evidence = checked
         finding, question = private(review.impression, names), private(review.suite, names)
-        if not finding or (review.suite.strip() and (review.abandonner or not question)):
+        assessment = private(review.bilan, names)
+        if (not assessment or (review.impression.strip() and not finding)
+                or (review.suite.strip() and (review.abandonner or not question))):
             return
         draft = result.draft(aspiration=a.id, question_ref=a.question, attempt=a.attempt,
-                             author=author, voice=voice, finding=finding, question=question,
+                             author=author, voice=voice, finding=finding, assessment=assessment, question=question,
                              delay=review.delai, drop=review.abandonner, about=a.about, **evidence)
         try:
             await ctx.emit(draft, guard=Guard("essai privé", reads=(memory_c.WITHDRAWAL_SEQ,), predicate=current))
