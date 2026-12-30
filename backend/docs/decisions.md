@@ -2,7 +2,7 @@
 
 Archives `backendv2/docs/adr/`.
 
-Dernière révision en vigueur.
+Dernière révision en date.
 
 **Numéros non attribués :** 0167, 0420.
 
@@ -173,6 +173,7 @@ Dernière révision en vigueur.
 - 0418 — Ce qui pèse dans une initiative
 - 0419 — Choisir un sujet et suivre ce qui en a été dit
 - 0421 — Le rythme demandé en privé
+- 0422 — Entre vos échanges
 
 ## Buts, projets et atelier
 

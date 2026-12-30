@@ -6,9 +6,12 @@ La compagnie, s'exprimer, apprendre ; le vide ressenti quand plus rien ne se pas
 |---|---|
 | Faculté | `faculties/needs/` |
 | Contrat | `contracts/needs.py` |
-| Décisions | 0047, 0094, 0098, 0150, 0160, 0360, 0401, 0418 |
+| Décisions | 0047, 0094, 0098, 0150, 0160, 0360, 0401, 0418, 0422 |
 
 ## Les règles à ne pas casser
+
+- Une pensée suggérée porte sa date de naissance. Elle peut revenir longtemps après le fait qui l’a
+  éveillée. Sa date ne prouve aucun progrès de la recherche (ADR 0422).
 
 - **La compagnie se comble selon qui la donne** : pleinement par une amie, peu par une inconnue, davantage par sa
   propriétaire ; l'envie de compagnie penche vers qui la comblerait parmi ceux qui sont là.

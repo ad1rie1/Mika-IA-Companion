@@ -210,6 +210,9 @@ def test_what_she_keeps_of_an_app_holds_on_approval_as_when_she_calls_it_alone(t
     un service (ADR 0128) : la demande porte ``keep`` (hors de l'empreinte), l'aperçu le dit, la réponse est
     journalisée à sa sensibilité, la section en porte le plancher."""
     async def scenario(kernel, forge, store):
+        # Lire la section avant qu’une initiative autonome puisse consommer le résultat.
+        kernel.scheduler.stop()
+        await kernel.scheduler.cancel_all()
         await connect(kernel, "user_1", "Adrien", operator=True)
         await connect(kernel, "user_2", "Camille")
         await connect(kernel, "user_3", "Bruno")

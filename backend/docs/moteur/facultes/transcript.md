@@ -7,9 +7,12 @@ qui lit sa persona. Son opératrice y règle aussi son avis, les fils de travail
 |---|---|
 | Faculté | `faculties/transcript/` (la carte de ses modules est dans son `__init__.py`) |
 | Contrat | `contracts/transcript.py` |
-| Décisions | 0113, 0153, 0164, 0285, 0287, 0369 |
+| Décisions | 0113, 0153, 0164, 0285, 0287, 0369, 0422 |
 
 ## Les règles à ne pas casser
+
+- La première confirmation du transport reste sur la ligne de la parole visible, sans autre copie de ses mots
+  (ADR 0422). Le fil signale aussi les paroles protégées, exclues des citations. Une ancienne ligne peut ne pas avoir de confirmation. Une reconstruction respecte l’oubli.
 
 - **Un message resté sans réponse le dit en mots** dans son repère (une panne, lu trop tard, un silence choisi),
   jamais par la cause technique.

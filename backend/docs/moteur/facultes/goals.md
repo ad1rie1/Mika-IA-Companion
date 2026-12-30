@@ -8,9 +8,13 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 | Faculté | `faculties/goals/` |
 | Contrat | `contracts/goals.py` (les sortes, les autorités) |
 | Outils | `report_step` (clôt la boucle), `goal_*` |
-| Décisions | 0020, 0030, 0043, 0047, 0053, 0054, 0089, 0094, 0096, 0097, 0150, 0160, 0366, 0384, 0401, 0405, 0406, 0407, 0408, 0409, 0410, 0418 |
+| Décisions | 0020, 0030, 0043, 0047, 0053, 0054, 0089, 0094, 0096, 0097, 0150, 0160, 0366, 0384, 0401, 0405, 0406, 0407, 0408, 0409, 0410, 0418, 0422 |
 
 ## Les règles à ne pas casser
+
+- **Entre deux échanges privés** (ADR 0422), une initiative libre rapproche ses mots transmis de ses
+  démarches personnelles récentes. Une séance commencée, un blocage et un abandon ont des sens différents.
+  Seule la découverte choisie reçoit un repère de clôture. Son résultat reste dans la section du sujet.
 
 - Un rappel reporté, annulé, déjà dit ou périmé pendant la rédaction ne part plus. La parole visible
   portant la preuve du sujet suspend les initiatives. Le canal confirme la transmission par le numéro de

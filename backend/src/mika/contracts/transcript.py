@@ -65,6 +65,10 @@ def thread_table(sfx: str = "") -> Table:
         Column("text", LongText, nullable=False),
         Column("client_msg_id", LongText),
         Column("reply_to", BigInteger),
+        # Confirmation du transport. Une valeur absente ne dit rien sur la lecture.
+        Column("handed_at", BigInteger),
+        # Une parole protégée ne peut pas être reprise comme exemple ou récit ordinaire.
+        Column("restricted", Boolean),
         Column("emotion", LongText),
         Column("emotion_intensity", Double),
         Column("attachments", LongText),

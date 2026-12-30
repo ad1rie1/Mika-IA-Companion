@@ -72,7 +72,11 @@ def test_a_detour_is_allowed_but_only_a_real_mention_counts(tmp_path, said, ment
             await asyncio.sleep(1)
             ev = mind.decode(mind.store.get_events([report.utterance_seq])[0])
             assert tag in ev.data.provenance and ev.data.annotation(ex.ADDRESSED) == (tag if mentioned else "")
-            assert bool(mind.store.latest([ex.HANDED_OVER.name], 1)) is (mentioned and accepted)
+            receipts = mind.store.latest([ex.HANDED_OVER.name], 1)
+            assert bool(receipts) is accepted
+            if receipts:
+                receipt = mind.decode(receipts[0]).data
+                assert receipt.utterance == ev.seq and receipt.subject == (tag if mentioned else "")
             g = mind.frame().state("goals").goals[gid]
             assert g.shared is (mentioned and accepted) and g.spoken == (ev.seq if mentioned else 0)
             assert view(g, ev.at).pending_delivery is (mentioned and not accepted)

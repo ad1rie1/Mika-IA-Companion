@@ -270,7 +270,7 @@ def _lead(m: c.Matter, frame: Frame, name: str) -> str:
     tz = frame.env.tz_of(frame.root)
     when = when_fr(m.at, frame.now, tz)
     if m.kind == c.THOUGHT_MATTER:
-        return phrase("needs.matter.thought")
+        return phrase("needs.matter.thought", when=f"{frame.local(m.at):%Y-%m-%d %H:%M}")
     if m.kind == c.DONE_MATTER:
         return phrase("needs.matter.done", when=when)
     if m.kind == c.WORKING_MATTER:

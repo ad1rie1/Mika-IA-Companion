@@ -317,6 +317,8 @@ def test_episode_summary_reads_cause_and_latest_speeches_without_losing_full_his
                                      text=Content.of(f"Parole de diagnostic {n}")) for n in range(5)]
         drafts += [rt.EPISODE_ENDED.draft(kind="REPLY", outcome="done", detail="Réponse de diagnostic terminée")]
         await kernel.mind.append(drafts, emitter="runtime", origin=Origin.GENESIS, correlation="diagnostic-episode")
+        # Mesurer les lectures de la console une fois les cinq confirmations de transport inscrites.
+        await kernel.effects.drain()
     client.portal.call(seed)
     before, calls = kernel.mind.head, len(backend.calls)
     url = "/admin/episode/diagnostic-episode"

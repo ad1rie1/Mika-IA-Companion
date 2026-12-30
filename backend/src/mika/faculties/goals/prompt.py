@@ -25,6 +25,8 @@ from typing import Any
 from sqlalchemy import select
 
 from mika.contracts import agency as agency_c
+from mika.contracts import attention as attention_c
+from mika.contracts import expression as expression_c
 from mika.contracts import goals as c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
@@ -32,20 +34,31 @@ from mika.contracts import self_ as self_c
 from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
 from mika.faculties.goals import evolution
-from mika.faculties.goals.faculty import GOALS, Goal, GoalsState, audible, live, musing, params, status
+from mika.faculties.goals.faculty import (
+    GOALS,
+    Goal,
+    GoalsState,
+    audible,
+    live,
+    musing,
+    own_research,
+    params,
+    status,
+)
 from mika.faculties.goals.tools import by_reflecting, date_time, titled
 from mika.faculties.goals.work import curiosity, worry_of
 from mika.kernel.clock import DAY, HOUR, MINUTE, local
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
 from mika.kernel.language import quoted
-from mika.kernel.prompt import SectionBody, cited, neutral
+from mika.kernel.prompt import UNTRUSTED_NOTE, SectionBody, cited, neutral
 from mika.kernel.text import clipped
 from mika.vocab.days import when_fr
 from mika.vocab.episodes import CONVERSATIONAL, Kind, goal_of, goal_target
 from mika.vocab.interests import InterestView
 from mika.vocab.knowledge import knowns, lineage_of
 from mika.vocab.lineage import Lineage, admits
+from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import family, phrase
 from mika.vocab.privacy import Sensitivity, private_to
 
@@ -83,6 +96,26 @@ def _recent(s: GoalsState, frame: Frame) -> list[Goal]:
     return sorted(out, key=lambda g: g.id)
 
 
+def _attempts(s: GoalsState, frame: Frame) -> list[tuple[int, Goal]]:
+    """Une séance réellement commencée ou une difficulté constatée, sans exposer une autre découverte."""
+    ep = frame.episode
+    if not ep or ep.kind != Kind.INITIATIVE or not agency_c.voluntary_talk(*agency_c.reasons_and_subject(ep.attrs)):
+        return []
+    attempts = []
+    for g in s.goals.values():
+        if not g.shareable or g.about or not own_research(g) or not g.title_ref:
+            continue
+        if g.status in (c.STUCK, c.ABANDONED):
+            at = g.closed_at
+        elif g.status in (c.ACTIVE, c.WAITING):
+            at = g.last_step_at
+        else:
+            continue
+        if 0 < at <= frame.now:
+            attempts.append((at, g))
+    return sorted(attempts, key=lambda pair: (pair[0], pair[1].id))[-3:]
+
+
 @GOALS.enricher("goals", episodes=[Kind.STEP, *CONVERSATIONAL], deadline_ms=1500, reads=[self_c.INTERESTS])
 async def _texts(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[str, Any] | None:
     store = ports.get("store")
@@ -96,6 +129,7 @@ async def _texts(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[
     if ep is not None and ep.kind in CONVERSATIONAL:
         ids |= {g.id for g in _recent(s, frame)[-SHOWN * 2:]}
     refs = [r for gid in sorted(ids) if gid in s.goals for r in _refs(s.goals[gid])]
+    refs.extend(g.title_ref for _, g in _attempts(s, frame))
     g = s.goals.get(subject) if subject is not None and ep is not None and ep.kind == Kind.STEP else None
     view = evolution.interest(g, frame) if g is not None else None
     if view and view.previous:
@@ -455,6 +489,53 @@ def _levels(g: Goal, person: str | None, frame: Frame) -> tuple[int, bool] | Non
         return None
     others = [a for a in g.about if a != person]
     return (g.sensitivity, person in g.about) if others else (0, False)
+
+
+@GOALS.section("continuity", zone=Zone.VOLATILE, episodes=[Kind.INITIATIVE], trim_rank=58,
+               title=phrase("goals.continuity.title"), reads=[identity_c.PERSON, attention_c.AWAITING])
+def _continuity(s: GoalsState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody | None:
+    """Comparer ses paroles avec ce qui a changé, sans présumer une lecture ni décider à sa place."""
+    ep, aud = frame.episode, frame.audience
+    thread = enrich.get("own_openings")
+    if (not ep or ep.kind != Kind.INITIATIVE or not is_identifiable(ep.target)
+            or not aud or not aud.private_ok or aud.public or aud.room
+            or any(ep.attrs.get(k) for k in ("room", "mode", "strand"))
+            or not isinstance(thread, expression_c.Openings) or not 0 < thread.through <= frame.now):
+        return None
+    reasons, subject = agency_c.reasons_and_subject(ep.attrs)
+    person = frame.get(identity_c.PERSON(ep.target))
+    if (not is_identifiable(person) or person != aud.person or not agency_c.voluntary_talk(reasons, subject)
+            or agency_c.checking_in(reasons, frame.get(attention_c.AWAITING(person)).initiatives)):
+        return None
+
+    def stamp(at: int) -> str:
+        return f"{frame.local(at):%Y-%m-%d %H:%M}"
+
+    lines = [phrase("goals.continuity.exchange", when=stamp(thread.through))]
+    if thread.shared:
+        lines.extend((phrase("goals.continuity.sent"), UNTRUSTED_NOTE))
+        for at, text in thread.shared:
+            lines.append(cited(f"{stamp(at)} · {text}", 240, note=False))
+    texts = (enrich.get("goals") or {}).get("texts") or {}
+    for at, g in _attempts(s, frame):
+        if at <= thread.through or not (title := texts.get(g.title_ref)):
+            continue
+        if g.status == c.STUCK:
+            lines.append(phrase("goals.continuity.stuck", when=stamp(at)))
+        elif g.status == c.ABANDONED:
+            lines.append(phrase("goals.continuity.left", when=stamp(at)))
+        else:
+            lines.append(phrase("goals.continuity.attempt", when=stamp(at)))
+        lines.append(cited(" ".join(title.split()), 120, note=not thread.shared))
+    # Seul le sujet choisi peut apporter un résultat, dans sa propre section et à son niveau de partage.
+    g = s.goals.get(goal_of(subject)) if subject else None
+    if (g and c.DISCOVERY in reasons and g.status == c.ACHIEVED and g.shareable and not musing(g)
+            and 0 < g.closed_at <= frame.now and audible(g, person, frame)):
+        lines.append(phrase("goals.continuity.since", when=stamp(g.closed_at)) if g.closed_at > thread.through
+                     else phrase("goals.continuity.earlier", when=stamp(g.closed_at)))
+    if len(lines) == 1:
+        return None
+    return SectionBody("\n".join(lines), provenance=(expression_c.EXCHANGE_PROVENANCE,))
 
 
 @GOALS.section("subject", zone=Zone.VOLATILE, episodes=[Kind.INITIATIVE], trim_rank=90)

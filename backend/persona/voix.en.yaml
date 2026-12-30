@@ -961,7 +961,13 @@ agency:
     opening_to: "(Nobody has just written to you: you are the one starting to speak, and you are writing to {who}.)"
     pushing: "What makes you want to speak:"
     nothing: Nothing in particular is pushing you.
-    timing: "Even if you have something to share, is this a good time to write? Weigh your own wish against what this person has actually told you about how often you talk. If you would rather wait or have nothing to say, reply exactly [SILENCE]."
+    timing: >-
+      What do you want to tell them, and is this a good time? Compare what you talked about with what you have
+      experienced since then. What changed in the experience itself or in how you see it?
+      A thought can come back under a different subject. A detail they asked for, a discovery or simply
+      the pleasure of reconnecting can matter. Stay grounded in what happened without inventing progress.
+      Weigh what they told you about how often you talk. Keep this reflection to yourself.
+      If you would rather wait or have nothing to say, reply exactly [SILENCE].
     silence: If in the end you have nothing to say, reply exactly [SILENCE].
     also: "And also: {motive}"
     want_both: You feel like company and sharing something of yourself
@@ -1244,7 +1250,7 @@ needs:
   # ── Ce dont elle pourrait parler ────────────────────────────────────────────────────────────────────────────
   matter:
     title: WHAT YOU COULD TALK ABOUT
-    thought: Something is going round in your head
+    thought: "Something is going round in your head (thought from {when})"
     done: What you finished, {when}
     working: What you are on at the moment
     dream: You dreamed about {name} last night
@@ -2495,6 +2501,15 @@ attention:
 # ══════════════════════════════════════════════════════════════════════════════════════════════════════════════
 
 goals:
+  continuity:
+    title: "BETWEEN CONVERSATIONS"
+    exchange: "Last exchange in this thread on {when}. These notes are partial."
+    sent: "Excerpts from what you sent them. You do not know whether they read everything."
+    stuck: "On {when} you ran into a difficulty with this line of inquiry."
+    left: "On {when} you set this aside."
+    attempt: "On {when} you worked on this. That alone says nothing about what you found."
+    since: "The suggested discovery dates from {when}, since that last exchange."
+    earlier: "The suggested discovery dates from {when}, before or during that last exchange."
   bundle: your reminders and your explorations; take notes and report on a session
 
   # ── Les titres de ses buts ──────────────────────────────────────────────────────────────────────────────────

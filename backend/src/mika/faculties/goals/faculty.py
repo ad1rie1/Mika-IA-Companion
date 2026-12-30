@@ -397,11 +397,14 @@ def musing(g: Goal) -> bool:
     return g.origin in c.MUSING_ORIGINS and not set(g.bundles) - INNER_BUNDLES
 
 
-def personal_research(g: Goal) -> bool:
-    """Un intérêt qu'elle explore pour elle-même, sans demande ni confidence à l'origine de ce but."""
+def own_research(g: Goal) -> bool:
+    """Un intérêt exploré pour elle-même, sans demande ni confidence à l'origine de ce but."""
     return (g.origin == c.FROM_INTEREST and g.kind == c.EXPLORATION and g.authority == c.SELF
-            and g.status not in c.CLOSED_STATUSES and not musing(g)
-            and not (g.owner or g.sensitivity or g.lineage))
+            and not musing(g) and not (g.owner or g.sensitivity or g.lineage))
+
+
+def personal_research(g: Goal) -> bool:
+    return g.status not in c.CLOSED_STATUSES and own_research(g)
 
 
 #: les sources d'une curiosité (un centre d'intérêt, un sujet de conversation) : ce qu'elle a déjà exploré

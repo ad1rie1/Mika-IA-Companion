@@ -14,6 +14,7 @@ from typing import Any
 from mika.app.paths import PERSONA
 from mika.contracts import agency as agency_c
 from mika.contracts import body as body_c
+from mika.contracts import expression as expression_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import presence as presence_c
@@ -149,7 +150,11 @@ def _initiative_sources(frame: Frame, provenance: tuple[str, ...]) -> Guard | No
         current = view.get(key)
         return current == basis and not (current and current.pace.pause)
 
-    return combine(sources, Guard("rythme encore actuel", predicate=valid))
+    thread = None
+    if expression_c.EXCHANGE_PROVENANCE in provenance and frame.audience:
+        thread = Guard("fil privé relu", reads=(identity_c.THREAD(ep.target), identity_c.PERSON(ep.target),
+                                               identity_c.DISCLOSURE((ep.target, frame.audience.channel, False))))
+    return combine(sources, thread, Guard("rythme encore actuel", predicate=valid))
 
 
 def _reply_wait(frame: Frame, seq: int) -> int | None:
@@ -278,7 +283,7 @@ READING = (
     # l'invitation dont elle prépare la réponse (ADR 0309)
     "agenda_invitation",
     # sa parole : ce qu'elle se répète, l'essai qu'elle envisage, puis sa réponse
-    "journey", "habits", "motivations", "aspirations", "own_choice", "answer",
+    "journey", "habits", "continuity", "motivations", "aspirations", "own_choice", "answer",
 )
 
 

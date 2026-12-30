@@ -45,7 +45,13 @@ class Thread:
 
     def apply(self, sql: Sql, events: Sequence[Any], sfx: str) -> None:
         t = c.thread_table(sfx)
-        rows = [_stored(row) for e in events if (row := _row(e)) is not None]
+        rows = []
+        for e in events:
+            if (row := _row(e)) is None:
+                continue
+            restricted = (e.type.name == rt.UTTERANCE.name
+                          and bool(e.data.floor or e.data.unkept or e.data.annotation(expression_c.LIE_ANNOTATION)))
+            rows.append(dict(_stored(row), restricted=restricted))
         if rows:
             upsert(sql, t, rows, keys=["id"])
         # après les lignes : une fin ne laisse sans réponse que des messages reçus avant elle
@@ -54,6 +60,9 @@ class Thread:
         # l'avis de son opératrice sur une de ses réponses (ADR 0113) : le dernier vaut ; un commentaire oublié ne
         # revient pas à la reconstruction
         for e in events:
+            if e.type.name == expression_c.HANDED_OVER.name and 0 < e.data.utterance < e.seq:
+                sql.execute(update(t).where(t.c.id == e.data.utterance, t.c.role == "assistant",
+                                            t.c.handed_at.is_(None)).values(handed_at=e.at))
             if e.type.name == c.JUDGED.name:
                 d = e.data
                 note = None if d.comment is None or _forgotten(d.comment) else (d.comment.text or None)
@@ -148,6 +157,7 @@ def _left(d: rt.EpisodeEnded) -> list[tuple[str, int]]:
     return [(issue, int(seq)) for seq in seqs]
 
 
+#: version 11 : première prise en charge par le canal (ADR 0422)
 #: version 10 : ``folded`` déplie les ligatures (ADR 0212) ; version 9 : le fil de travail d'un message (``strand``,
 #: ADR 0164) ;
 #: version 8 : le mode dans lequel un message a été écrit (``mode``, ADR 0116) ;
@@ -157,8 +167,9 @@ def _left(d: rt.EpisodeEnded) -> list[tuple[str, int]]:
 #: console) ; version 3 : la colonne ``unanswered`` (pourquoi un message reçu est resté sans réponse), d'où les fins
 #: d'épisode ; version 2 : la colonne ``typed`` (ce que la personne a tapé, à part de ce que ses pièces jointes ont
 #: donné) — la table se reconstruit depuis le journal au premier démarrage
-TRANSCRIPT.projector(c.THREAD_TABLE, version=10, tier=Tier.T0,
-                     types=[rt.PERCEPTION_RECEIVED, rt.UTTERANCE, rt.EPISODE_ENDED, c.JUDGED])(Thread)
+TRANSCRIPT.projector(c.THREAD_TABLE, version=11, tier=Tier.T0,
+                     types=[rt.PERCEPTION_RECEIVED, rt.UTTERANCE, rt.EPISODE_ENDED, c.JUDGED,
+                            expression_c.HANDED_OVER])(Thread)
 
 
 class Strands:

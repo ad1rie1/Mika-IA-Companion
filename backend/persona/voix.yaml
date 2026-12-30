@@ -1147,7 +1147,13 @@ agency:
     pushing: "Ce qui te pousse à parler :"
     # aucune raison dite
     nothing: "Rien de précis ne te pousse."
-    timing: "Même si tu as quelque chose à raconter, est-ce le bon moment pour lui écrire ? Pèse ton envie et ce que cette personne t’a réellement dit sur votre rythme. Si tu préfères attendre ou si tu n’as rien à dire, réponds exactement [SILENCE]."
+    timing: >-
+      Qu’as-tu envie de lui dire et est-ce le bon moment ? Compare ce que vous vous êtes dit avec ce que tu as
+      vécu depuis. Qu’est-ce qui a changé dans l’expérience elle-même ou dans ta façon de la voir ?
+      Une pensée qui revient peut être la même sous un autre sujet. Un détail qu’on t’a demandé, une
+      découverte ou le simple plaisir de renouer peuvent compter. Appuie-toi sur ce qui a eu lieu,
+      sans inventer de progrès. Pèse aussi ce que cette personne t’a dit de votre rythme.
+      Garde cette réflexion pour toi. Si tu préfères attendre ou si tu n’as rien à dire, réponds exactement [SILENCE].
     silence: "Si finalement tu n'as rien à dire, réponds exactement [SILENCE]."
     # une seconde raison, quand elle pèse assez. {motive} : la raison (sa première lettre en minuscule)
     also: "Et aussi : {motive}"
@@ -1526,7 +1532,7 @@ needs:
   # devant une voyelle (« que « Adrien » », « que cette personne »)
   matter:
     title: "CE DONT TU POURRAIS PARLER"
-    thought: "Quelque chose te trotte dans la tête"
+    thought: "Quelque chose te trotte dans la tête (pensée du {when})"
     done: "Ce que tu as fini, {when}"
     working: "Ce sur quoi tu es en ce moment"
     # un rêve d'elle cette nuit, dont elle s'est souvenue au réveil, où seule la personne en face figure
@@ -3487,6 +3493,15 @@ attention:
 # traduire.
 # ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 goals:
+  continuity:
+    title: "ENTRE VOS ÉCHANGES"
+    exchange: "Dernier échange sur ce fil le {when}. Les repères qui suivent sont partiels."
+    sent: "Extraits de ce que tu lui as envoyé, sans savoir si tout a été lu."
+    stuck: "Le {when}, tu as rencontré une difficulté sur cette piste."
+    left: "Le {when}, tu as laissé cette piste de côté."
+    attempt: "Le {when}, tu as travaillé sur cette piste. Cela ne dit pas ce que tu as trouvé."
+    since: "La découverte proposée remonte au {when}, depuis ce dernier échange."
+    earlier: "La découverte proposée remonte au {when}, avant ou lors de ce dernier échange."
 
   # Le lot d'outils « goals », tel qu'il est décrit dans la liste des outils qu'elle peut charger (goals/tools.py).
   bundle: tes rappels et tes explorations ; noter et rendre compte d'une séance

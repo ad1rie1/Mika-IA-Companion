@@ -180,6 +180,7 @@ SECTION_LABELS: dict[str, str] = _named("sections", {
     "life": "Ce qui se passe dans la vie de la personne",
     "ahead": "Ce qui vient : le monde, et ce qu'elle vivra à travers quelqu'un",
     "learned": "Ce qu'elle a appris en lisant", "acquainted": "Les gens qu'on nomme (qu'elle connaît dans son cercle)", "veiled": "Ce qu'elle peut raconter sans nommer personne", "matter": "Ce dont elle pourrait parler",
+    "continuity": "Entre leurs échanges",
     "noticed": "Ce qu'elle a remarqué", "habits": "Ce qu'elle s'entend répéter",
     "aspirations": "Ce qu’elle souhaite partager de ses aspirations",
     "motivations": "Ce qui l’attire et la retient dans la conversation",

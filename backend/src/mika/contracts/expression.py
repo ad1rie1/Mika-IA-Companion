@@ -3,6 +3,8 @@ le murmure, tel que son épisode le dit."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from mika.kernel.events import Payload, event_type
 
 OWNER = "expression"
@@ -15,7 +17,24 @@ class HandedOver(Payload):
     """Le transport a accepté cette parole. Aucune présomption de lecture."""
 
     utterance: int
-    subject: str
+    #: Vide si les mots transmis n'attestent aucun sujet précis.
+    subject: str = ""
+
+
+#: Seule une comparaison effectivement relue à la rédaction appelle la garde de son fil.
+EXCHANGE_PROVENANCE = "private_exchange"
+
+
+@dataclass(frozen=True, slots=True)
+class Openings:
+    """Le fil privé relu une fois pour la forme de ses messages et pour leur contenu."""
+    said: tuple[str, ...] = ()
+    opens: bool = False
+    refrain: str = ""
+    #: Dernière intervention de la personne ou parole prise en charge dans ce fil.
+    through: int = 0
+    #: Paroles de Mika acceptées par le canal, avec l'heure de leur rédaction.
+    shared: tuple[tuple[int, str], ...] = ()
 
 
 HANDED_OVER = event_type("expression.handed_over", OWNER, HandedOver, public=True)

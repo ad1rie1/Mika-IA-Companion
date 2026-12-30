@@ -421,6 +421,7 @@ def test_a_failed_delivery_can_be_retried_or_marked_seen(world):  # noqa: F811
     client, live, _ = world
     bootstrap(client)
     converse(client)
+    client.portal.call(live.kernel.effects.drain)
     store = live.kernel.mind.store
     key = client.portal.call(lambda: store.query_mind("SELECT `key` FROM outbox ORDER BY seq DESC LIMIT 1"))[0][0]
     client.portal.call(store.mark_outbox, key, "failed", "TimeoutError()")
@@ -453,6 +454,8 @@ def test_stale_and_interrupted_effects_are_named_filtered_and_to_handle(world): 
         ws.receive_json(), ws.receive_json()
         ws.send_json({"type": "chat", "message": "et demain, tu fais quoi ?", "client_msg_id": "o2"})
         recv_until(ws, "speech")
+    # La réception à l'écran précède l'inscription de la confirmation et la clôture de la ligne.
+    client.portal.call(live.kernel.effects.drain)
     store = live.kernel.mind.store
     keys = [k for (k,) in client.portal.call(lambda: store.query_mind("SELECT `key` FROM outbox ORDER BY seq"))]
     assert len(keys) >= 2
@@ -494,6 +497,7 @@ def test_outbox_action_cards_follow_filter_and_paginate_without_deciding(world):
         for i in range(10):
             ws.send_json({'type': 'chat', 'message': f'message de test {i}', 'client_msg_id': f'outbox-page-{i}'})
             recv_until(ws, 'speech')
+    client.portal.call(live.kernel.effects.drain)
     store = live.kernel.mind.store
     keys = [k for (k,) in client.portal.call(lambda: store.query_mind('SELECT `key` FROM outbox ORDER BY seq DESC LIMIT 10'))]
     assert len(keys) == 10
