@@ -251,9 +251,9 @@ def test_only_distinct_articles_and_web_pages_read_in_her_own_step_count():
                 origin=goals_c.FROM_INTEREST, sensitivity=0)
     state = GoalsState(goals=FrozenDict({8: goal}), running=FrozenDict({"mine": Run(8, "step")}))
 
-    def consult(s, seq, *, ref="read:abc", source="mcp:web", correlation="mine", **kw):
+    def consult(s, seq, *, at=T0, ref="read:abc", source="mcp:web", correlation="mine", **kw):
         data = dict(source=source, ref=ref, depth="page", title=Content(ref="title"), excerpt=Content(ref="body"))
-        e = event(rss_c.READ if source.startswith("rss:") else mcp_c.CONSULTED, T0, seq, **{**data, **kw})
+        e = event(rss_c.READ if source.startswith("rss:") else mcp_c.CONSULTED, at, seq, **{**data, **kw})
         e.correlation = correlation
         return _read_for_herself(s, e, cx())
 
@@ -265,6 +265,8 @@ def test_only_distinct_articles_and_web_pages_read_in_her_own_step_count():
     assert consult(state, 16, excerpt=None) is state
     page = consult(state, 17)
     assert consult(page, 18) is page
+    reread = consult(page, 19, at=T0 + DAY)
+    assert reread.goals[8].worked_at == T0 + DAY and reread.goals[8].readings == page.goals[8].readings
     assert [seq for seq, _ in page.goals[8].readings] == [17]
     for seq in range(19, 28):
         page = consult(page, seq, source="rss:dessin", depth="article", ref=f"article-{seq}")

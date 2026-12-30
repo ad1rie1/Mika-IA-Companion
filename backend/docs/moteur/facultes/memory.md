@@ -57,6 +57,8 @@ peut entendre.
 
 - Dans un fil privé, la relecture peut proposer une hypothèse sur l'effet d'une intervention. La réaction entière
   et les deux numéros sont vérifiés. La dernière intervention peut servir de contexte à la fenêtre suivante.
+  Le reçu du canal doit précéder la réaction pour une parole suivie. Un détour peut renseigner le rythme
+  du contact sans attribuer le retour à l’envie écartée (ADR 0424).
   Une même remarque peut éclairer à la fois une préférence et l'effet d'un geste précis. Seul un retour
   explicite rattaché à ce geste dans un souvenir peut nourrir un essai.
   Les échanges relayés, professionnels ou secrets restent exclus. Un renforcement peut ajouter une observation

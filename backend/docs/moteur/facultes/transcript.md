@@ -12,7 +12,9 @@ qui lit sa persona. Son opératrice y règle aussi son avis, les fils de travail
 ## Les règles à ne pas casser
 
 - La première confirmation du transport reste sur la ligne de la parole visible, sans autre copie de ses mots
-  (ADR 0422). Le fil signale aussi les paroles protégées, exclues des citations. Une ancienne ligne peut ne pas avoir de confirmation. Une reconstruction respecte l’oubli.
+  (ADR 0422). Son numéro dans le journal départage deux événements à la même heure.
+  Le fil exclut des citations les paroles protégées, y compris les anecdotes sans nom (ADR 0424).
+  Une ancienne ligne peut ne pas avoir de confirmation. Une reconstruction respecte l’oubli.
 
 - **Un message resté sans réponse le dit en mots** dans son repère (une panne, lu trop tard, un silence choisi),
   jamais par la cause technique.

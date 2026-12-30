@@ -11,9 +11,11 @@ from mika.app.composition import arbitration
 from mika.contracts import expression as ex
 from mika.contracts import goals as gc
 from mika.contracts import memory as mc
+from mika.contracts import runtime as rt
 from mika.contracts import social as soc
 from mika.faculties.agency.commitments import review
 from mika.faculties.expression.faculty import ExpressionParams
+from mika.faculties.expression.tags import parse, reannotate
 from mika.faculties.goals.faculty import Goal, GoalsState, Run, _accepted, _set, _uttered, view
 from mika.faculties.goals.work import _same_reminder
 from mika.faculties.identity import IdentityParams
@@ -32,13 +34,16 @@ from tests.fixtures.mika import at_paris, befriend, boot, build, connect
 PERSON = "user_2"
 
 
-@pytest.mark.parametrize("said,mentioned,accepted", [
-    ("Les plumes des chouettes sont étonnantes.", True, True),
-    ("Le battement de leurs ailes est silencieux.", True, True),
-    ("Ça a dû te secouer, je reste là.", False, True),
-    ("Les plumes des chouettes sont étonnantes.", True, False),
+@pytest.mark.parametrize("said,mentioned,accepted,intervened", [
+    ("Les plumes des chouettes sont étonnantes.", False, True, False),
+    ("Je te raconterai les chouettes demain. [RACONTÉ: les chouettes]", False, True, False),
+    ("Le battement de leurs ailes est silencieux. [RACONTÉ: leurs ailes est silencieux]", True, True, False),
+    ("J’en parlerai demain. [RACONTÉ: leurs ailes sont silencieuses]", False, True, False),
+    ("Ça a dû te secouer, je reste là.", False, True, False),
+    ("Leur vol est silencieux, tu savais ? [RACONTÉ: Leur vol est silencieux]", True, False, False),
+    ("Une aile silencieuse ? [RACONTÉ: aile silencieuse]", True, False, True),
 ])
-def test_a_detour_is_allowed_but_only_a_real_mention_counts(tmp_path, said, mentioned, accepted):
+def test_a_detour_is_allowed_but_only_a_confirmed_disclosure_counts(tmp_path, said, mentioned, accepted, intervened):
     class Transport:
         async def deliver(self, message):
             return accepted
@@ -80,13 +85,46 @@ def test_a_detour_is_allowed_but_only_a_real_mention_counts(tmp_path, said, ment
             g = mind.frame().state("goals").goals[gid]
             assert g.shared is (mentioned and accepted) and g.spoken == (ev.seq if mentioned else 0)
             assert view(g, ev.at).pending_delivery is (mentioned and not accepted)
-            line = Line(ev.seq, ev.at, "Mika", said)
+            final = mind.store.content([ev.data.text.ref])[ev.data.text.ref]
+            assert final == said.split(" [RACONTÉ:")[0]
+            line = Line(ev.seq, ev.at, "Mika", final)
             recalled = _her_lines(mind.store, Conversation("private", (), (line,)))
-            assert bool(recalled.lines[0].scopes) is mentioned
+            assert recalled.lines[0].decision is accepted
+            assert bool(recalled.lines[0].scopes) is (mentioned and accepted)
+            assert recalled.lines[0].voluntary is accepted
+            attention = mind.frame().state("attention")
+            assert (ev.seq in attention.outgoing) is not accepted
+            if not accepted:
+                assert not attention.expectations
+                assert PERSON not in mind.frame().state("social").contacts
+                assert PERSON not in mind.frame().state("others").awaiting
+                assert not attention.exchanges.get(PERSON) or not attention.exchanges[PERSON].last_out
+                if intervened:
+                    received = rt.PERCEPTION_RECEIVED.draft(handle=PERSON, authenticated=True, channel="web",
+                                                            text=Content.of("Mon train a du retard."))
+                    await mind.append([received], emitter="runtime", correlation="train", origin=Origin.EXTERNAL)
+                await mind.append([ex.HANDED_OVER.draft(utterance=ev.seq, subject=tag)],
+                                  emitter="expression", correlation="retry", origin=Origin.KERNEL)
+                assert ev.seq not in mind.frame().state("attention").outgoing
+                assert mind.frame().state("attention").exchanges[PERSON].initiatives == int(not intervened)
+                assert mind.frame().state("social").contacts[PERSON].unanswered == int(not intervened)
+                assert (PERSON in mind.frame().state("others").awaiting) is not intervened
+                await mind.append([ex.HANDED_OVER.draft(utterance=ev.seq, subject=tag)],
+                                  emitter="expression", correlation="retry2", origin=Origin.KERNEL)
+                assert mind.frame().state("social").contacts[PERSON].unanswered == int(not intervened)
+                assert not _her_lines(mind.store, Conversation("private", (), (line,)), before=ev.seq + 1).lines[0].decision
         finally:
             await kernel.stop()
 
     run_virtual(clock, scenario)
+
+
+def test_disclosure_is_bound_to_the_actual_words_and_survives_no_change_of_meaning():
+    text, notes = parse("Des ailes silencieuses ! [TOLD: ailes silencieuses]")
+    assert text == "Des ailes silencieuses !" and notes[ex.TOLD] == "4:22"
+    assert ex.TOLD not in reannotate(text, notes, "Je t’en parlerai plus tard.")
+    assert parse("Plus tard. [RACONTÉ: Plus tard")[0] == "Plus tard."
+    assert ex.TOLD not in parse("Plus tard. [RACONTÉ: Plus tard")[1]
 
 
 def test_an_unseen_result_cannot_validate_a_share():
@@ -95,7 +133,7 @@ def test_an_unseen_result_cannot_validate_a_share():
                get=lambda key: ("title", "result") if key == gc.SHARE_REFS(8) else NS(name="Alice"))
     texts = {"title": "Le plumage des chouettes", "result": "Le vol est silencieux."}
     for shown in ((), ("goal:8",)):
-        proof = review(frame, "C'est silencieux.", shown, lambda refs: {r: texts[r] for r in refs})
+        proof = review(frame, "C'est silencieux.", shown, lambda refs: {r: texts[r] for r in refs}, {ex.TOLD: "0:17"})
         assert proof == {ex.ADDRESSED: ""}
 
 

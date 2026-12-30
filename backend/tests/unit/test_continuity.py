@@ -112,24 +112,41 @@ async def test_only_confirmed_and_quotable_words_return_even_after_rebuilding_th
     events = [say(1), accepted(2, 1), accepted(3, 1), say(4, floor=2), accepted(5, 4),
               say(6, unkept=True), accepted(7, 6), say(8, annotations=((ex.LIE_ANNOTATION, "0:4"),)),
               accepted(9, 8), say(10, floor=1), accepted(11, 10), say(12, visible=False), accepted(13, 12),
-              accepted(14, 15), say(15)]
+              accepted(14, 15), say(15), say(16, provenance=("veiled:3",)), accepted(17, 16)]
     for suffix in ("", "_rebuilt"):
         table.create(db, suffix)
         for batch in ([events] if suffix else [[e] for e in events]):
             table.apply(db, batch, suffix)
         t = tc.thread_table(suffix)
         rows = db.query_mind(select(t.c.id, t.c.handed_at).order_by(t.c.id))
-        assert list(rows) == [(1, LAST + 2), (4, LAST + 5), (6, LAST + 7), (8, LAST + 9), (10, LAST + 11), (15, None)]
+        assert list(rows) == [(1, LAST + 2), (4, LAST + 5), (6, LAST + 7), (8, LAST + 9), (10, LAST + 11),
+                              (15, None), (16, LAST + 17)]
     result = await _own_openings(None, Conversation(), {"store": db})
-    assert result.through == LAST + 10 and result.shared == ((LAST + 1, "Récit 1"),)
+    assert result.through == LAST + 16 and result.shared == ((LAST + 1, "Récit 1"),)
     assert await _own_words(None, Conversation(), {"store": db}) == ((LAST + 1, "Récit 1"), (LAST + 15, "Récit 15"))
     table.forget(db, ALICE, "")
     assert not (await _own_openings(None, Conversation(), {"store": db})).shared
 
 
+@pytest.mark.parametrize("confirmation_first", [False, True])
+async def test_a_late_acceptance_is_not_the_cause_of_a_previous_turn(confirmation_first):
+    db, table = SqlDB(), Thread()
+    table.create(db, "")
+    voice = VoiceProvenance(call_id="call", persona_hash="", role="initiative", model="fake")
+    sent = rt.UTTERANCE.draft(kind=Kind.INITIATIVE, text=Content.of("Le phare"), voice=voice,
+                              target=ALICE, channel="web", tracked=True)
+    receipt = ex.HANDED_OVER.draft(utterance=1)
+    heard = rt.PERCEPTION_RECEIVED.draft(handle=ALICE, text=Content.of("Mon train est annulé"), channel="web")
+    events = [sent, receipt, heard] if confirmation_first else [sent, heard, receipt]
+    table.apply(db, [event(draft, seq, LAST) for seq, draft in enumerate(events, 1)], "")
+    thread = await _own_openings(None, Conversation(), {"store": db})
+    assert thread.received == ex.LastTurn(LAST, LAST if confirmation_first else 0)
+    assert thread.shared == ((LAST, "Le phare"),)
+
+
 def goal(i=1, **changes):
     return replace(Goal(i, gc.EXPLORATION, gc.SELF, f"title{i}", DAY, origin=gc.FROM_INTEREST, sensitivity=0,
-                        bundles=("rss",), last_step_at=LAST + MINUTE), **changes)
+                        bundles=("rss",), worked_at=LAST + MINUTE), **changes)
 
 
 def compare(frame, *goals):
@@ -141,7 +158,7 @@ def compare(frame, *goals):
 
 def test_an_attempt_has_an_age_but_does_not_prove_a_discovery():
     frame = Conversation()
-    body = compare(frame, goal(), goal(2, last_step_at=LAST), goal(3, status=gc.STUCK, closed_at=LAST + HOUR),
+    body = compare(frame, goal(), goal(2, worked_at=LAST, last_step_at=LAST + MINUTE), goal(3, status=gc.STUCK, closed_at=LAST + HOUR),
                    goal(4, status=gc.ACHIEVED, closed_at=LAST + HOUR), goal(5, bundles=()), goal(6, owner=BOB),
                    goal(7, about=(BOB,)), goal(8, sensitivity=2), goal(9, shareable=False))
     assert "Ma première gravure" in body.content and "Piste 1" in body.content and "Piste 3" in body.content

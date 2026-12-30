@@ -303,13 +303,13 @@ def _previous(frame: Frame, store: Any, conv: Conversation, her: str) -> Line | 
     if role != "assistant" or mode or strand or not text:
         return None
     line = Line(int(seq), int(at), her, text, decision=False)
-    prev, = _her_lines(store, replace(conv, lines=(line,))).lines
+    prev, = _her_lines(store, replace(conv, lines=(line,)), before=first.seq).lines
     if not prev.decision or prev.unkept or prev.floor or prev.lie or prev.veiled:
         return None
     return prev
 
 
-def _her_lines(store: Any, conv: Conversation) -> Conversation:
+def _her_lines(store: Any, conv: Conversation, *, before: int = 0) -> Conversation:
     """Ce que ses répliques disent d'elles-mêmes, lu dans leurs annotations :
 
     - celles qu'elle a marquées mensonge (``LIE_ANNOTATION``) : la relecture le sait, et n'en tire rien comme
@@ -326,6 +326,18 @@ def _her_lines(store: Any, conv: Conversation) -> Conversation:
     said = {seq: json.loads(e.data) for seq, e in events.items()}
     decisions = {seq for seq, d in said.items() if d.get("kind") in (Kind.REPLY, Kind.INITIATIVE)
                  and d.get("visible", True) and not any(d.get(k) for k in ("room", "mode", "strand", "attachments"))}
+    # Même à heure égale, une confirmation après la réaction ne lui donne pas de cause rétroactive.
+    tracked = {seq for seq in decisions if said[seq].get("tracked")}
+    if tracked:
+        t = transcript_c.thread_table()
+        receipts = dict(store.query_mind(select(t.c.id, t.c.handed_seq).where(t.c.id.in_(tracked))))
+        following = before
+        for line in reversed(conv.lines):
+            if line.seq in tracked:
+                confirmed = receipts.get(line.seq)
+                if not confirmed or (following and confirmed >= following):
+                    decisions.discard(line.seq)
+            following = line.seq
     sent = {seq: events[seq].correlation for seq in decisions if said[seq]["kind"] == Kind.INITIATIVE
             and events[seq].correlation}
     scopes = {}
@@ -378,10 +390,10 @@ def _her_lines(store: Any, conv: Conversation) -> Conversation:
     return replace(conv, lines=tuple(
         replace(ln, lie=ln.seq in lied, veiled=ln.seq in veiled, felt=felt.get(ln.seq, ()),
                 scopes=() if ln.seq in diverted else scopes.get(ln.seq, ()), decision=ln.seq in decisions,
-                voluntary=ln.seq in voluntary and ln.seq not in diverted,
+                voluntary=ln.seq in voluntary,
                 reminders=shown(ln.seq, goals_c.REMINDER_PROVENANCE, 3) if ln.seq not in sent else (),
                 trial_shown=0 if ln.seq in diverted else single(ln.seq, c.TRIAL_PROVENANCE),
-                aspiration_shown=single(ln.seq, self_c.ASPIRATION_PROVENANCE),
+                aspiration_shown=0 if ln.seq in diverted else single(ln.seq, self_c.ASPIRATION_PROVENANCE),
                 motivations_shown=() if ln.seq in diverted else shown(ln.seq, self_c.MOTIVATION_PROVENANCE, 2),
                 unkept=ln.seq in unkept, floor=floors.get(ln.seq, 0))
         if ln.person is None

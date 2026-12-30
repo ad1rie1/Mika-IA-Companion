@@ -273,10 +273,12 @@ def test_a_reading_weighs_what_her_talk_drive_weighs(monkeypatch):
     full = GoalsParams().share_evidence
     reading, checked, promised = goals_c.FROM_INTEREST, goals_c.FROM_CHECK, goals_c.FROM_PROMISE
     assert _proposed(monkeypatch, 0.0, (reading, 0.9)) == []  # on vient de se parler : elle la garde
-    assert _proposed(monkeypatch, 0.5, (reading, 0.9)) == [(goal_target(1), full / 2)]
-    assert _proposed(monkeypatch, 1.0, (checked, 0.6)) == [(goal_target(1), full)]
+    light = _proposed(monkeypatch, 0.5, (reading, 0.9))[0][1]
+    assert 0 < light < full / 2
+    assert _proposed(monkeypatch, 1.0, (reading, 0.9))[0][1] == pytest.approx(light * 2, abs=0.0001)
+    assert light < _proposed(monkeypatch, 1.0, (checked, 0.6))[0][1] < full
     # deux lectures finies ne poussent pas deux fois : la plus notable
-    assert _proposed(monkeypatch, 0.5, (reading, 0.6), (checked, 0.9), (reading, 0.7)) == [(goal_target(2), full / 2)]
+    assert _proposed(monkeypatch, 0.5, (reading, 0.6), (checked, 0.9), (reading, 0.7)) == [(goal_target(2), light)]
     # contre-exemple : ce que quelqu'un attendait d'elle se dit sans attendre l'envie
     assert _proposed(monkeypatch, 0.0, (promised, 0.6)) == [(goal_target(1), full)]
 
@@ -967,3 +969,66 @@ def test_a_name_enters_the_instructions_of_a_session_cleaned():
     assert _step_life(s, frame, enrich).content.startswith(phrase("goals.life.head", name="Léa Dupont"))
     assert _step_exchange(s, frame, enrich).content == phrase("goals.exchange.theirs", who="Léa Dupont",
                                                              text="Je déménage")
+
+
+@pytest.mark.parametrize("outcome", ["cancelled", "timeout", "interrupted", "failed", "superseded"])
+def test_a_scheduled_step_is_not_a_new_experience(outcome):
+    from mika.faculties.goals.faculty import _ended, _reported, _started
+
+    old = Goal(1, goals_c.EXPLORATION, goals_c.SELF, "t", DAY, origin=goals_c.FROM_INTEREST, bundles=("rss",))
+    cx = SimpleNamespace(params=GoalsParams())
+    start = SimpleNamespace(at=DAY + HOUR, correlation="a", data=rt.EpisodeStarted(kind=Kind.STEP, target=goal_target(1)))
+    end = SimpleNamespace(at=DAY + 2 * HOUR, correlation="a", data=SimpleNamespace(outcome=outcome))
+    state = _started(_set(GoalsState(), old), start, cx)
+    assert not state.goals[1].worked_at and state.goals[1].last_step_at == start.at
+    assert not _ended(state, end, cx).goals[1].worked_at
+    report = goals_c.StepReported(goal=1, verdict=goals_c.CONTINUE, summary=Content(ref="rapport"))
+    state = _reported(state, SimpleNamespace(at=start.at + MINUTE, correlation="a", data=report), cx)
+    state = _ended(state, end, cx)
+    start.at += 3 * HOUR
+    end.at += 3 * HOUR
+    state = _ended(_started(state, start, cx), end, cx)
+    assert state.goals[1].worked_at == DAY + HOUR + MINUTE
+    assert state.goals[1].last_step_at == start.at
+
+
+@pytest.mark.parametrize("outcome", ["done", "abstained", "failed"])
+def test_discovery_recovers_after_several_missed_occasions(monkeypatch, outcome):
+    from mika.faculties.goals.faculty import _ended, _started
+
+    p = GoalsParams()
+    cx = SimpleNamespace(params=p, facts=facts(0, unanswered=0))
+    monkeypatch.setattr("mika.faculties.goals.work.confidant", lambda g, frame: ("user_1", "user_1", "full"))
+    frame = SimpleNamespace(now=DAY, root=None, env=SimpleNamespace(params_of=lambda *_: p),
+                            get=lambda key: {needs_c.TALK_DRIVE: needs_c.TalkDrive(6, 3, 9)}[key])
+    goal = Goal(1, goals_c.EXPLORATION, goals_c.SELF, "t", 0, status=goals_c.ACHIEVED, closed_at=DAY,
+                origin=goals_c.FROM_INTEREST, notable=0.9, bundles=("rss",))
+    s = _set(GoalsState(), goal)
+    initial, = _share(s, frame)
+    for i in range(3):
+        at = DAY + i * HOUR
+        start = rt.EpisodeStarted(kind=Kind.INITIATIVE, target="user_1", reason=goals_c.DISCOVERY, subject=goal_target(1))
+        s = _started(s, SimpleNamespace(at=at, correlation="a", data=start), cx)
+        end = SimpleNamespace(outcome=outcome, target="user_1")
+        s = _ended(s, SimpleNamespace(at=at + MINUTE, correlation="a", data=end), cx)
+    assert not s.goals[1].shared and not s.goals[1].share_attempts
+    frame.now = s.goals[1].offered_at + MINUTE
+    immediate, = _share(s, frame)
+    frame.now += DAY
+    later, = _share(s, frame)
+    frame.now += 3 * DAY
+    tomorrow, = _share(s, frame)
+    assert 0 < immediate.evidence < later.evidence < initial.evidence
+    assert 0 < tomorrow.evidence < later.evidence
+    # Le sujet doit pouvoir regagner sa place face aux mêmes besoins sans sujet précis.
+    from mika.kernel.arbitration import Anyone, Candidate
+
+    def choice(discovery):
+        row, = pool([("goals", discovery), ("social", Candidate(Kind.INITIATIVE, "user_1", "present", 1)),
+                     ("needs", Candidate(Kind.INITIATIVE, Anyone.ANY, needs_c.NEED_SOCIAL, 6)),
+                     ("needs", Candidate(Kind.INITIATIVE, Anyone.ANY, needs_c.NEED_EXPRESSION, 3))],
+                    arbitration(), lambda _: [])
+        return {reason for _, reason, _ in row.parts}
+
+    assert goals_c.DISCOVERY not in choice(immediate)
+    assert goals_c.DISCOVERY in choice(later)

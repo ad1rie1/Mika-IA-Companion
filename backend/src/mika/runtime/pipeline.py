@@ -538,7 +538,7 @@ class EpisodeRunner:
                     await self._settle(ep, Outcome.ABSTAINED, detail="elle allait redire son dernier message")
                     return
                 if policy.review is not None:
-                    refusal = call(policy.review, frame, text, composed.trace.provenance, mind.store.content,
+                    refusal = call(policy.review, frame, text, composed.trace.provenance, mind.store.content, annotations,
                                    label=f"relecture {req.kind}")
                     if isinstance(refusal, Failed):
                         await self._settle(ep, Outcome.FAILED, detail="échec de la relecture")
@@ -704,6 +704,8 @@ class EpisodeRunner:
                 kind=req.kind, text=Content.of(text, level=0), voice=voice, target=req.target,
                 channel=req.channel or audience.channel or None, room=req.room or audience.room,
                 reply_to=req.reply_to, visible=policy.visible,
+                tracked=bool(policy.visible and policy.delivered and req.target and not (
+                    req.room or audience.room or ep.mode or req.strand)),
                 annotations=tuple(sorted(annotations.items())),
                 tools=tuple(ToolOutcome(name=n, ok=ok) for n, ok in loop.calls),
                 sections=trace.included,

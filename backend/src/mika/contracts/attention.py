@@ -325,3 +325,21 @@ IGNORED = FactKey("attention.ignored", type=int)
 SIGNAL_THOUGHT_FROM = FactKey("attention.signal_thought_from", type=float)
 #: Le fil avec une personne (``AwaitingReading``) : ses initiatives sans réponse, par personne.
 AWAITING = FactFamily("attention.awaiting", arg=str, type=AwaitingReading)
+
+
+@dataclass(frozen=True, slots=True)
+class Outgoing:
+    """Ce qui restera à prendre en compte après transmission. Aucun texte ni copie de la conversation."""
+    person: str
+    address: str
+    channel: str
+    asked: bool
+    reply: bool
+    expects: bool
+    reasons: tuple[str, ...]
+    sections: tuple[str, ...]
+    service: bool
+    due: bool
+
+
+OUTGOING = FactFamily("attention.outgoing", arg=int, type=Outgoing)

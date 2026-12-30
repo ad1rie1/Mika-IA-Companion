@@ -220,7 +220,7 @@ class GoalsParams(BaseModel):
              "combien dépend du lien.")] = 0.4
     share_within_us: Annotated[int, Knob(
         label="Raconter dans les", group="Raconter", lo=HOUR, hi=7 * DAY,
-        help="Passé ce délai après l'aboutissement, elle ne le raconte plus.")] = 12 * HOUR
+        help="Délai pour un résultat attendu. Pour une découverte personnelle, durée de référence du déclin de l’envie.")] = 12 * HOUR
     share_evidence: Annotated[float, Knob(
         label="Envie de raconter", group="Raconter", lo=0.0, hi=10.0, step=0.5,
         help="La preuve (log-odds) de l'initiative de le raconter, face au seuil d'initiative (9) ; "
@@ -228,7 +228,7 @@ class GoalsParams(BaseModel):
              "curiosité suit ses envies de compagnie et d’expression.")] = 10.0
     share_attempts: Annotated[int, Knob(
         label="Tentatives de raconter", group="Raconter", lo=1, hi=10,
-        help="Après autant de tentatives qui n'ont pas abouti, elle n'essaie plus.")] = 2
+        help="Limite pour les résultats attendus. Les découvertes personnelles ne consomment aucun essai.")] = 2
     share_worry_after_us: Annotated[int, Knob(
         label="Reprendre des nouvelles après", group="Raconter", lo=30 * MINUTE, hi=2 * DAY,
         help="Ce qu'elle a pensé de ce qu'une amie lui a confié, elle le lui dit en prenant de ses nouvelles : pas "
@@ -304,7 +304,9 @@ class Goal:
     evidence: int = 0
     #: Lectures de cette recherche (événement, empreinte de la source). Une liste de titres ne suffit pas.
     readings: tuple[tuple[int, int], ...] = ()
-    last_step_at: int = 0
+    last_step_at: int = 0  # départ, même si la séance est interrompue (espacement)
+    worked_at: int = 0  # dernière lecture ou bilan effectif
+    offered_at: int = 0  # dernière occasion de partager une découverte personnelle
     waiting_until: int = 0
     waiting_since: int = 0
     wait_for: str | None = None
@@ -438,7 +440,7 @@ def curious_today(s: GoalsState, day: str, local_date: Any) -> int:
 #: v9 : refus de partager une découverte conservé à la clôture (ADR 0418).
 #: v10 : séparation entre parole et prise en charge par le canal (ADR 0419).
 GOALS = Faculty("goals", state=GoalsState, init=lambda p: GoalsState(), params=GoalsParams, derive=derive,
-                state_version=10,
+                state_version=11,  # activité attestée et dernière occasion de raconter (ADR 0424)
                 # les réglages des projets, quand ils étaient des buts (ADR 0031) : d'anciens journaux les portent
                 retired_params=("project_spacing_us", "project_steps", "project_evidence"))
 GOALS.declare(*c.ALL)
@@ -806,6 +808,8 @@ def _ended(s: GoalsState, e, cx) -> GoalsState:
         n = g.attempts + 1
         return _set(s, replace(g, attempts=n, retry_at=e.at + p.remind_retry_us * n))
     if run.purpose == "share" and not g.shared and agency_c.tried(outcome, run.started, renounced):
+        if c.curious(g.kind, g.authority, g.origin):
+            return _set(s, replace(g, offered_at=e.at))
         return _set(s, replace(g, share_attempts=g.share_attempts + 1))
     return s
 
@@ -827,8 +831,9 @@ def _read_for_herself(s: GoalsState, e, cx) -> GoalsState:
         return s
     key = reading_key(d.source, d.ref, d.document)
     if any(old == key for _, old in g.readings):
-        return s
-    return _set(s, replace(g, readings=(*g.readings, (e.seq, key))[-8:]))
+        # Une relecture peut dater une séance, sans ajouter une deuxième preuve de la même source.
+        return _set(s, replace(g, worked_at=e.at)) if e.at > g.worked_at else s
+    return _set(s, replace(g, worked_at=e.at, readings=(*g.readings, (e.seq, key))[-8:]))
 
 
 @GOALS.reducer(c.STEP_REPORTED)
@@ -838,7 +843,8 @@ def _reported(s: GoalsState, e, cx) -> GoalsState:
     if g is None:
         return s
     run = s.running.get(e.correlation)
-    if run is not None and run.goal == g.id:
+    if run is not None and run.goal == g.id and run.purpose == "step":
+        g = replace(g, worked_at=e.at)
         s = replace(s, running=s.running.set(e.correlation, replace(run, reported=True)))
     p = params(cx.params)
     g = replace(g, silent=0, failures=0, summary_ref=d.summary.ref or g.summary_ref,
@@ -937,7 +943,7 @@ def _reopened(s: GoalsState, e, cx) -> GoalsState:
     extra = max(1, e.data.extra)
     g = replace(g, status=c.ACTIVE, closed_at=0, silent=0, failures=0, unproven=0, waiting_until=0,
                 waiting_since=0, wait_for=None, max_steps=max(budget(g, p), g.steps + extra), notable=0.0,
-                result_ref="", spoken=0, shared=False, share_attempts=0, paused_at=0,
+                result_ref="", spoken=0, shared=False, share_attempts=0, offered_at=0, paused_at=0,
                 # une exploration rouverte repart avec l'envie qu'on lui redonne (sinon elle s'userait aussitôt)
                 desire=max(g.desire, 0.6) if g.kind == c.EXPLORATION else g.desire, desire_at=e.at)
     s = _set(s, g)

@@ -11,6 +11,9 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 
 ## Les règles à ne pas casser
 
+- Le décompte des initiatives sans réponse du fil privé ordinaire suit le même reçu que les attentes
+  de la faculté d'attention (ADR 0424).
+
 - Une annonce sans question ne compte pas comme initiative sans réponse. La limite des nouvelles
   d'apps reste indépendante du lien (`agency.intent`, ADR 0405).
 

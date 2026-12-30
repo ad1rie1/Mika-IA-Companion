@@ -103,6 +103,6 @@ async def _deliver(ev: Any, ports: Mapping[str, Any]) -> list[Draft[Any]] | None
     ))
     if accepted is True and d.visible and d.kind in CONVERSATIONAL:
         subject = d.annotation(c.ADDRESSED) if d.kind == Kind.INITIATIVE else ""
-        if subject or (target and not (d.room or d.mode or d.strand or d.floor or d.unkept)):
+        if subject or (target and not (d.room or d.mode or d.strand) and (d.tracked or not (d.floor or d.unkept))):
             return [c.HANDED_OVER.draft(utterance=ev.seq, subject=subject or "")]
     return None

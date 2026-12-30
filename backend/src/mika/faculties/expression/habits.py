@@ -223,6 +223,7 @@ class _Line(NamedTuple):
     handed_at: int | None
     restricted: bool | None
     reply_to: int | None
+    handed_seq: int | None
 
     @property
     def sent(self) -> bool:
@@ -244,7 +245,8 @@ def _exchange(window: Sequence[_Line]) -> tuple[int, dict[int, int], LastTurn | 
             if received is None:
                 # Ordre du journal, même à heure égale. La proximité ne dit rien du sujet de sa réaction.
                 prior = window[i + 1] if i + 1 < len(window) else None
-                after = prior and prior.sent and not prior.restricted and prior.kind == Kind.INITIATIVE
+                after = (prior and prior.sent and not prior.restricted and prior.kind == Kind.INITIATIVE
+                         and (prior.handed_seq is None or prior.handed_seq < line.id))
                 received = LastTurn(line.at, prior.at if after else 0, replies.get(line.id, 0))
         elif line.sent and line.kind in counts:
             through = max(through, line.at)
@@ -283,7 +285,8 @@ async def _own_openings(s: ExpressionState, frame: Frame, ports: Mapping[str, An
         return None
     gap = params(frame.env.params_of("expression", frame.root)).opening_gap_us
     t = transcript_c.thread_table()
-    query = select(t.c.id, t.c.at, t.c.role, t.c.kind, t.c.mode, t.c.handed_at, t.c.restricted, t.c.reply_to)
+    query = select(t.c.id, t.c.at, t.c.role, t.c.kind, t.c.mode, t.c.handed_at, t.c.restricted, t.c.reply_to,
+                   t.c.handed_seq)
     window = [_Line(*row) for row in store.query_mind(
         query.where(*_thread_of(t, frame)).order_by(t.c.id.desc()).limit(OPENINGS_SCAN))]
     # chaque silence d'au moins ``gap`` ouvre une conversation (numérotée dans l'ordre), le tout début du fil aussi

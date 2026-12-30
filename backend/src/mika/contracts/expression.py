@@ -11,6 +11,8 @@ OWNER = "expression"
 
 #: Référence du sujet retrouvé dans la parole finale. Vide si la conversation a bifurqué.
 ADDRESSED = "addressed"
+#: Bornes du passage où elle estime avoir raconté sa découverte. Le texte reste dans la parole effaçable.
+TOLD = "told"
 
 
 class HandedOver(Payload):

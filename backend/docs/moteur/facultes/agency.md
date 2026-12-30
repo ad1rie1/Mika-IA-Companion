@@ -37,8 +37,9 @@ se raviser. Elle module les candidats que juge l'arbitre.
 
 - **Un sujet par initiative.** `FOCUS` fixe les rangs. À rang égal, chaque sujet se mesure avec
   ses soutiens et la préférence liée à son vécu. Une découverte peut céder la place à la conversation libre
-  si elle avait déjà de quoi partir. Une seule ligne par destinataire passe au tirage (ADR 0419). À l'énoncé, l'attention, les besoins,
-  l'affect, le lien et l'apprentissage des délais lisent `INTENT` pour la même corrélation.
+  si elle avait déjà de quoi partir. Une seule ligne par destinataire passe au tirage (ADR 0419).
+  L’attention conserve l’intention du fil privé ordinaire jusqu’au reçu, commun au lien et à la mesure
+  des délais (ADR 0424). Le budget de rédaction reste consommé même si le canal échoue.
 - **Un engagement daté reste dû** si le contexte a perdu sa référence ou si le texte final ne reprend aucun
   indice du sujet (`commitments.review`). Les délais et le plafond des tentatives restent en vigueur.
 

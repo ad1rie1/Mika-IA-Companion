@@ -17,10 +17,11 @@ from mika.vocab.words import stems
 #: sa marque d'un mensonge, où qu'elle l'écrive, fermée ou non (une marque coupée en fin de réponse ne doit pas
 #: partir : ce qu'elle y écrit peut dire ce qu'elle cache)
 LIE_MARK = re.compile(r"\[\s*(?:MENSONGE|MENTI|LIE)\b\s*:?([^\]]*)(?:\]|$)", re.IGNORECASE)
+_TOLD = re.compile(r"\[\s*(?:RACONT[ÉE]|TOLD)\s*:\s*([^\]]*)(\]|$)", re.IGNORECASE)
 _SENTENCE = re.compile(r"[^.!?…]+[.!?…]*")
 #: une ligne qui ouvre ses balises de fin (« [EMOTION: … », « [EN_FACE: … », « [EN FACE : … », « [MENSONGE: … ») —
 #: la graphie d'EN_FACE est celle que ``reading.TAG`` lit (tiret bas, espace, tiret ou rien)
-_TRAILER = re.compile(r"^[ \t]*\[\s*(?:EMOTION|EN[\s_\-]?FACE|MENSONGE|MENTI|LIE)\b", re.IGNORECASE | re.MULTILINE)
+_TRAILER = re.compile(r"^[ \t]*\[\s*(?:EMOTION|EN[\s_\-]?FACE|MENSONGE|MENTI|LIE|RACONT[ÉE]|TOLD)\b", re.IGNORECASE | re.MULTILINE)
 _BRACKETS = re.compile(r"\[[^\]\n]*\]?")
 #: une phrase : des mots jusqu'à une ponctuation forte — ce qui, après une ligne de balise, est encore sa parole
 _SPOKEN = re.compile(r"\w[^.!?…\n]*[.!?…]")
@@ -64,10 +65,17 @@ def parse(text: str, speaker: str = "") -> tuple[str, dict[str, str]]:
     le passage faux est désigné). ``speaker`` : son nom (celui de sa persona) — un « Nom : » recopié en tête de
     réponse se retire."""
     text = closing(text or "")
+    disclosures = list(_TOLD.finditer(text))
+    text = _TOLD.sub("", text)
     marks = [m.group(1) or "" for m in LIE_MARK.finditer(text)]
     unread, their = reading.read(LIE_MARK.sub("", text))
     tag = parse_tag(unread, speaker)
     annotations: dict[str, str] = {}
+    if len(disclosures) == 1 and disclosures[0][2] and not marks:
+        passage = disclosures[0][1].strip().strip('«»"“”').strip()
+        start = tag.text.find(passage)
+        if passage and start >= 0:
+            annotations[c.TOLD] = f"{start}:{start + len(passage)}"
     if their is not None:
         annotations[c.READING_ANNOTATION] = their.encode()
     span = lied(tag.text, " ".join(marks)) if marks and tag.text.strip() else None
@@ -89,6 +97,9 @@ def reannotate(draft: str, annotations: Mapping[str, str], text: str) -> dict[st
     envoyé non), et le passage faux, retrouvé dans le texte récrit (le texte entier quand il ne s'y retrouve pas : elle
     a menti quand même)."""
     out = {k: v for k, v in annotations.items() if k not in (c.QUESTION_ANNOTATION, c.LIE_ANNOTATION)}
+    if c.TOLD in out and draft != text:
+        # Une réécriture peut inverser le sens d'un passage, même si quelques mots subsistent.
+        del out[c.TOLD]
     if "?" in text:
         out[c.QUESTION_ANNOTATION] = "1"
     lie = annotations.get(c.LIE_ANNOTATION)

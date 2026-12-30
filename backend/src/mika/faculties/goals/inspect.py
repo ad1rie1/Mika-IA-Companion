@@ -434,7 +434,7 @@ def _fields(g: Goal, s: GoalsState, frame: Frame, ctx: InspectContext, texts: Ma
     else:
         pairs += [
             (NEXT_SESSION, next_session(g, s, frame, ctx.when) or "—"),
-            ("dernière séance", When(g.last_step_at) if g.last_step_at else "—"),
+            ("dernière séance", When(g.worked_at) if g.worked_at else "—"),
             ("sans verdict d'affilée", g.silent),
             ("« fini » sans preuve", g.unproven),
             ("pannes d'affilée", g.failures),
@@ -447,6 +447,7 @@ def _fields(g: Goal, s: GoalsState, frame: Frame, ctx: InspectContext, texts: Ma
             ("résultat", _text(texts, g.result_ref)),
             ("notable", f"{num_fr(g.notable, 1)}"),
             ("raconté", "oui" if g.shared else "transmission non confirmée" if g.spoken
+                 else "non" if c.curious(g.kind, g.authority, g.origin)
                  else f"non ({plural(g.share_attempts, 'essai', 'essais')})"),
         ]
     return Fields(tuple(pairs), title=f"But n°{g.id}", columns=2)

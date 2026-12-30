@@ -415,7 +415,7 @@ class OthersState:
 #: v8 : les délais appris suivent les réponses réellement attendues (ADR 0405).
 #: v9 : version du moment sur laquelle elle a choisi d'attendre (ADR 0413).
 OTHERS = Faculty("others", state=OthersState, init=lambda p: OthersState(), params=OthersParams, derive=derive,
-                 state_version=9)
+                 state_version=10)
 OTHERS.declare(*c.ALL)
 
 
@@ -767,7 +767,8 @@ def _wrote(s: OthersState, e, cx) -> OthersState:
     donnée est comblée (ADR 0362)."""
     d = e.data
     if d.kind == Kind.REPLY and d.visible and d.target and is_identifiable(d.target) and d.room is None:
-        s = _hearsay_met(s, cx.facts.get(identity_c.PERSON(d.target)), e.at, cx)
+        if not d.tracked:
+            s = _hearsay_met(s, cx.facts.get(identity_c.PERSON(d.target)), e.at, cx)
         return _worried_reply(s, e, cx)
     moment = s.moments.get(e.correlation)
     if moment is not None:
@@ -777,16 +778,32 @@ def _wrote(s: OthersState, e, cx) -> OthersState:
             if len(spoke) > SPOKE_KEPT:  # les identifiants de moment sont chronologiques
                 spoke = FrozenDict(sorted(spoke.items())[-SPOKE_KEPT:])
             s = replace(s, spoke=spoke)
-    if d.kind != Kind.INITIATIVE or not d.visible or not d.target or not is_identifiable(d.target):
+    if d.kind != Kind.INITIATIVE or not d.visible or not d.target or not is_identifiable(d.target) or d.tracked:
         return s
     intent = cx.facts.get(agency_c.INTENT(e.correlation))
     person = cx.facts.get(identity_c.PERSON(d.target))
-    if REACHED & intent.reasons:
-        s = replace(s, concerns=s.concerns.delete(person))  # c'est fait : elle a pris de ses nouvelles
-        s = _hearsay_met(s, person, e.at, cx)
-    if not intent.expects_reply(d.annotation(expression_c.QUESTION_ANNOTATION) is not None):
-        return s  # rien n'est attendu en retour : pas un délai de réponse à mesurer
-    return replace(s, awaiting=s.awaiting.set(person, (e.at, channel_class(d.channel))))
+    expects = intent.expects_reply(d.annotation(expression_c.QUESTION_ANNOTATION) is not None)
+    return _contacted(s, e.at, cx, person, intent.reasons, expects, d.channel)
+
+
+@OTHERS.reducer(expression_c.HANDED_OVER, reads=[attention_c.OUTGOING, memory_c.HEARD_OF])
+def _accepted(s: OthersState, e, cx) -> OthersState:
+    msg = cx.facts.get(attention_c.OUTGOING(e.data.utterance))
+    if not msg or e.data.utterance >= e.seq:
+        return s
+    if msg.reply:
+        return _hearsay_met(s, msg.person, e.at, cx)
+    return _contacted(s, e.at, cx, msg.person, msg.reasons, msg.expects, msg.channel)
+
+
+def _contacted(s: OthersState, at: int, cx: Any, person: str, reasons: tuple[str, ...] | frozenset[str],
+               expects: bool, channel: str | None) -> OthersState:
+    if REACHED.intersection(reasons):
+        s = replace(s, concerns=s.concerns.delete(person))
+        s = _hearsay_met(s, person, at, cx)
+    if not expects:
+        return s
+    return replace(s, awaiting=s.awaiting.set(person, (at, channel_class(channel))))
 
 
 @OTHERS.reducer(rt.PERCEPTION_RECEIVED, reads=[identity_c.PERSON])

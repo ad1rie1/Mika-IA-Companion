@@ -97,7 +97,7 @@ def _recent(s: GoalsState, frame: Frame) -> list[Goal]:
 
 
 def _attempts(s: GoalsState, frame: Frame) -> list[tuple[int, Goal]]:
-    """Une séance réellement commencée ou une difficulté constatée, sans exposer une autre découverte."""
+    """Une activité attestée ou une difficulté constatée, sans exposer une autre découverte."""
     ep = frame.episode
     if not ep or ep.kind != Kind.INITIATIVE or not agency_c.voluntary_talk(*agency_c.reasons_and_subject(ep.attrs)):
         return []
@@ -108,7 +108,7 @@ def _attempts(s: GoalsState, frame: Frame) -> list[tuple[int, Goal]]:
         if g.status in (c.STUCK, c.ABANDONED):
             at = g.closed_at
         elif g.status in (c.ACTIVE, c.WAITING):
-            at = g.last_step_at
+            at = g.worked_at
         else:
             continue
         if 0 < at <= frame.now:
@@ -583,6 +583,8 @@ def _subject_section(s: GoalsState, frame: Frame, enrich: Mapping[str, Any]) -> 
     else:
         first = result.split(". ")[0].strip() if result else ""
         body = title + (phrase("goals.subject.in_short", first=first) if first else "")
+    if result and ep and c.DISCOVERY in agency_c.reasons_and_subject(ep.attrs)[0]:
+        body += "\n" + phrase("goals.subject.told")
     return SectionBody(body, level=got[0], witness=got[1], title=heading, provenance=(goal_target(g.id),))
 
 

@@ -11,6 +11,10 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
 
 ## Les règles à ne pas casser
 
+- Dans le fil privé ordinaire, le reçu ouvre les attentes et compte les initiatives (ADR 0424).
+  Le fait `attention.outgoing` garde le destinataire et les indications nécessaires aux lecteurs du reçu.
+  Un tour reçu entre-temps écarte les attentes en transit, même à heure égale. La lecture reste distincte.
+
 - **D'un signal venu d'ailleurs, seul le texte est cité ; ce qu'elle en ressent est à elle** (« CE QUE TU AS
   REMARQUÉ ») ; une pensée née d'elle-même va avec ses pensées (ADR 0154).
 - **Ce qu'elle lit pour quelqu'un reste une tâche** (`Signal.errand`, que la source pose) : un tel signal ne

@@ -1819,6 +1819,9 @@ memory:
         a secret be guessed
       retour: >-
         Only in a private exchange where the person explicitly describes how the narrator's reply affected them.
+        A reaction may be mixed, for instance enjoying the contact and tiring of the subject.
+        If it concerns this intervention, keep both nuances together in one memory with retour,
+        even if an enduring preference also warrants a belief.
         Cite both numbers in messages, action for that reply, reaction for the immediately following message.
         Copy that entire message into extrait. In piste use one first-person sentence to describe what
         my choice seemed to bring about that time and why. Use the past tense. Avoid generalizations,
@@ -2688,6 +2691,11 @@ goals:
     reminder_title: THE REMINDER
     due: " (planned for {time})"
     achieved_title: WHAT YOU HAVE SEEN THROUGH TO THE END
+    told: >-
+      Decide what you feel like sharing now or later. If your message conveys the substance
+      of this discovery, append [TOLD: exact excerpt from your message conveying the discovery].
+      Leave this tag out for a mention, a promise to share later, an introduction you want
+      to continue or a change of topic.
     reflected_title: WHAT YOU HAVE THOUGHT BACK OVER
     something: something that meant a lot to you
     drawn: "What you got out of it: {result}"

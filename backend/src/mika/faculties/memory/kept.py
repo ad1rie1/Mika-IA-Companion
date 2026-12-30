@@ -358,7 +358,7 @@ def _feedback(k: KeepContext, s: x.XSouvenir, sources: tuple[int, ...], about: t
             or same_words(text, reaction.text) or same_words(text, action.text)):
         return {}
     pace = None
-    if action.voluntary and action.scopes and (p := note.rythme):
+    if action.voluntary and (p := note.rythme):
         quote = " ".join(p.citation.split())
         duration = round(p.heures * HOUR)
         if quote and quote in " ".join(reaction.text.split()) and duration > 0 and not (p.pause and p.variation > 0):

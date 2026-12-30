@@ -12,6 +12,9 @@ l'inquiétude, et les motifs d'initiative qui en naissent.
 
 ## Les règles à ne pas casser
 
+- Pour une initiative privée suivie, la mesure du délai de réponse commence à la confirmation
+  du transport. Une parole refusée ne renseigne pas sur les habitudes de la personne (ADR 0424).
+
 - **Ce qu'elle sent des gens, c'est le modèle qui le lit** en leur répondant (`[EN_FACE: …]` : des facettes, un geste
   envers elle, un événement grave), jamais une liste de mots.
 - **Les heures d'une personne ouvrent sa nuit à elle, jamais ne ferment sa journée** (`others.hours`).

@@ -129,6 +129,8 @@ class Utterance(Payload):
     kind: str
     text: Content
     voice: VoiceProvenance
+    #: Une parole suivie attend la confirmation du transport. Faux pour les anciens journaux.
+    tracked: bool = False
     target: str | None = None
     channel: str | None = None
     room: str | None = None

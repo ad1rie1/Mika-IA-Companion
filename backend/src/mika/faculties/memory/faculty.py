@@ -577,7 +577,8 @@ def _feedback(s: MemoryState, e, cx) -> MemoryState:
     if moment and not scopes and requested:
         scopes = initiative_scopes((others_c.FOLLOW_UP,), f"{c.MOMENT_SUBJECT}{moment.key}")
     pace = d.pace
-    if pace and (not d.scopes or not 0 < d.reaction_at <= e.at or not 0 < pace.duration_us <= 28 * DAY
+    # Une relance libre peut avoir bifurqué. Le rythme porte sur la parole, indépendamment du sujet.
+    if pace and (not 0 < d.reaction_at <= e.at or not 0 < pace.duration_us <= 28 * DAY
                  or not -1 <= pace.shift <= 1 or (pace.pause and pace.shift > 0)):
         pace = None
     prior = s.feedback

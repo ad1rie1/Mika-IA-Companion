@@ -586,6 +586,7 @@ class Late:
 
 @dataclass(frozen=True, slots=True)
 class AttentionState:
+    outgoing: FrozenDict[int, c.Outgoing] = field(default_factory=FrozenDict)
     thoughts: FrozenDict[int, Thought] = field(default_factory=FrozenDict)
     pending: tuple[Pending, ...] = ()
     expectations: FrozenDict[str, Expectation] = field(default_factory=FrozenDict)
@@ -669,10 +670,11 @@ def derive(t: Temperament, overrides: Any = None) -> AttentionParams:
 # 20 : un échange marque par ce que la relecture en retient, par personne et par ton ; une pensée née de ce qu'elle
 #      lisait pour quelqu'un le dit ; une simple nouvelle n'attend pas de réponse (ADR 0384)
 #: v23 : motifs lus chez l'agence, annonces ordinaires espacées sans attendre de réponse (ADR 0405).
+#: v24 : attendre le reçu avant de prêter un silence à la personne (ADR 0424).
 ATTENTION = Faculty("attention", state=AttentionState, init=lambda p: AttentionState(), params=AttentionParams,
                     # 21 : ce que lui fait un silence, le modèle le dit (``silence_felt``, ADR 0393)
                     # 22 : une source devenue une confidence laisse la pensée, fermée aux autres (ADR 0401)
-                    derive=derive, state_version=23,
+                    derive=derive, state_version=24,
                     retired_params=("marking_intensity", "marking_valence", "marking_min_intensity",
                                     "unanswered_felt", "unanswered_intensity"))
 #: les manques dont on retient la dernière pensée (les plus récents)
@@ -861,6 +863,47 @@ def _ease(s: AttentionState, person: str, at: int, p: AttentionParams,
     return replace(s, thoughts=thoughts)
 
 
+def _transmitted(s: AttentionState, msg: c.Outgoing, seq: int, at: int, cx: Any, *, private: bool = True) -> AttentionState:
+    person, p = msg.person, params(cx.params)
+    if not msg.service:
+        s = _ease(s, person, at, p)
+    tracked = 0
+    if msg.expects:
+        if {social_c.RECONTACT, social_c.REKINDLE}.intersection(msg.reasons):
+            s = _expect_return(s, person, at, cx)
+        ex = s.exchanges.get(person) or Exchange()
+        if private and privacy.is_messaging(msg.channel) and not watching(s, person) and ex.seen_upto < seq:
+            tracked = seq
+        deadline = reply_deadline(cx, person, msg.channel, at, p)
+        s = replace(s, expectations=s.expectations.set(
+            expectation_key(c.REPLY, person), Expectation(c.REPLY, person, at, deadline, channel=msg.channel, seq=tracked)))
+    if private:
+        s = _wrote_to(s, person, at, asked=msg.asked, due=msg.due, ordinary=msg.expects,
+                      reply=msg.reply, seq=tracked, news=bool(agency_c.WAITS_FOR_AN_ANSWER.intersection(msg.reasons)))
+    if not msg.service and s.glad.get(person, (0, at))[1] < at - p.exchange_spacing_us:
+        s = replace(s, glad=s.glad.delete(person))
+    return s
+
+
+@ATTENTION.fact(c.OUTGOING, reads=[identity_c.PERSON])
+def _outgoing(s: AttentionState, cx, seq: int) -> c.Outgoing | None:
+    msg = s.outgoing.get(seq)
+    return msg if msg and cx.facts.get(identity_c.PERSON(msg.address)) == msg.person else None
+
+
+@ATTENTION.reducer(expression_c.HANDED_OVER, reads=[identity_c.PERSON, others_c.REPLY_DELAY, others_c.HOURS,
+                                                   social_c.CONTACT])
+def _accepted(s: AttentionState, e, cx) -> AttentionState:
+    seq = e.data.utterance
+    msg = s.outgoing.get(seq)
+    if not msg or seq >= e.seq:
+        return s
+    # Une confirmation tardive ou répétée ne peut rouvrir un fil déjà repris ou attribué à quelqu'un d'autre.
+    valid = _outgoing(s, cx, seq)
+    s = replace(s, outgoing=s.outgoing.without(lambda k: k <= seq and s.outgoing[k].person == msg.person))
+    return _transmitted(s, msg, seq, e.at, cx) if valid else s
+
+
 @ATTENTION.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, others_c.REPLY_DELAY, others_c.HOURS, social_c.CLOSENESS,
                                        agency_c.INTENT, social_c.CONTACT])
 def _uttered(s: AttentionState, e, cx) -> AttentionState:
@@ -869,34 +912,19 @@ def _uttered(s: AttentionState, e, cx) -> AttentionState:
         return s
     p = params(cx.params)
     person = cx.facts.get(identity_c.PERSON(d.target))
-    # y revenir avec la personne soulage — pas l'échange même qui l'a fait naître ou raviver ; une inquiétude,
-    # un échange qui a marqué, seulement si la personne en a reparlé ou a retrouvé son ton (« ok » n'apaise rien)
     intent = cx.facts.get(agency_c.INTENT(e.correlation)) if d.kind == Kind.INITIATIVE else None
-    if not intent or not intent.service:
-        s = _ease(s, person, e.at, p)
-    due = False
-    news = False
-    tracked = 0
     asked = d.annotation(expression_c.QUESTION_ANNOTATION) is not None
-    if intent is not None:
-        due = not intent.expects_reply(asked)
-        news = bool(intent.reasons & agency_c.WAITS_FOR_AN_ANSWER)
-        if not due:
-            if intent.reasons & {social_c.RECONTACT, social_c.REKINDLE}:
-                s = _expect_return(s, person, e.at, cx)
-            # par messagerie, en privé, à quelqu'un devant aucun écran qui se tait sur ce qu'on y lit : si son
-            # application dit ce qu'elle a lu, on saura quand elle l'aura vue
-            if privacy.is_messaging(d.channel) and d.room is None and not watching(s, person):
-                tracked = e.seq
-            deadline = reply_deadline(cx, person, d.channel or "", e.at, p)
-            s = replace(s, expectations=s.expectations.set(
-                expectation_key(c.REPLY, person), Expectation(c.REPLY, person, e.at, deadline, channel=d.channel or "",
-                                                              seq=tracked)))
-    if d.room is None:  # le fil privé avec la personne (un salon n'est pas une conversation à deux)
-        s = _wrote_to(s, person, e.at, asked=asked, due=due,
-                      ordinary=d.kind == Kind.INITIATIVE and not due, reply=d.kind == Kind.REPLY, seq=tracked, news=news)
-    if (not intent or not intent.service) and s.glad.get(person, (0, e.at))[1] < e.at - p.exchange_spacing_us:
-        s = replace(s, glad=s.glad.delete(person))  # elle lui a reparlé depuis : l'envie s'est dite, ou est passée
+    reasons = intent.reasons if intent else frozenset()
+    expects = bool(intent and intent.expects_reply(asked))
+    msg = c.Outgoing(person, d.target, d.channel or "", asked, d.kind == Kind.REPLY, expects,
+                     tuple(sorted(reasons)), d.sections, bool(intent and intent.service), bool(intent and not expects))
+    if d.tracked:
+        waiting = s.outgoing.set(e.seq, msg)
+        if len(waiting) > 64:  # file bornée même en cas de panne définitive
+            waiting = waiting.delete(min(waiting))
+        s = replace(s, outgoing=waiting)
+    else:
+        s = _transmitted(s, msg, e.seq, e.at, cx, private=d.room is None)
     declared = Declared.decode(d.annotation(expression_c.EMOTION_ANNOTATION))
     if d.kind == Kind.REPLY and d.room is None and declared is not None and declared.emotion in HARSH \
             and declared.intensity >= p.remorse_from:
@@ -1051,6 +1079,7 @@ def _heard_from(s: AttentionState, e, cx) -> AttentionState:
     # qu'elle avait lu sa dernière initiative reste vrai : la conversation qui s'ouvre le sait
     fresh = Exchange(last_in=e.at, last_out=before.last_out, seen_at=before.seen_at)
     return replace(s, exchanges=s.exchanges.set(person, fresh),
+                   outgoing=s.outgoing.without(lambda k: s.outgoing[k].person == person),
                    thoughts=thoughts, late=late, last_contact=e.at, glad=s.glad.delete(person),
                    pending=tuple(q for q in s.pending if not (q.origin == c.UNANSWERED and q.person == person)))
 
@@ -1613,7 +1642,8 @@ def _without_person(s: AttentionState, person: str) -> AttentionState:
     def drop(k: object) -> bool:
         return key_concerns(k, person)
 
-    return replace(s, exchanges=s.exchanges.without(drop), eased=s.eased.without(drop), glad=s.glad.without(drop),
+    return replace(s, outgoing=s.outgoing.without(lambda k: person in (s.outgoing[k].person, s.outgoing[k].address)),
+                   exchanges=s.exchanges.without(drop), eased=s.eased.without(drop), glad=s.glad.without(drop),
                    missing=s.missing.without(drop), late=s.late.without(drop),
                    expectations=s.expectations.without(drop),
                    screens=s.screens.without(lambda k: s.screens[k] == person))

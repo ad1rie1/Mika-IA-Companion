@@ -2301,6 +2301,9 @@ memory:
         laisse deviner un secret
       retour: >-
         Seulement si, en privé, la personne dit clairement quel effet a eu une réponse sur elle.
+        Une réaction peut être nuancée, par exemple apprécier le contact et se lasser du sujet.
+        Si elle vise cette intervention, garde les nuances ensemble dans un souvenir avec retour,
+        même si une préférence durable mérite aussi une croyance.
         Cite les deux numéros dans messages. Donne dans action le numéro de la réponse de la narratrice,
         dans reaction celui du message suivant et dans extrait ce message entier. Dans piste, raconte
         en une phrase à la première personne ce que mon choix a semblé provoquer cette fois-là et pourquoi.
@@ -3757,6 +3760,11 @@ goals:
     # derrière le texte du rappel (avec son espace de tête). {time} : « 15:00 »
     due: " (prévu pour {time})"
     achieved_title: CE QUE TU AS MENÉ À BOUT
+    told: >-
+      À toi de juger ce que tu as envie de lui raconter, maintenant ou plus tard. Si ton message
+      transmet le fond de cette découverte, ajoute à la fin [RACONTÉ: extrait exact de ton message
+      où tu racontes ce que tu as découvert]. Une allusion, une promesse de raconter, un début
+      que tu veux poursuivre ou un autre sujet laissent cette balise de côté.
     # une inquiétude pour la personne à qui elle écrit : pas un exploit, ce à quoi elle a repensé pour elle
     reflected_title: CE À QUOI TU AS REPENSÉ
     # une simple mention, quand le titre ne peut pas s'entendre ici

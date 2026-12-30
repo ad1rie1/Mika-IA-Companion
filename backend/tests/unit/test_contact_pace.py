@@ -120,7 +120,8 @@ def test_a_late_extraction_or_a_withdrawal_never_restores_a_replaced_preference(
 
 
 @pytest.mark.parametrize("quote,accepted", [(PACE["citation"], True), ("Pendant douze mois", False)])
-def test_a_delayed_raw_return_reaches_another_subject_and_is_erased_with_its_source(tmp_path, quote, accepted):
+@pytest.mark.parametrize("detour", [False, True])
+def test_a_delayed_raw_return_reaches_another_subject_and_is_erased_with_its_source(tmp_path, quote, accepted, detour):
     def extract(prompt):
         actions, reactions = seq_of(prompt, OPEN), seq_of(prompt, ASK)
         if not (actions and reactions):
@@ -142,8 +143,10 @@ def test_a_delayed_raw_return_reaches_another_subject_and_is_erased_with_its_sou
             await chat(kernel, ALICE, ["Je suis rentrée."])
             stamp = dict(emitter="runtime", correlation="phare", origin=Origin.KERNEL)
             voice = VoiceProvenance(call_id="x", persona_hash="", role="initiative", model="m")
-            await mind.append([rt.EPISODE_STARTED.draft(kind=Kind.INITIATIVE, target=ALICE, reason=SOCIAL)], **stamp)
+            choice = dict(reason=goals_c.DISCOVERY, subject="goal:8") if detour else dict(reason=SOCIAL)
+            await mind.append([rt.EPISODE_STARTED.draft(kind=Kind.INITIATIVE, target=ALICE, **choice)], **stamp)
             await mind.append([rt.UTTERANCE.draft(kind=Kind.INITIATIVE, text=Content.of(OPEN), target=ALICE,
+                                                   tracked=True, annotations=(("addressed", ""),) if detour else (),
                                                    channel="web", voice=voice)], **stamp)
             await mind.append([rt.EPISODE_ENDED.draft(kind=Kind.INITIATIVE, outcome="done", target=ALICE)], **stamp)
             await asyncio.sleep(15 * 60)
@@ -151,6 +154,7 @@ def test_a_delayed_raw_return_reaches_another_subject_and_is_erased_with_its_sou
             await asyncio.sleep(12 * 60)
             state = mind.frame().state("memory")
             response, = state.feedback
+            assert bool(response.scopes) is not detour
             assert bool(response.pace) is accepted
             if accepted:
                 assert response.pace == c.Pace(shift=-0.7, duration_us=7 * DAY)

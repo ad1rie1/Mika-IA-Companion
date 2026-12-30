@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 
 from mika.contracts import affect as affect_c
 from mika.contracts import agency as agency_c
+from mika.contracts import attention as attention_c
 from mika.contracts import expression as expression_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
@@ -466,7 +467,7 @@ def derive(t: Temperament, overrides: Any = None) -> SocialParams:
 #: v16 : une fiche garde ce qui revient chez la personne, et les éléments qui le montrent (ADR 0377).
 #: v17 : la réciprocité et les initiatives sans réponse suivent l'intention commune (ADR 0405).
 SOCIAL = Faculty("social", state=SocialState, init=lambda p: SocialState(), params=SocialParams, derive=derive,
-                 state_version=17, retired_params=("ignored_shift", "tie_room_max"))
+                 state_version=18, retired_params=("ignored_shift", "tie_room_max"))
 SOCIAL.declare(*c.ALL)
 
 
@@ -540,26 +541,38 @@ def _received(s: SocialState, e, cx) -> SocialState:
 @SOCIAL.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, agency_c.INTENT])
 def _uttered(s: SocialState, e, cx) -> SocialState:
     d = e.data
-    if not d.visible or not d.target or not is_identifiable(d.target):
+    if not d.visible or not d.target or not is_identifiable(d.target) or d.tracked:
         return s
-    p = params(cx.params)
     person = cx.facts.get(identity_c.PERSON(d.target))
-    ct = s.contacts.get(person) or Contact()
-    initiative = d.kind == Kind.INITIATIVE
-    intent = cx.facts.get(agency_c.INTENT(e.correlation)) if initiative else None
+    intent = cx.facts.get(agency_c.INTENT(e.correlation)) if d.kind == Kind.INITIATIVE else None
     reasons = intent.reasons if intent else frozenset()
     speaking_up = intent is not None and intent.expects_reply(d.annotation(expression_c.QUESTION_ANNOTATION) is not None)
-    ct, opens = _active(ct, e.at, p.conversation_gap_us)
+    return _contacted(s, e.at, cx, person, reasons, speaking_up, d.sections)
+
+
+@SOCIAL.reducer(expression_c.HANDED_OVER, reads=[attention_c.OUTGOING])
+def _accepted(s: SocialState, e, cx) -> SocialState:
+    msg = cx.facts.get(attention_c.OUTGOING(e.data.utterance))
+    if not msg or e.data.utterance >= e.seq:
+        return s
+    return _contacted(s, e.at, cx, msg.person, msg.reasons, msg.expects, msg.sections)
+
+
+def _contacted(s: SocialState, at: int, cx: Any, person: str, reasons: tuple[str, ...] | frozenset[str],
+               speaking_up: bool, sections: tuple[str, ...]) -> SocialState:
+    p = params(cx.params)
+    ct = s.contacts.get(person) or Contact()
+    ct, opens = _active(ct, at, p.conversation_gap_us)
     if speaking_up and opens and not _for_them(reasons):
         # c'est elle qui écrit la première — sauf pour prendre soin de la personne, qui ne se compte pas
-        ct = _opened(ct, cx.local(e.at).date().toordinal(), HER)
-    ct = replace(ct, last_out=e.at, unanswered=ct.unanswered + (1 if speaking_up else 0))
-    if initiative and c.REKINDLE in reasons:
-        s = replace(s, rekindled=s.rekindled.set(person, e.at))  # une fois par silence
-    if THEIR_DAY in d.sections:
+        ct = _opened(ct, cx.local(at).date().toordinal(), HER)
+    ct = replace(ct, last_out=at, unanswered=ct.unanswered + (1 if speaking_up else 0))
+    if c.REKINDLE in reasons:
+        s = replace(s, rekindled=s.rekindled.set(person, at))  # une fois par silence
+    if THEIR_DAY in sections:
         # elle avait envie de savoir sa journée, et elle a parlé : pas deux fois le même jour, qu'elle l'ait demandé
         # ou que la personne en ait déjà parlé
-        s = replace(s, asked_day=s.asked_day.set(person, cx.local(e.at).date().toordinal()))
+        s = replace(s, asked_day=s.asked_day.set(person, cx.local(at).date().toordinal()))
     return replace(s, contacts=s.contacts.set(person, ct))
 
 

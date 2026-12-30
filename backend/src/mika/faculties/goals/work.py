@@ -25,6 +25,7 @@ rappel à l'heure, raconter ce qu'elle a mené à bout.
 from __future__ import annotations
 
 from enum import StrEnum
+from math import expm1, log
 from typing import Any
 
 from mika.contracts import body as body_c
@@ -259,9 +260,12 @@ def _share(s: GoalsState, frame: Frame) -> list[Candidate]:
     p = params(frame.env.params_of("goals", frame.root))
     out = []
     for g in sorted(s.goals.values(), key=lambda g: g.id):
-        if g.status != c.ACHIEVED or g.kind == c.REMINDER or g.spoken or g.shared or g.share_attempts >= p.share_attempts:
+        if g.status != c.ACHIEVED or g.kind == c.REMINDER or g.spoken or g.shared:
             continue
-        if not g.shareable or g.notable < p.share_notable_from or frame.now - g.closed_at > p.share_within_us:
+        discovery = curiosity(g)
+        if not g.shareable or g.notable < p.share_notable_from:
+            continue
+        if not discovery and (g.share_attempts >= p.share_attempts or frame.now - g.closed_at > p.share_within_us):
             continue
         if musing(g):  # une rêverie n'est pas une nouvelle : rien de neuf n'est arrivé
             continue
@@ -272,8 +276,22 @@ def _share(s: GoalsState, frame: Frame) -> list[Candidate]:
         worry = worry_of(g, person)
         if worry and not worry_due(g, person, frame, p):
             continue
-        discovery = curiosity(g)
-        push = p.share_evidence * (frame.get(needs_c.TALK_DRIVE).fraction if discovery else 1.0)
+        push = p.share_evidence
+        if discovery:
+            # L'importance qu'elle a donnée au résultat prolonge son intérêt. Après un détour ou
+            # un silence, l'occasion revient peu à peu, sans décréter qu'elle en a assez parlé.
+            age = max(0, frame.now - g.closed_at)
+            interest = max(1, p.share_within_us * g.notable)
+            drive = frame.get(needs_c.TALK_DRIVE)
+            # L'âge atténue le supplément de la découverte, jamais le besoin de conversation
+            # qu'elle porte déjà. Sinon, après un détour, le sujet perdrait tout arbitrage face à lui.
+            base = min(drive.capacity, push)
+            push = base + (push - base) * interest / (interest + age)
+            if g.offered_at:
+                # La disponibilité revient de façon exponentielle. L'arbitre travaille en log-odds.
+                elapsed = max(1, frame.now - g.offered_at)
+                push += log(-expm1(-elapsed / p.share_within_us))
+            push = round(push * drive.fraction, 4)
         if push <= 0:
             continue
         told = Candidate(

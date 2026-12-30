@@ -13,7 +13,8 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 ## Les règles à ne pas casser
 
 - **Entre deux échanges privés** (ADR 0422), une initiative libre rapproche ses mots transmis de ses
-  démarches personnelles récentes. Une séance commencée, un blocage et un abandon ont des sens différents.
+  démarches personnelles récentes. Une lecture effective ou un bilan date son travail.
+  Le début de séance règle seulement l’espacement. Un blocage et un abandon gardent leur sens propre.
   Elle retrouve aussi la place de la personne dans ce fil (ADR 0423). Une précision reçue pendant
   la rédaction sur une des adresses confirmées peut rendre l’initiative caduque.
   Seule la découverte choisie reçoit un repère de clôture. Son résultat reste dans la section du sujet.
@@ -30,6 +31,9 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 - **Une découverte personnelle** (`discovery`, ADR 0418) suit la part active des deux besoins de parole
   (`needs.talk_drive`). Le noyau ne les rajoute pas. Les découvertes admissibles se comparent sans cumul.
   À force égale, la plus notable l'emporte (ADR 0419). En initiative, une découverte terminée sort aussi de la liste de fond.
+  Le supplément lié à la découverte diminue avec l’âge, plus lentement si elle y tient.
+  Un détour ou un silence lui laisse cette possibilité et son envie revient progressivement (ADR 0424).
+  Seul le récit du résultat, attesté dans les mots transmis, confirme le partage d'une découverte.
   Un bilan explicitement écarté reste absent des deux sections de conversation.
   Les résultats attendus et les anciens partages gardent leur motif `share` et leurs règles de suivi.
 - **Une réflexion ne « bloque » jamais** : elle tient en une séance et apaise quand elle est menée au bout, sans être
