@@ -2,11 +2,11 @@
 
 Archives `backendv2/docs/adr/`.
 
-La dernière révision fait foi.
+Dernière révision en vigueur.
 
-**Numéros non attribués :** 0167.
+**Numéros non attribués :** 0167, 0420.
 
-## Journal, arbitrage, pipeline
+## Journal et arbitrage
 
 - 0001 — Un journal d'événements, des réducteurs purs
 - 0002 — Des faits typés et des contrats par propriétaire
@@ -30,7 +30,7 @@ La dernière révision fait foi.
 - 0321 — Un geste refusé défait ce qu'il a déjà fait dehors
 - 0346 — Les outils d'un même message qui ne font que lire partent ensemble
 
-## Le stockage
+## Stockage
 
 - 0004 — Sans Django
 - 0101 — Sa vie sur MariaDB : un schéma déclaré, deux moteurs
@@ -113,7 +113,7 @@ La dernière révision fait foi.
 - 0316 — Les droits d'une ressource sont à son propriétaire
 - 0326 — En groupe, elle esquive comme entre amis
 
-## Vie intérieure et initiatives
+## Vie intérieure
 
 - 0013 — Les liens se vivent : proximité, rythme, manque, réconfort, retenue
 - 0016 — Le corps dort : deux processus, une porte de nuit, l'inertie du réveil
@@ -172,8 +172,9 @@ La dernière révision fait foi.
 - 0417 — Aspirations libres
 - 0418 — Ce qui pèse dans une initiative
 - 0419 — Choisir un sujet et suivre ce qui en a été dit
+- 0421 — Le rythme demandé en privé
 
-## Buts, projets, Forge et atelier
+## Buts, projets et atelier
 
 - 0005 — La Forge hors du processus
 - 0020 — Buts et travail : entreprendre, prouver, raconter
@@ -302,7 +303,7 @@ La dernière révision fait foi.
 - 0395 — Par un relais, Mika interroge un appareil : HTTP, HTTPS, telnet, TCP
 - 0402 — Elle navigue dans le vrai Chrome de la personne
 
-## Les fournisseurs de modèles
+## Fournisseurs de modèles
 
 - 0026 — Claude Code comme moteur (la CLI, son login, un relais MCP)
 - 0072 — Claude Code : les outils d'un même message en un seul tour
@@ -319,7 +320,7 @@ La dernière révision fait foi.
 - 0397 — Un compte déconnecté retient le fond, comme un crédit épuisé
 - 0378 — ChatGPT comme moteur, par Codex (son login, ses outils par stdio, dans la cage)
 
-## Sa voix, sa persona, la genèse
+## Voix, persona et genèse
 
 - 0070 — Une vie importée : sa nature, son nom, la genèse et l'avance rapide
 - 0071 — Sa voix dans un seul fichier : `persona/voix.yaml`
@@ -395,7 +396,7 @@ La dernière révision fait foi.
 - 0380 — La langue de l'interface : une variable de l'installation, le français dans le code
 - 0381 — Une seule langue d'un bout à l'autre : sa voix, ses outils et les textes du serveur suivent `MIKA_LANGUAGE`
 
-## La console et l'exploitation
+## Console et exploitation
 
 - 0024 — L'exploitation : voir, sonder, sauvegarder, oublier pour de bon
 - 0025 — La console : un back-office que les facultés déclarent

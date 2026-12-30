@@ -2296,7 +2296,16 @@ memory:
         en une phrase à la première personne ce que mon choix a semblé provoquer cette fois-là et pourquoi.
         Reste au passé, sans généraliser, donner de consigne, nommer ni juger la personne.
         Laisse vide en cas de doute, de simple politesse, de silence, de changement de sujet ou de confidence.
+        Dans piste, utilise un pronom pour parler de la personne, même si son prénom figure dans le souvenir.
         Le délai ne prouve rien.
+      rythme: >-
+        Seulement si la personne précise elle-même le rythme souhaité pour mes prochains messages spontanés,
+        quel que soit leur sujet. Recopie dans citation le passage exact qui le dit. Dans variation, estime la
+        nuance demandée de −1 (espacer) à +1 (venir plus souvent), 0 pour un retour explicite au rythme ordinaire.
+        Dans heures, indique sa durée à compter de cette réaction, au plus 672 heures. Si la durée est vague,
+        estime prudemment combien de temps cette indication pourrait rester pertinente. Réserve pause=true à
+        une demande claire de silence avec durée explicite. Laisse rythme vide si le retour concerne uniquement
+        un sujet, la longueur, le ton, une question, le plaisir ressenti, un contretemps passé ou en cas de doute.
       # Le champ « sans_nom » (ADR 0091) : la même chose, racontable à qui ne connaît pas la personne.
       sans_nom: >-
         à écrire pour tout souvenir ou fait sur la vie d'une personne — la personne qui parle comprise —, qui n'est

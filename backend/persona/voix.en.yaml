@@ -1813,7 +1813,15 @@ memory:
         Copy that entire message into extrait. In piste use one first-person sentence to describe what
         my choice seemed to bring about that time and why. Use the past tense. Avoid generalizations,
         instructions, names and judgments. Leave empty for doubt, mere politeness, silence, topic changes
-        or confidences. Timing proves nothing.
+        or confidences. Use a pronoun for the person in piste, even if the memory includes their name.
+        Timing proves nothing.
+      rythme: >-
+        Only if the person states a desired pace for my future spontaneous messages across topics.
+        In citation copy the exact passage expressing it. Estimate variation from −1 (less often) to +1
+        (more often), 0 for an explicit return to the ordinary pace. Give the duration in heures from
+        the reaction, up to 672 hours. Estimate conservatively if vague. Reserve pause=true for an explicit
+        request for quiet with an explicit duration. Omit rythme for feedback only about a topic, length,
+        tone, a question, pleasure, a past inconvenience or in case of doubt.
       sans_nom: >-
         to be written for any memory or fact about a person’s life — the person who is talking included — that is not
         secret: the same thing, told without the person being recognisable — no first name, no precise place, no

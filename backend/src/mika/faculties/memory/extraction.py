@@ -199,11 +199,27 @@ class _Item(Lenient):
         return clean_tokens(v)
 
 
+class XRythme(BaseModel):
+    citation: str = Field(min_length=1, max_length=500)
+    variation: float = Field(ge=-1, le=1, strict=True)
+    heures: float = Field(gt=0, le=28 * 24, strict=True)
+    pause: bool = Field(default=False, strict=True)
+
+
 class XRetour(BaseModel):
     action: int = Field(gt=0, strict=True)
     reaction: int = Field(gt=0, strict=True)
     extrait: str = Field(min_length=1, max_length=500)
     piste: str = Field(min_length=1, max_length=200)
+    rythme: XRythme | None = Field(default=None, description=phrase("memory.extraction.fields.rythme"))
+
+    @field_validator("rythme", mode="wrap")
+    @classmethod
+    def _optional(cls, value, handler):
+        try:
+            return handler(value)
+        except ValidationError:
+            return None  # Une durée illisible n'efface ni la piste ni le souvenir.
 
 
 class XSouvenir(_Item):

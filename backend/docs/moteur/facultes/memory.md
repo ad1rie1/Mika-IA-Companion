@@ -39,6 +39,10 @@ peut entendre.
 - Une réaction explicite à une parole de Mika porte aussi la référence de l’aspiration éventuellement
   montrée pendant sa rédaction. Le récit intime peut ainsi retrouver ce fil sans déduire du seul
   contexte que la conversation portait dessus (ADR 0417).
+- Dans un retour privé sur une initiative libre, la personne peut préciser la fréquence qu’elle souhaite
+  pour les suivantes. La relecture cite ses mots exacts. La durée court à partir du message reçu, même si
+  la consolidation vient plus tard. `memory.pace_for` vérifie l’adresse et les droits. Le rappel peut
+  retrouver ce retour à propos d’un autre sujet, dans le budget et avec le verdict habituels (ADR 0421).
 - `motivations_shown` conserve au plus deux numéros de versions présents dans les fragments retenus
   du message de Mika. Une réaction explicite les transporte même quand elle renforce un souvenir existant.
   `memory.tried` donne au soi les essais dont les deux preuves et le motif sont encore valides (ADR 0418).

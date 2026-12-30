@@ -194,6 +194,27 @@ def sealed(why: SecretFrom) -> dict[str, Any]:
     return {"secret": bool(why), "secret_from": why}
 
 
+class Pace(Payload):
+    """Nuance de rythme demandée dans un retour explicite. La citation reste dans le message effaçable."""
+
+    shift: float
+    duration_us: int
+    pause: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class PaceRef:
+    """La même indication garde son identité pendant toute sa durée de validité."""
+
+    reaction: int
+    at: int
+    pace: Pace
+
+    def shift_at(self, now: int) -> float:
+        remaining = max(0.0, min(1.0, 1 - (now - self.at) / self.pace.duration_us))
+        return self.pace.shift * remaining
+
+
 class Remembered(Payload):
     text: Content
     constraints: tuple[Disclosure, ...] = ()
@@ -232,6 +253,7 @@ class Remembered(Payload):
     exchange: tuple[int, int] | None = None
     lesson: Content | None = None
     reaction_at: int = 0
+    pace: Pace | None = None
     scopes: tuple[int, ...] = ()
     #: Numéro du récit dont l'essai figurait dans le contexte de cette intervention.
     trial_shown: int = 0
@@ -372,6 +394,7 @@ class Reinforced(Payload):
     exchange: tuple[int, int] | None = None
     lesson: Content | None = None
     reaction_at: int = 0
+    pace: Pace | None = None
     scopes: tuple[int, ...] = ()
     trial_shown: int = 0
     aspiration_shown: int = 0
@@ -1117,6 +1140,8 @@ DEFERRED_SEQ = FactKey("memory.deferred_seq", type=int)
 #: Références (ReactionRef) à recouper avec les souvenirs déjà admis du récit intime.
 TRIED = FactFamily("memory.tried", arg=tuple, type=tuple)
 FEEDBACK_TO = FactFamily("memory.feedback_to", arg=str, type=tuple)
+#: Dernier rythme demandé, uniquement pour une adresse privée encore autorisée (PaceRef ou None).
+PACE_FOR = FactFamily("memory.pace_for", arg=str, type=object, time_varying=True)
 #: Les promesses en cours envers une personne.
 PROMISES_TO = FactFamily("memory.promises_to", arg=str, type=tuple)
 #: Les moments de la vie d'une personne qu'elle a notés — à venir, et passés

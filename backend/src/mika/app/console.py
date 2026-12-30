@@ -226,6 +226,7 @@ VETO_LABELS: dict[str, str] = _named("vetoes", {
     "unanswered": "Sa dernière initiative est restée sans réponse",
     "step_cap": "Assez de séances de travail pour l'heure",
     "awaiting_reply": "Elle attend sa réponse (elle a écrit en dernier)", "farewell": "Ils viennent de se dire au revoir", "changed_mind": "Elle s'est ravisée", "hesitating": "Elle hésite encore (ses derniers essais ont fini en silence)",
+    "quiet_requested": "La personne a demandé un moment de calme",
     "composing": "La personne est en train de lui écrire",
     "not_reachable": "La personne n'est pas là, à une heure où elle n'écrit pas d'habitude",
     # ADR 0127, 0325

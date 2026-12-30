@@ -96,6 +96,7 @@ class Feedback:
     trial_shown: int = 0
     aspiration_shown: int = 0
     motivations_shown: tuple[int, ...] = ()
+    pace: c.Pace | None = None
 
 
 def initiative_scopes(reasons: Collection[str], subject: str | None) -> tuple[int, ...]:
@@ -201,7 +202,8 @@ class MemoryState:
 #: v32 : aspiration présente au moment du choix (ADR 0417).
 #: v33 : versions des motivations lues avant la parole (ADR 0418).
 #: v34 : engagements en attente du transport (ADR 0419).
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=34,
+#: v35 : la dernière demande de rythme reste attachée au retour qui la justifie.
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=35,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -574,13 +576,27 @@ def _feedback(s: MemoryState, e, cx) -> MemoryState:
     requested = bool(moment and 0 < moment.guidance_source < action and not moment.wait_for_news)
     if moment and not scopes and requested:
         scopes = initiative_scopes((others_c.FOLLOW_UP,), f"{c.MOMENT_SUBJECT}{moment.key}")
+    pace = d.pace
+    if pace and (not d.scopes or not 0 < d.reaction_at <= e.at or not 0 < pace.duration_us <= 28 * DAY
+                 or not -1 <= pace.shift <= 1 or (pace.pause and pace.shift > 0)):
+        pace = None
+    prior = s.feedback
+    if pace:
+        # La réaction, jamais l'ordre des reprises. Une révision même neutre retire l'effet précédent.
+        # Une pause temporaire suspend le rythme de fond. Sa fin ne renouvelle pas la durée de ce dernier.
+        previous = [f for f in prior if f.person == d.about[0] and f.pace]
+        if any(f.reaction > reaction and (not f.pace.pause or pace.pause) for f in previous):
+            pace = None
+        else:
+            superseded = {f.reaction for f in previous if f.reaction < reaction and (not pace.pause or f.pace.pause)}
+            prior = tuple(replace(f, pace=None) if f.reaction in superseded else f for f in prior)
     note = Feedback(e.seq, item, d.about[0], reaction, d.lesson.ref, d.reaction_at or e.at, scopes,
                     moment.id if moment else 0, requested, d.trial_shown if 0 < d.trial_shown < action else 0,
                     d.aspiration_shown if 0 < d.aspiration_shown < action else 0,
                     d.motivations_shown if len(d.motivations_shown) == len(set(d.motivations_shown)) <= 2
-                    and all(0 < i < action for i in d.motivations_shown) else ())
+                    and all(0 < i < action for i in d.motivations_shown) else (), pace)
     # Une reprise tardive conserve la place de l'expérience, même après un redémarrage.
-    notes = sorted((*s.feedback, note), key=lambda f: f.reaction)
+    notes = sorted((*prior, note), key=lambda f: f.reaction)
     return replace(s, feedback=tuple(notes[-FEEDBACK_KEPT:]))
 
 
@@ -748,6 +764,23 @@ def _tried(s: MemoryState, cx, query: tuple[str, tuple[str, ...], str | None]) -
     notes = tuple(f for f in reversed(s.feedback) if f.person == person)
     return tuple(t.id for t in cx.facts.get(self_c.TRIAL_FOR(person))
                  if any(not f.requested for f in by_motive(trial_proofs(t, notes), reasons, subject)))
+
+
+@MEMORY.fact(c.PACE_FOR, reads=[identity_c.PERSON, identity_c.IDENTITY, identity_c.DISCLOSURE])
+def _pace(s: MemoryState, cx, target: str) -> c.PaceRef | None:
+    """Le dernier retour explicite sur le rythme, borné à la personne et à la durée du retour."""
+    if not s.feedback or not is_identifiable(target):
+        return None
+    person = cx.facts.get(identity_c.PERSON(target))
+    note = next((f for f in reversed(s.feedback) if f.person == person and f.pace
+                 and f.at <= cx.now < f.at + f.pace.duration_us), None)
+    if not note or not note.pace:
+        return None
+    channel = cx.facts.get(identity_c.IDENTITY(target)).channel
+    rights = cx.facts.get(identity_c.DISCLOSURE((target, channel, False)))
+    if not rights.own_file or rights.level < Sensitivity.PERSONAL:
+        return None
+    return c.PaceRef(note.reaction, note.at, note.pace)
 
 
 @MEMORY.fact(c.FEEDBACK_TO)

@@ -790,7 +790,7 @@ def bond_of(frame: Frame, keys: Sequence[str], memo: dict[str, float]) -> float:
 @MEMORY.enricher("recall", episodes=CONVERSATIONAL, deadline_ms=2500,
                  reads=[identity_c.PERSON, identity_c.PRESUMED, identity_c.IDENTITY, identity_c.HANDLES,
                         identity_c.KEYS, identity_c.KNOWN, identity_c.OWNERS, social_c.CIRCLE, c.PROMISES_TO,
-                        c.LIFE_EVENTS, c.AHEAD, self_c.TRIAL_FOR,
+                        c.LIFE_EVENTS, c.AHEAD, self_c.TRIAL_FOR, c.PACE_FOR,
                         c.HARD_TIMES, c.DISTRESSED, affect_c.MOOD, affect_c.BOND, social_c.CLOSENESS,
                         social_c.CONTACT])
 async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Recall | None:
@@ -879,7 +879,14 @@ def _matching(s: MemoryState, frame: Frame, notes: tuple[Feedback, ...] | None =
         notes = _private_notes(s, frame)
     if not notes or frame.episode.kind == Kind.REPLY:
         return notes
-    return by_motive(notes, *agency_c.reasons_and_subject(frame.episode.attrs))
+    reasons, subject = agency_c.reasons_and_subject(frame.episode.attrs)
+    exact = by_motive(notes, reasons, subject)
+    if not agency_c.voluntary_talk(reasons, subject) or not any(f.pace for f in notes):
+        return exact
+    # Une question de rythme peut éclairer un autre sujet. Elle garde le même budget et le même verdict.
+    pace = frame.get(c.PACE_FOR(frame.episode.target))
+    current = tuple(f for f in notes if pace and f.reaction == pace.reaction)
+    return current + tuple(f for f in exact if not f.pace)
 
 
 async def feedback_for(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> tuple[Feedback, ...]:

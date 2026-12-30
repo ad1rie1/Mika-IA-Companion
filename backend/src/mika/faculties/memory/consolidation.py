@@ -29,6 +29,7 @@ from typing import Any
 
 from sqlalchemy import func, select
 
+from mika.contracts import agency as agency_c
 from mika.contracts import expression as expression_c
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
@@ -328,13 +329,17 @@ def _her_lines(store: Any, conv: Conversation) -> Conversation:
     sent = {seq: events[seq].correlation for seq in decisions if said[seq]["kind"] == Kind.INITIATIVE
             and events[seq].correlation}
     scopes = {}
+    voluntary = set()
     if sent:
         starts = {e.correlation: json.loads(e.data) for e in store.latest(
             [rt.EPISODE_STARTED.name], len(sent), correlations=set(sent.values()))}
         for seq, corr in sent.items():
             start = starts.get(corr, {})
             if start.get("kind") == Kind.INITIATIVE and start.get("target") == said[seq].get("target"):
-                scopes[seq] = initiative_scopes(start.get("reason", "").split(","), start.get("subject"))
+                reasons, subject = agency_c.reasons_and_subject(start)
+                scopes[seq] = initiative_scopes(reasons, subject)
+                if agency_c.voluntary_talk(reasons, subject):
+                    voluntary.add(seq)
 
     def shown(seq: int, prefix: str, limit: int) -> tuple[int, ...]:
         if seq not in decisions:
@@ -373,6 +378,7 @@ def _her_lines(store: Any, conv: Conversation) -> Conversation:
     return replace(conv, lines=tuple(
         replace(ln, lie=ln.seq in lied, veiled=ln.seq in veiled, felt=felt.get(ln.seq, ()),
                 scopes=() if ln.seq in diverted else scopes.get(ln.seq, ()), decision=ln.seq in decisions,
+                voluntary=ln.seq in voluntary and ln.seq not in diverted,
                 reminders=shown(ln.seq, goals_c.REMINDER_PROVENANCE, 3) if ln.seq not in sent else (),
                 trial_shown=0 if ln.seq in diverted else single(ln.seq, c.TRIAL_PROVENANCE),
                 aspiration_shown=single(ln.seq, self_c.ASPIRATION_PROVENANCE),

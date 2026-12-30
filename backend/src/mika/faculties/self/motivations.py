@@ -77,9 +77,9 @@ def _audience(s: SelfState, get: Callable, target: str) -> Audience | None:
                     level=rights.level, witness_level=rights.witness_level, untied_level=rights.untied_level)
 
 
-def _balance(wishes: Sequence[c.MotivationRef], now: int, trial: float = 0.0) -> float:
-    pull = max([0.0, trial, *(v.motive.pull * v.remaining(now) for v in wishes)])
-    restraint = max([0.0, -trial, *(v.motive.restraint * v.remaining(now) for v in wishes)])
+def _balance(wishes: Sequence[c.MotivationRef], now: int, trial: float = 0.0, pace: float = 0.0) -> float:
+    pull = max([0.0, trial, pace, *(v.motive.pull * v.remaining(now) for v in wishes)])
+    restraint = max([0.0, -trial, -pace, *(v.motive.restraint * v.remaining(now) for v in wishes)])
     return pull - restraint
 
 
@@ -97,16 +97,26 @@ def _preferences(s: SelfState, cx, target: str) -> tuple[tuple[str, float], ...]
                  if v.remaining(cx.now) and v.allowed(s.inner.keeper, aud, resolve, presumed))
 
 
-@SELF.modulate(kinds=[Kind.INITIATIVE], reads=[*_READS, identity_c.IDENTITY, identity_c.DISCLOSURE, memory_c.TRIED])
+@SELF.modulate(kinds=[Kind.INITIATIVE],
+               reads=[*_READS, identity_c.IDENTITY, identity_c.DISCLOSURE, memory_c.TRIED, memory_c.PACE_FOR])
 def _inclination(s: SelfState, frame: Frame, row: RowView) -> Modulation:
     """Un seul arbitrage du vécu, même si un souvenir a nourri plusieurs envies et un essai."""
     inner = s.inner
-    if (not (inner.trials or inner.motivations) or row.awaited or row.evidence <= 0 or not is_identifiable(row.target)
+    if (row.awaited or not is_identifiable(row.target)
             or (agency_c.NOT_SPEAKING_UP | agency_c.INFORMS).intersection(row.reasons)):
         return Modulation()
-    audience = _audience(s, frame.get, row.target)
-    if not audience:
+    # La demande de l'interlocuteur n'ouvre aucun accès au récit intime de Mika.
+    voluntary = agency_c.voluntary_talk(row.reasons, row.subject)
+    asked = frame.get(memory_c.PACE_FOR(row.target)) if voluntary else None
+    if asked and asked.pace.pause:
+        return Modulation(veto=agency_c.QUIET_REQUESTED)
+    if row.evidence <= 0:
         return Modulation()
+    pace = asked.shift_at(frame.now) if asked else 0.0
+    scale = min(1.0, row.evidence)
+    audience = _audience(s, frame.get, row.target) if inner.trials or inner.motivations else None
+    if not audience:
+        return Modulation(shift=pace * scale)
     person = inner.keeper
     trial = 0.0
     if inner.trials and not frame.get(attention_c.AWAITING(person)).initiatives:
@@ -126,8 +136,7 @@ def _inclination(s: SelfState, frame: Frame, row: RowView) -> Modulation:
             matter = frame.get(needs_c.MATTER(row.target))
             need = matter.need if matter and matter.need else needs_c.SOCIAL
         related = tuple(v for v in wishes if v.motive.need == need)
-    scale = min(1.0, row.evidence)
-    return Modulation(shift=_balance(wishes, frame.now, trial) * scale,
+    return Modulation(shift=_balance(wishes, frame.now, trial, pace) * scale,
                       preference=_balance(related, frame.now, trial) * scale)
 
 

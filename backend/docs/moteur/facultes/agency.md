@@ -8,9 +8,14 @@ se raviser. Elle module les candidats que juge l'arbitre.
 | Faculté | `faculties/agency/` |
 | Contrat | `contracts/agency.py` (les motifs, déclarés une fois) |
 | Garde | `tests/architecture/test_initiative_reasons_are_classed.py` |
-| Décisions | 0033, 0044, 0047, 0048, 0054, 0058, 0094, 0115, 0118, 0150, 0154, 0405, 0418 |
+| Décisions | 0033, 0044, 0047, 0048, 0054, 0058, 0094, 0115, 0118, 0150, 0154, 0405, 0418, 0421 |
 
 ## Les règles à ne pas casser
+
+- **Le rythme que la personne a demandé** (ADR 0421) module une conversation libre, même sur un autre sujet.
+  Une pause explicite encore valable la bloque. Les rappels dus, les alertes et les réponses restent disponibles.
+  La garde de composition compare la demande autorisée au début et à la fin de la rédaction. Une autre
+  écriture en mémoire, même chez cette personne, ne suffit pas à interrompre la parole.
 
 - **Une expérience peut nuancer une envie déjà présente** (ADR 0415, 0418). Avant le tirage, la mémoire
   vérifie les preuves de l’essai. Le soi choisit le dernier essai autorisé, même neutre. Seuls un motif et un sujet

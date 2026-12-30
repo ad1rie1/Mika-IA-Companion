@@ -76,6 +76,7 @@ class Line:
     aspiration_shown: int = 0
     motivations_shown: tuple[int, ...] = ()
     reminders: tuple[int, ...] = ()
+    voluntary: bool = False
 
 
 @dataclass(frozen=True, slots=True)

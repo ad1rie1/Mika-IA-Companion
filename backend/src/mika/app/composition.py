@@ -46,7 +46,7 @@ from mika.kernel.events import Origin
 from mika.kernel.facts import FactView
 from mika.kernel.faculty import Faculty
 from mika.kernel.frame import Audience, Frame
-from mika.kernel.guards import Guard
+from mika.kernel.guards import Guard, combine
 from mika.kernel.registry import ArbitrationPolicy
 from mika.plugins.agenda import AGENDA
 from mika.plugins.bastion import BASTION
@@ -133,6 +133,23 @@ def _feedback_guard(frame: Frame, provenance: tuple[str, ...]) -> Guard | None:
                    for item, _ in trial.observations)
 
     return Guard("retours et motivations relus", reads=(disclosure,), predicate=valid)
+
+
+def _initiative_sources(frame: Frame, provenance: tuple[str, ...]) -> Guard | None:
+    sources = _feedback_guard(frame, provenance)
+    ep = frame.episode
+    if not ep or not ep.target or not agency_c.voluntary_talk(*agency_c.reasons_and_subject(ep.attrs)):
+        return sources
+    # Comparer la demande elle-même. Une autre écriture en mémoire ou le simple vieillissement de
+    # son poids ne doit pas faire tomber le tour. Une expiration ou une nouvelle demande le peut.
+    key = memory_c.PACE_FOR(ep.target)
+    basis = frame.get(key)
+
+    def valid(view: FactView) -> bool:
+        current = view.get(key)
+        return current == basis and not (current and current.pace.pause)
+
+    return combine(sources, Guard("rythme encore actuel", predicate=valid))
 
 
 def _reply_wait(frame: Frame, seq: int) -> int | None:
@@ -277,7 +294,7 @@ def policies() -> dict[str, EpisodePolicy]:
                                   core_bundles=REPLY_IN_HAND),
         Kind.INITIATIVE: EpisodePolicy(kind=Kind.INITIATIVE, role=Role.INITIATIVE, priority=1, lane="conversation",
                                        brief=initiative_brief, guard=initiative_guard, review=review_initiative,
-                                       provenance_guard=_feedback_guard,
+                                       provenance_guard=_initiative_sources,
                                        max_tokens=600, deadline_s=180.0,
                                        tool_bundles=frozenset({"memory", "identity", "rss", "forge_apps", "self",
                                                                "attention", "social", "shares", "attachments",

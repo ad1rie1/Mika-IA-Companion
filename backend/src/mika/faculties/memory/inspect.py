@@ -322,6 +322,9 @@ def _detail(k: KeptLine, frame: Frame, names: dict[str, str],
             pairs.append(("réaction", Ref("event", str(note.reaction), f"message n° {note.reaction}")))
             label = "interprétation liée à une initiative" if note.scopes else "interprétation"
             pairs.append((label, Ref("event", str(note.entry), f"événement n° {note.entry}")))
+            if note.pace:
+                value = "pause" if note.pace.pause else num_fr(note.pace.shift, 2, signed=True)
+                pairs += [("rythme demandé", value), ("jusqu’au", When(note.at + note.pace.duration_us, relative=False))]
     if len(k.sources) > SOURCES_SHOWN:
         pairs.append(("et encore", f"{len(k.sources) - SOURCES_SHOWN} autres messages"))
     if not k.sources:

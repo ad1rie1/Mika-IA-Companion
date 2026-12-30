@@ -46,6 +46,7 @@ EXCERPT = 160
 #: ses retenues, en mots (la console les nomme aussi : ``app/console.py``)
 VETO_FR = {c.DAILY_CAP: "le plafond du jour est atteint", c.UNANSWERED: "une initiative est restée sans réponse",
            c.AWAITING_REPLY: "elle attend sa réponse (elle a écrit en dernier)", c.CHANGED_MIND: "elle s'est ravisée",
+           c.QUIET_REQUESTED: "la personne a demandé un moment de calme",
            c.HESITATING: "elle hésite encore (ses derniers essais ont fini en silence)"}
 
 

@@ -116,6 +116,11 @@ Le fait `self.motivations_for` ne livre que des références encore actives. Les
 Pour arbitrer les suggestions, `self.preferences` transmet l'inclination de chaque besoin autorisé
 pour cette personne. La préférence pour un sujet et le décalage du moment de parole restent séparés (ADR 0419).
 
+La demande de rythme de l’interlocuteur peut nuancer le moment de parler même hors du cercle des
+propriétaires. Elle ne donne aucun accès au récit intime. Elle participe au même calcul que les envies
+et l’essai, sans s’ajouter à un effet de même sens. Elle ne favorise aucun sujet. Une pause temporaire
+suspend la préférence précédente sans prolonger sa durée (ADR 0421).
+
 ## Ses aspirations (ADR 0417)
 
 Dans `faculties/self/aspirations.py`, une aspiration est un fil libre. Elle naît d’un moment récent à deux

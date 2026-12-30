@@ -60,6 +60,8 @@ CHANGED_MIND = "changed_mind"
 #: Veto : ses dernières envies de lui écrire ont fini en silence (ou en panne), d'affilée — elle laisse passer de
 #: plus en plus de temps avant d'y revenir.
 HESITATING = "hesitating"
+#: La personne a explicitement demandé une pause dans les messages spontanés.
+QUIET_REQUESTED = "quiet_requested"
 #: Veto : la personne est en train de lui écrire (``presence.COMPOSING``) — elle attend son message, et y répondra.
 COMPOSING = "composing"
 #: Veto : la personne n'est pas là et ce n'est pas une heure où elle écrit d'habitude (``others.HOURS`` : apprises,

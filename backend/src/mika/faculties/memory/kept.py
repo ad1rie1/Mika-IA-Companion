@@ -52,7 +52,7 @@ from mika.faculties.memory.testimonies import (
     testimonies_of,
     twin_of,
 )
-from mika.kernel.clock import DAY, MINUTE, instant
+from mika.kernel.clock import DAY, HOUR, MINUTE, instant
 from mika.kernel.events import Content, Draft
 from mika.kernel.frame import Frame
 from mika.kernel.prompt import visible
@@ -357,7 +357,13 @@ def _feedback(k: KeepContext, s: x.XSouvenir, sources: tuple[int, ...], about: t
     if (not text or k.people.names_someone(text) or clean_tokens(text) != text or k.echoes_secret(text)
             or same_words(text, reaction.text) or same_words(text, action.text)):
         return {}
-    return {"exchange": pair, "reaction_at": reaction.at, "scopes": action.scopes,
+    pace = None
+    if action.voluntary and action.scopes and (p := note.rythme):
+        quote = " ".join(p.citation.split())
+        duration = round(p.heures * HOUR)
+        if quote and quote in " ".join(reaction.text.split()) and duration > 0 and not (p.pause and p.variation > 0):
+            pace = c.Pace(shift=p.variation, duration_us=duration, pause=p.pause)
+    return {"exchange": pair, "reaction_at": reaction.at, "scopes": action.scopes, "pace": pace,
             "trial_shown": action.trial_shown,
             "aspiration_shown": action.aspiration_shown,
             "motivations_shown": action.motivations_shown,
