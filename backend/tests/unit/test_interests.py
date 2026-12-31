@@ -293,7 +293,7 @@ def test_exploring_a_lived_interest_carries_its_subject(tmp_path):
         await kernel.set_params("goals", GoalsParams(seed_curiosity_from=0.0))
         await asyncio.sleep(3 * HOUR / US)
 
-    r = run(tmp_path, scenario, start=at_paris(2026, 9, 28, 10, 0))
+    r = run(tmp_path, scenario, start=at_paris(2026, 9, 28, 10, 0), web=True)
     opened = [o.data for o in r.of(goals_c.GOAL_OPENED) if o.data.origin == goals_c.FROM_INTEREST]
     assert opened, "aucune exploration"
     first = opened[0]

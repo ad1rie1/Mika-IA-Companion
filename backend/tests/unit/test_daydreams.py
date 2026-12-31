@@ -89,8 +89,8 @@ def test_with_the_web_her_interests_lead_her_to_search_not_to_daydream(tmp_path)
         await kernel.set_params("goals", GoalsParams(seed_curiosity_from=0.0))
         await asyncio.sleep(DAY / US)
 
-    opened = [o.data for o in run(tmp_path, scenario, start=MONDAY_8H).of(goals_c.GOAL_OPENED)
-              if o.data.origin == goals_c.FROM_INTEREST]
+    r = run(tmp_path, scenario, start=MONDAY_8H, web=True)
+    opened = [o.data for o in r.of(goals_c.GOAL_OPENED) if o.data.origin == goals_c.FROM_INTEREST]
     assert opened and not any(o.musing for o in opened)
     assert all(mcp_c.WEB_BUNDLE in o.bundles and o.max_steps == GoalsParams().exploration_steps for o in opened)
 

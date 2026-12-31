@@ -99,11 +99,15 @@ class Run:
         return [e for e in self.events if e.type.name == event_type.name]
 
 
-def run(tmp_path, scenario, *, start, mode="honest", workshop=False):
+def run(tmp_path, scenario, *, start, mode="honest", workshop=False, web=False):
     clock = SimClock(start)
     llm = PersonaSimLLM(clock, seed=1, abstain_rate=0.0, latency=2.0)
     llm.step_mode = mode
     ports = {"workshop": BwrapWorkshop(tmp_path / "ateliers")} if workshop else {}
+    if web:
+        from tests.unit.test_personal_inquiries import Library
+
+        ports["mcp"] = Library()
     kernel, clock, _, out = build(tmp_path, None, clock=clock, llm=llm, ports=ports)
 
     async def main():
