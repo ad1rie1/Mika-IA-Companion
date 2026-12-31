@@ -133,7 +133,7 @@ def _narrated(s: SelfState, e, cx) -> SelfState:
             current = c.MotivationRef(e.seq, d.feeling.ref, e.at, motive, d.lineage, d.about)
             motivations = (current, *motivations)
     current = continued(s, e)
-    resumed = {i for a in current for i in a.previous}
+    resumed = {i for a in current for i in (a.id, *a.previous)}
     sleeping = tuple(replace(a, moment=0) for a in resting(s.inner, e.at, d.keeper) if a.id not in resumed)
     return replace(s, inner=Inner(
         text_ref=d.text.ref or "", at=e.at, keeper=d.keeper, about=d.about, lineage=d.lineage, sources=d.sources,
@@ -732,7 +732,8 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
     together = assessed_together(active)
     limit = len(m.lineage.sources) + CAPACITY * budget
     attempts = params(frame.env.params_of("self", frame.root)).experiment_budget
-    choices = transfers(active, attempts)
+    sleeping = resting(inner, frame.now, keeper)
+    choices = transfers(active, attempts, sleeping)
     eligible = {i for pair in choices for i in pair}
     # Lors d’un arbitrage, présenter les versions dans l’ordre du journal, sans priorité de stockage.
     ordered = sorted(active, key=lambda a: a.id) if choices else active
@@ -749,13 +750,17 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
             continue
         m.workshop.show(a, texts[a.ref], texts[a.sketch] if a.sketch else "", [f.item for f in replies])
         m.workshop.reflect(a, texts)
+        if a.unfinished and (a.deferred or a.attempts >= a.limit(attempts)) and m.recent_personal:
+            m.workshop.recall(a, texts, personal=True)
         m.workshop.offer_review(a, attempts, frame.now)
         m.workshop.offer(a, books)
         m.lineage = merged(m.lineage, a.lineage)
         m.through = tuple(dict.fromkeys((*m.through, *a.about)))
     m.workshop.full = len(active) >= CAPACITY
-    if m.recent_personal and not m.workshop.full:
-        for a in resting(inner, frame.now, keeper):
+    if not m.workshop.full:
+        for a in sleeping:
+            if not m.recent_personal and a.id not in eligible:
+                continue
             if not _still_personal(a.anchors, a.lineage, keeper, m, store, frame, limit):
                 continue
             refs = a.private_refs()
@@ -763,13 +768,16 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
             if not all(texts.get(r) for r in refs):
                 continue
             m.workshop.resting[a.id] = a
-            m.workshop.sketches.extend(texts.values())
-            m.workshop.lines.append(phrase("self.inner.resting", id=a.id, text=quoted(neutral(texts[a.ref])),
-                                           result=quoted(neutral(texts[a.experiences[-1].assessment]))))
+            if a.unfinished:
+                m.workshop.recall(a, texts, personal=bool(m.recent_personal))
+            else:
+                m.workshop.sketches.extend(texts.values())
+                m.workshop.lines.append(phrase("self.inner.resting", id=a.id, text=quoted(neutral(texts[a.ref])),
+                                               result=quoted(neutral(texts[a.experiences[-1].assessment]))))
+                if a.support:
+                    m.workshop.reason(texts[a.support])
             m.lineage = merged(m.lineage, a.lineage)
             m.through = tuple(dict.fromkeys((*m.through, *a.about)))
-            if a.support:
-                m.workshop.reason(texts[a.support])
     m.workshop.possibilities(m.recent_personal)
     m.workshop.consider(choices, frame.now)
     if m.workshop.full and m.recent_personal:
@@ -993,5 +1001,5 @@ class Confide:
             *reconsidered(story.revisions, m, frame, keeper, voice),
             guard=Guard("atelier relu",
                         reads=(c.LAST_OFFER, c.EXPERIMENT_BUDGET) if (
-                            offers or m.workshop.choices or m.workshop.reviews) else (c.LAST_OFFER,),
+                            offers or m.workshop.choices or m.workshop.reviews or m.workshop.unfinished) else (c.LAST_OFFER,),
                         predicate=current))

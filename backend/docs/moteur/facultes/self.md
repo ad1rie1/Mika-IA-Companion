@@ -126,8 +126,8 @@ suspend la préférence précédente sans prolonger sa durée (ADR 0421).
 
 Dans `faculties/self/aspirations.py`, un moment à deux ou une initiative privée remise et reliée à un
 souvenir peut inspirer une aspiration libre (ADR 0438). Une reprise demande une version relue et une
-expérience d’un jour local ultérieur. Une piste en pause peut être reconnue encore un horizon après
-expiration, sans travail ni partage. Un abandon explicite termine le fil.
+expérience d’un jour local ultérieur. Après expiration, une pause ou une question issue d’un bilan
+reste reconnaissable un horizon de plus, sans relance ni partage (ADR 0441). Un abandon termine le fil.
 Le récit hérite des personnes et des restrictions des travaux relus. Au-delà du budget de sources,
 il les laisse de côté. Le retrait d’une source atteint toutes les reprises qui en dépendent.
 
@@ -175,9 +175,9 @@ l’atelier confronte les nouveaux extraits à l’attente dans le second appel 
 de ce second appel survit au redémarrage. Un bilan refusé, une source déjà connue du parcours ou
 une attente devenue caduque ne donnent aucune impression.
 
-Chaque version reçoit des essais, échecs compris. Zéro suspend l’atelier. À la relecture d’un bilan neuf,
-Mika peut céder un essai libre d’une piste en pause à une autre qui a épuisé sa part (ADR 0435).
-Ce transfert motivé reste local, survit au redémarrage et ne prolonge aucun fil.
+Chaque version reçoit des essais, échecs compris. Zéro suspend l’atelier. Décliner les voies proposées
+suspend la question sans nouvel appel. Sur un bilan neuf, Mika peut céder un essai libre d’une piste en
+pause à une autre épuisée, même pendant son dernier horizon. Le transfert motivé reste local (ADR 0435, 0441).
 Mika peut aussi préciser le motif privé de son aspiration et, si elle est en pause, poser une nouvelle
 question sur son budget restant (ADR 0439). Ce motif peut exister dès la naissance du fil.
 Le second appel distingue ce que Mika retire de l’essai et ce qui motive son choix (ADR 0430).
@@ -191,10 +191,10 @@ Même après expiration du fil, reprendre un récit antérieur conserve ses rest
 et ses personnes. Si ses sources supplémentaires dépassent le budget d’une relecture, son texte reste
 de côté. Les variantes restent hors de ce récit. Ni le portrait commun ni les goûts publiés ne sont modifiés par l’atelier.
 
-Une question en pause peut retrouver une occasion (ADR 0431). Lors du récit intime, Mika revoit la question
-avec le bilan. Un moment à deux peut remonter même si les souvenirs plus marquants masquaient le nouveau.
-Pour lancer un essai à partir de ce moment, elle dit en privé ce qu’il rend possible. L’atelier retrouve ce
-motif en choisissant la méthode. La reprise conserve les droits des deux moments.
+Une pause ou une question sans essai disponible peut retrouver une occasion (ADR 0431, 0441).
+Un souvenir discret peut remonter avec le bilan. Mika dit en privé ce que ce moment rend possible.
+En reprenant une question ouverte, elle peut la garder ou la reformuler. L’atelier retrouve le motif,
+les souvenirs de départ et les nouveaux, avec leurs droits.
 
 Une autre voie passe par les lectures personnelles des intérêts. Le récit présente chaque titre une fois
 avec les pistes possibles. Mika peut passer ou choisir une seule piste. Elle garde la question en pause

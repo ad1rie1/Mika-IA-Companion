@@ -431,6 +431,13 @@ self:
       Does this latest project assessment change the aspiration itself? If so, you may set only
       reprendre={aim}, bilan_projet={review}, cap and souvenirs=[] in aspiration. Your question and
       remaining time carry over. You may also keep the same direction.
+    former: "An earlier direction whose time has passed (reprendre={id}) — {text}"
+    return_to: |-
+      This question stayed open. What still draws you to it, and what do you see differently?
+      If a new shared moment since your assessment changes what you could try, you may choose
+      reprendre={id} in aspiration. Cite it in souvenirs, state your aim in cap and explain in
+      appui what you would like to test now. Leave partage empty. Leave question empty to keep
+      the same question or rephrase it. You can also let this direction rest.
     resting: |-
       Past aspiration (reprendre={id}) — {text}
       Last assessment — {result}

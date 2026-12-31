@@ -32,10 +32,14 @@ def _stage(a: c.AspirationRef, frame: Frame, budget: int) -> tuple[Badge, str, W
         if q.readings:
             return Badge("À relire", "info", "reading"), "Une lecture est disponible pour son bilan.", When(q.until)
         return Badge("En recherche", "info", "search"), "Elle attend une lecture jusqu’à", When(q.until)
+    if a.deferred:
+        return Badge("Essai différé", "", "paused"), "Elle garde sa question sans programmer de nouvel essai.", None
     if a.attempt and a.due > frame.now:
         return Badge("Essai réservé", "info", "reserved"), "Aucun bilan enregistré pour cette tentative.", None
     if a.question:
         if a.attempts >= a.limit(budget):
+            if a.unfinished:
+                return Badge("Budget atteint", "warn", "limit"), "Question ouverte, en attente d’une autre occasion.", None
             return Badge("Budget atteint", "warn", "limit"), "Aucun nouvel essai disponible pour cette version.", None
         if a.due > frame.now:
             return Badge("Planifié", "info", "later"), "Prochain essai possible", When(a.due)
@@ -118,6 +122,8 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
             if not meta:
                 continue
             name = "Aspiration reprise" if meta.revisits else "Pistes réunies" if meta.parents else "Nouvelle aspiration"
+            if meta.continuation:
+                name = "Question reprise"
             if meta.project_review:
                 name = "Cap revu après un projet"
             old = texts.get(previous.get(meta.revisits, ""), "")
@@ -127,6 +133,10 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
         origin = "Rapprochement de deux aspirations" if a.inspiration else "Moment partagé"
         if a.aim.utterance:
             origin = "Initiative transmise"
+        if a.aim.continuation:
+            origin = "Question reprise après un nouveau souvenir"
+        if a.recall_budget:
+            origin = "Question reprise grâce à un essai cédé"
         limit = a.limit(budget)
         pending = waiting(a, frame)
         project = link(pending.project) if pending and pending.project_trial else None

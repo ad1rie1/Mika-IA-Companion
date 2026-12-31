@@ -71,8 +71,9 @@ peut entendre.
   même personne. Une initiative privilégie son fil, puis les moments de première main de même motif dont les
   intitulés se recoupent par les mots ou le sens. L’index sémantique compare seulement les moments autorisés.
   Les gardes ne comptent pas. Le modèle juge la pertinence de la comparaison.
-  Le budget reste inchangé. Engagements dus et annonces restent exclus. Le fragment cite chaque réaction montrée.
-  Une rétractation du souvenir ou un oubli retire aussi les références.
+  Les engagements dus et annonces restent exclus. Rétractation et oubli retirent les références.
+- Entre réponse et initiative privées, les sources du dernier tour remis peuvent rester candidates.
+  Le rappel revérifie les droits de première main et garde ses plafonds (ADR 0441).
 
 - **Un souvenir dit s'il a été vécu** (`Remembered.lived`) : dit dans une conversation, pas lu ailleurs. L'attention
   s'en sert : c'est la relecture qui dit ce qui lui reste d'un échange (ADR 0384).

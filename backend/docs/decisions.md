@@ -134,8 +134,8 @@
 - 0093 — Le modèle lit la personne ; ses émotions ont des facettes
 - 0373 — Sa seconde couleur déclarée se dit telle qu'elle l'a déclarée
 - 0375 — Ce qu'une relation a installé de sombre colore encore son matin
-- 0393 — Un grand événement la marque plusieurs jours, et un silence lui fait ce que le modèle en dit
-- 0094 — Chacun compte à sa façon : joignable, sa propriétaire, ce qu'elle ressent envers chacun
+- 0393 — Trace des événements marquants et du silence
+- 0094 — Disponibilité et attachement à chacun
 - 0095 — Chaque cause de ce qu'elle ressent se dit
 - 0096 — Une réflexion apaise, ce n'est pas un exploit
 - 0097 — Un but garde la filiation de la pensée d'où il est né
@@ -145,7 +145,7 @@
 - 0118 — Relancer, c'est prendre de ses nouvelles
 - 0137 — L'intérêt pour les autres : c'est elle qui demande leur journée
 - 0150 — Envers quelqu'un, des poids selon le lien, pas des portes
-- 0155 — Sa colère pour quelqu'un n'est pas contre lui ; une humeur ne se dit pas en émotion à objet
+- 0155 — Distinguer humeur et colère envers quelqu’un
 - 0160 — Sa journée, ce sont ses vraies activités
 - 0227 — Le corps dit l'instant de son sommeil paradoxal et la fin d'une nuit coupée
 - 0283 — Ce qui la marque se lit sur l'échelle que sa voix emploie
@@ -188,6 +188,7 @@
 - 0438 — Continuité
 - 0439 — Maturation des aspirations
 - 0440 — Relire son propre travail
+- 0441 — Retrouver une question restée ouverte
 
 ## Buts et projets
 

@@ -97,7 +97,7 @@ class ReadingReview(Outcome):
 def started(s: SelfState, e, cx) -> SelfState:
     d, inner = e.data, s.inner
     a = next((v for v in inner.aspirations if v.id == d.aspiration), None)
-    if not (a and a.active(e.at) and a.test_question and a.test_question == d.question_ref):
+    if not (a and not a.deferred and a.active(e.at) and a.test_question and a.test_question == d.question_ref):
         return s
     # Une panne ou un redémarrage coûte aussi une tentative. Aucun rattrapage en rafale.
     if d.resume:
@@ -110,6 +110,17 @@ def started(s: SelfState, e, cx) -> SelfState:
     else:
         return s
     return replace(s, inner=replace(inner, aspirations=tuple(reserved if v == a else v for v in inner.aspirations)))
+
+
+@SELF.reducer(c.EXPERIMENT_DEFERRED)
+def deferred(s: SelfState, e, cx) -> SelfState:
+    d, inner = e.data, s.inner
+    a = next((v for v in inner.aspirations if v.id == d.aspiration), None)
+    if (not a or a.inquiry or not a.active(e.at) or not a.question or a.question != d.question_ref
+            or not a.attempt or a.attempt != d.attempt or not a.id < d.attempt < e.seq):
+        return s
+    held = replace(a, attempt=0, deferred=True)
+    return replace(s, inner=replace(inner, aspirations=tuple(held if v == a else v for v in inner.aspirations)))
 
 
 @SELF.reducer(c.COMPARED, c.STUDIED, c.PROJECT_REVIEWED)
@@ -252,6 +263,19 @@ def locate(review: ReadingReview, expectation: str, pieces: list[str], shown: li
     return i, span
 
 
+def testimony(a: c.AspirationRef, keeper: str, store: Any, view: Any) -> list[str] | None:
+    anchors = project_review.anchors(a)
+    known = recovered_personal(set(anchors), (), keeper, store)
+    if not personal_sources(a.anchors, a.lineage, keeper, known, store, view):
+        return None
+    by_id = {k.id: k.text for k in known}
+    return [by_id[i] for i in anchors] if all(by_id.get(i) for i in anchors) else None
+
+
+def witnesses(memories: list[str]) -> list[str]:
+    return [phrase("self.experiment.testimony"), UNTRUSTED_NOTE, *(cited(t, 480, note=False) for t in memories)]
+
+
 async def review_project(ctx: Any, lines: list[str], a: c.AspirationRef, q: c.Inquiry, texts: dict[str, str],
                          current: Callable[[Any], bool]) -> Checked | None:
     result = q.outcome
@@ -266,18 +290,13 @@ async def review_project(ctx: Any, lines: list[str], a: c.AspirationRef, q: c.In
         view = await ctx.refresh()
         if not current(view) or store.content(tuple(texts)) != texts:
             return None
-        known = recovered_personal(set(anchors), (), keeper, store)
-        if not personal_sources(a.anchors, a.lineage, keeper, known, store, view):
-            return None
-        by_id = {k.id: k.text for k in known}
-        return [by_id[i] for i in anchors] if all(by_id.get(i) for i in anchors) else None
+        return testimony(a, keeper, store, view)
 
     files = await project_review.pieces(port, q.project, result.commit)
     memories = await sources()
     if not memories:
         return None
-    lines.extend((phrase("self.experiment.testimony"), UNTRUSTED_NOTE))
-    lines.extend(cited(text, 480, note=False) for text in memories)
+    lines.extend(witnesses(memories))
     if q.objective:
         lines.extend((phrase("self.experiment.planned"), cited(texts[q.objective], 480)))
     pieces = [texts[result.result][:EXCERPT], *(f.text for f in files)]
@@ -488,7 +507,7 @@ class Experiment:
         budget = frame.get(c.EXPERIMENT_BUDGET)
         options = []
         for a in inner.aspirations:
-            if not a.test_question or not a.active(frame.now) or not budget:
+            if a.deferred or not a.test_question or not a.active(frame.now) or not budget:
                 continue
             q = waiting(a, frame)
             limit = a.limit(budget)
@@ -590,11 +609,32 @@ class Experiment:
                             lines.extend((UNTRUSTED_NOTE, phrase("self.experiment.avoid",
                                                                 terms=quoted(", ".join(avoid)))))
             options, drafts = writings.menu(a, texts)
-            made = await choose(ctx, context(options), books, topics, drafts)
-            if not made or not current(await ctx.refresh()) or store.content(refs) != texts:
+            menu = context(options)
+            memories = None
+            if a.earlier or a.recall_budget:
+                memories = testimony(a, keeper, store, ctx.frame)
+                if not memories:
+                    return
+                menu.extend(witnesses(memories))
+            made = await choose(ctx, menu, books, topics, drafts)
+            if not made or not current(view := await ctx.refresh()) or store.content(refs) != texts:
+                return
+            if memories and testimony(a, keeper, store, view) != memories:
                 return
             plan, author = made
             if isinstance(plan, ProjectChoice) and plan.objectif.strip() and not plan.projet:
+                return
+            # Les deux champs vides font partie du choix proposé. Une réponse incomplète reste un échec.
+            if ({"a", "b"} <= plan.model_fields_set and not plan.reprendre and not plan.a.strip() and not plan.b.strip()
+                    and not (isinstance(plan, Choice) and (plan.lecture or plan.attente.strip()))
+                    and not (isinstance(plan, InquiryChoice) and plan.topic)):
+                try:
+                    await ctx.emit(c.EXPERIMENT_DEFERRED.draft(aspiration=a.id, attempt=a.attempt,
+                                                               question_ref=a.question, voice=author),
+                                   guard=Guard("essai différé", reads=(memory_c.WITHDRAWAL_SEQ,), predicate=current))
+                except Superseded:
+                    return
+                self.retry.pop(a.id, None)
                 return
             if isinstance(plan, Choice):
                 if plan.reprendre and (plan.lecture or plan.attente.strip()

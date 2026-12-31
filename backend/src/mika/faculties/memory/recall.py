@@ -71,12 +71,14 @@ from dataclasses import dataclass, field, replace
 from itertools import combinations
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import func, select
 
 from mika.contracts import affect as affect_c
 from mika.contracts import agency as agency_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as c
+from mika.contracts import runtime as rt
 from mika.contracts import self_ as self_c
 from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
@@ -1089,7 +1091,10 @@ async def _gathered(frame: Frame, ports: Mapping[str, Any], matches: tuple[Feedb
         if not dated:
             return out
     searching = vectors is not None and bool(query.strip()) and not phatic(query)
-    if not searching and not named and not dated:
+    thread_sources = set()
+    if ep.kind == Kind.REPLY and p.max_person_items and is_identifiable(person) and addresses_her(query):
+        thread_sources = _previous_sources(frame, store, frame.now - round(p.person_recall_days * DAY))
+    if not searching and not named and not dated and not thread_sources:
         out.veiled = choose(frame, store, told_news, person, aud, p)
         return out  # une politesse ne réveille rien
     near: dict[int, float] = {}
@@ -1112,13 +1117,21 @@ async def _gathered(frame: Frame, ports: Mapping[str, Any], matches: tuple[Feedb
             # de la question, ne le chasse pas des candidats (ADR 0099)
             v_near, v_wider = await search(vectors, query, context, p.recall_k, keys=pool)
             near, wider = best_of_searches(near, v_near), best_of_searches(wider, v_wider)
-    found = items_by_id(store, sorted({*near, *wider}))
+    found = items_by_id(store, sorted({*near, *wider, *thread_sources}))
     sims = scored(near, wider, {i: it.text for i, it in found.items()}, query, context)
     verdicts = {i: verdict_of(frame, found[i], person, aud, memo, store) for i in sims if i in found}
     # l'écart au meilleur se mesure parmi ce qui peut se dire ici (et à part, parmi ce qui se tait) : un secret
     # d'un autre, tout proche de la question, ne relève pas le seuil au-dessus de ce qu'elle peut répondre
     sayable = {i: v for i, v in sims.items() if i in verdicts and verdicts[i].ok}
     candidates = {**above_floor({i: v for i, v in sims.items() if i not in sayable}, p), **above_floor(sayable, p)}
+    # Une question qui lui est adressée peut prolonger sa dernière initiative. Le classement reste commun.
+    for i in sorted(thread_sources):
+        if i not in found or found[i].origin in c.OWN or found[i].origin == c.LIED:
+            continue
+        verdict = verdicts.get(i) or verdict_of(frame, found[i], person, aud, memo, store)
+        if _allowed(found[i], verdict, person):
+            verdicts[i] = verdict
+            candidates[i] = max(candidates.get(i, 0.0), p.recall_floor)
     for item in about_named(frame, store, named, p):
         found.setdefault(item.id, item)
         candidates[item.id] = max(candidates.get(item.id, 0.0), p.recall_floor)
@@ -1240,6 +1253,47 @@ def _last_talk(frame: Frame, person: str) -> str:
 # ── Sa vie à lui, et ce qu'elle a dit d'elle ──────────────────────────────
 
 
+def _previous_sources(frame: Frame, store: Any, since: int) -> set[int]:
+    """Du dernier tour privé au suivant, entre réponse et initiative. Les droits restent à vérifier."""
+    ep, aud = frame.episode, frame.audience
+    if (not ep or ep.kind not in (Kind.INITIATIVE, Kind.REPLY) or not ep.target or not aud or not aud.private_ok
+            or ep.attrs.get("room") or aud.room or ep.attrs.get("strand") or ep.attrs.get("mode")):
+        return set()
+    t = transcript_c.thread_table()
+    query = select(t.c.id, t.c.kind, t.c.handed_at, t.c.restricted).where(
+        t.c.person == handle_key(ep.target), t.c.room.is_(None), t.c.mode.is_(None), t.c.strand.is_(None),
+        t.c.at >= since)
+    expected = Kind.REPLY
+    if ep.kind == Kind.REPLY:
+        if not (reply_to := ep.attrs.get("reply_to")):
+            return set()
+        query = query.where(t.c.id < reply_to)
+        expected = Kind.INITIATIVE
+    rows = store.query_mind(query.order_by(t.c.id.desc()).limit(1))
+    if not rows:
+        return set()
+    seq, kind, delivered, restricted = rows[0]
+    if kind != expected or not delivered or delivered > frame.now or restricted is not False:
+        return set()
+    for event in store.get_events([seq]):
+        if event.seq != seq or event.type != rt.UTTERANCE.name:
+            continue
+        try:
+            d = rt.Utterance.model_validate_json(event.data)
+        except ValidationError:
+            return set()
+        if (d.kind == expected and d.visible and d.tracked and d.target == ep.target and not d.room
+                and not d.mode and not d.strand and not d.unkept and d.floor < Sensitivity.CONFIDENCE):
+            # La provenance dit ce qui était visible. Le projecteur des souvenirs distingue ce qu'elle
+            # semble avoir utilisé. Une simple présentation ne doit pas entretenir son propre rappel.
+            ids = {i for ref in d.provenance if (i := c.cited_item(ref)) and 0 < i < seq}
+            if ids:
+                items = tb.items().c
+                return {int(i) for i, in store.query_mind(select(items.id).where(
+                    items.id.in_(sorted(ids)), items.recalled_at == event.at, items.status == c.ACTIVE_STATUS))}
+    return set()
+
+
 def _their_life(out: Recall, frame: Frame, store: Any, person: str, aud: Audience, p: MemoryParams,
                 memo: dict[str, str], bonds: dict[str, float], matches: tuple[Feedback, ...] = ()) -> None:
     """Ce que la personne lui a raconté de sa vie ces derniers jours — de première main (jamais ce qu'un tiers a
@@ -1259,7 +1313,8 @@ def _their_life(out: Recall, frame: Frame, store: Any, person: str, aud: Audienc
     # Un retour récent peut renforcer un souvenir très ancien, hors du lot courant. Même verdict et même budget.
     observed = {f.item for f in matches}
     recent = {f.item for f in matches if f.at >= since} if matches and frame.episode.kind == Kind.INITIATIVE else set()
-    missing = recent.difference(item.id for item in items)
+    previous = _previous_sources(frame, store, since) if frame.episode and frame.episode.kind == Kind.INITIATIVE else set()
+    missing = (recent | previous).difference(item.id for item in items)
     if missing:
         items.extend(it for it in items_by_id(store, sorted(missing)).values()
                      if it.status == c.ACTIVE_STATUS and it.kind == c.EPISODE_MEMORY)
@@ -1273,8 +1328,10 @@ def _their_life(out: Recall, frame: Frame, store: Any, person: str, aud: Audienc
         if not verdict.ok:
             continue
         bond = bond_of(frame, canon(frame, item.about, memo), bonds) if item.kind == c.EPISODE_MEMORY else 0.0
-        if item.id in recent and _allowed(item, verdict, person):
-            relevant.add(item.id)
+        continued = item.id in previous and (item.valid_until is None or item.valid_until >= frame.now)
+        if (item.id in recent or continued) and _allowed(item, verdict, person):
+            if item.id in recent:
+                relevant.add(item.id)
         elif item.id in missing:
             continue
         picked.append((item.importance * min(1.0, salience(item, frame.now, p, bond)), item, verdict))

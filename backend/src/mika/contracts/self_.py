@@ -258,10 +258,13 @@ class Aspiration(Payload):
     drop: bool = False
     parents: tuple[int, ...] = ()  # deux versions distinctes, sans les confondre avec une reprise
     project_review: int = Field(default=0, ge=0)
+    continuation: int = Field(default=0, ge=0)  # bilan dont la question ouverte a retrouvé une occasion
     utterance: int = Field(default=0, ge=0)  # initiative remise, jamais une preuve de réalisation
 
     @model_validator(mode="after")
     def _grounded(self):
+        if self.continuation and (not self.revisits or self.parents or self.drop or self.utterance or self.project_review):
+            raise ValueError("une question reprise appartient à une seule aspiration")
         if self.project_review:
             if not self.revisits or self.parents or self.drop:
                 raise ValueError("un bilan de projet ne peut que nuancer son propre fil")
@@ -281,6 +284,7 @@ class Transfer(Payload):
     recipient: int
     assessments: tuple[int, int]
     budget: int = Field(gt=0)
+    recall: bool = False  # essai cédé à une ancienne question pendant son dernier horizon
 
 
 class Maturation(Payload):
@@ -350,6 +354,15 @@ class ExperimentStarted(Payload):
     aspiration: int
     question_ref: str
     resume: int = 0  # second appel, après une exploration, dans le budget réservé
+
+
+class ExperimentDeferred(Payload):
+    """Choix explicite de laisser la question de côté. Aucun résultat n’en découle."""
+
+    aspiration: int
+    question_ref: str
+    attempt: int
+    voice: VoiceProvenance
 
 
 class Inquired(Payload):
@@ -578,6 +591,7 @@ INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=
                             content=("text", "reflection", "trial", "feeling", "aim", "sketch", "opening", "question", "support"),
                             subjects=("about",), authored=True)
 EXPERIMENT_STARTED = event_type("self.experiment_started", OWNER, ExperimentStarted)
+EXPERIMENT_DEFERRED = event_type("self.experiment_deferred", OWNER, ExperimentDeferred, authored=True)
 COMPARED = event_type("self.compared", OWNER, Compared, public=True,
                       content=("first", "second", "finding", "assessment", "question"), subjects=("about",), authored=True)
 INQUIRED = event_type("self.inquired", OWNER, Inquired, public=True,
@@ -775,6 +789,9 @@ class AspirationRef:
     funded_question: str = ""  # seule cette question a obtenu l’essai local
 
     kept: Writing | None = None  # seul écrit choisi pour survivre à la fenêtre des essais
+    earlier: tuple[int, ...] = ()  # souvenirs à l’origine de la question reprise (ADR 0441)
+    recall_budget: int = 0  # plafond lors du transfert à une piste arrivée à échéance
+    deferred: bool = False  # aucune des voies proposées ne lui convenait
 
     @property
     def writings(self) -> tuple[Writing, ...]:
@@ -789,17 +806,26 @@ class AspirationRef:
 
     def limit(self, budget: int) -> int:
         """Les transferts ne réactivent jamais un atelier désactivé."""
+        if self.recall_budget:
+            budget = min(budget, self.recall_budget)
         return max(0, budget + self.balance) if budget else 0
 
     @property
     def anchors(self) -> tuple[int, ...]:
-        if not self.inspiration:
-            return self.aim.sources
-        return tuple(dict.fromkeys((*self.aim.sources, *self.inspiration.sources)))
+        inspired = self.inspiration.sources if self.inspiration else ()
+        return tuple(dict.fromkeys((*self.aim.sources, *self.earlier, *inspired)))
+
+    @property
+    def unfinished(self) -> bool:
+        """Une suite choisie dans un bilan, sans travail en cours ni tentative restée sans résultat."""
+        last = self.comparison
+        return bool(self.question and self.due and not self.inquiry and not self.attempt
+                    and last and last.assessment and (last.id > self.id or last.id == self.aim.project_review
+                    or self.deferred and last.id == self.aim.continuation))
 
     @property
     def awaiting_moment(self) -> bool:
-        return self.paused or bool(self.inspiration and not self.aim.sources)
+        return self.paused or self.unfinished or self.deferred or bool(self.inspiration and not self.aim.sources)
 
     @property
     def paused(self) -> bool:
@@ -835,9 +861,17 @@ class AspirationRef:
         return self.question
 
     @property
-    def expires_at(self) -> int:
+    def original_expiry(self) -> int:
         until = self.at + self.aim.days * DAY
         return min(until, self.inspiration.until) if self.inspiration and not self.aim.sources else until
+
+    @property
+    def rest_until(self) -> int:
+        return self.original_expiry + self.aim.days * DAY
+
+    @property
+    def expires_at(self) -> int:
+        return self.rest_until if self.recall_budget else self.original_expiry
 
     def active(self, now: int) -> bool:
         return now < self.expires_at

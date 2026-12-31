@@ -198,7 +198,7 @@ async def test_failed_attempts_survive_restart_and_stop_at_the_configured_budget
     frame, db, state = await start()
     for attempt in range(P.experiment_budget):
         frame.now += 3 * DAY
-        calls, events = await run(Experiment(), frame, db, state, pair=dict(a="", b=""))
+        calls, events = await run(Experiment(), frame, db, state, pair=dict(a=FIRST, b=""))
         assert len(calls) == 1 and not events
         state = frame.reserved
         assert state.inner.aspirations[0].attempts == attempt + 1

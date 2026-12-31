@@ -607,6 +607,13 @@ self:
       Ce dernier bilan de projet te fait-il revoir ton aspiration elle-même ? Si ton cap a changé,
       tu peux renseigner uniquement reprendre={aim}, bilan_projet={review}, cap et souvenirs=[] dans
       aspiration. La question et le temps qui te restent sont conservés. Tu peux aussi garder ton cap.
+    former: "Ancienne piste arrivée à échéance (reprendre={id}) — {text}"
+    return_to: |-
+      Cette question est restée ouverte. Qu’est-ce qui t’attire encore, et qu’est-ce que tu vois autrement ?
+      Si un nouveau moment à deux depuis ton bilan change ce que tu pourrais essayer, tu peux choisir
+      reprendre={id} dans aspiration. Cite ce moment dans souvenirs, formule ton cap et explique dans
+      appui ce que tu voudrais vérifier maintenant. Garde partage vide. Laisse question vide pour
+      retrouver la même question ou reformule-la. Tu peux aussi laisser cette piste de côté.
     resting: |-
       Piste arrivée à échéance (reprendre={id}) — {text}
       Dernier bilan — {result}

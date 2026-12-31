@@ -132,24 +132,32 @@ def later(works: tuple[c.AspirationRef, ...], item: int, day: int) -> bool:
     return all(item > a.id and day > a.aim.day for a in works)
 
 
-def transfers(works: tuple[c.AspirationRef, ...], budget: int) -> dict[tuple[int, int], c.Transfer]:
+def transfers(works: tuple[c.AspirationRef, ...], budget: int,
+              sleeping: tuple[c.AspirationRef, ...] = ()) -> dict[tuple[int, int], c.Transfer]:
     """Un nouveau bilan offre un choix entre deux versions disponibles, jamais une rallonge automatique."""
+    if not budget:
+        return {}
     donors, recipients = [], []
     for a in works:
         last = a.comparison
-        if not last or last.id <= a.id or not last.assessment or a.attempt or a.inquiry:
+        if not last or last.id <= a.id or not last.assessment or a.attempt or a.inquiry or a.recall_budget or a.deferred:
             continue
         if a.paused and a.attempts < a.limit(budget):
             donors.append(a)
         elif a.question and a.attempts == a.limit(budget) and a.due and a.active(a.due):
             recipients.append(a)
+    if len(works) < CAPACITY:
+        recipients.extend(a for a in sleeping if a.unfinished and not a.deferred and a.attempts == a.limit(budget))
     choices = {}
     for donor in donors:
         for target in recipients:
             left, right = donor.experiences[-1], target.experiences[-1]
+            recall = target in sleeping
+            if recall and (not left.pending or left.id <= right.id or not independent((donor, target))):
+                continue
             if left.pending or right.pending:
                 choices[donor.id, target.id] = c.Transfer(donor=donor.id, recipient=target.id,
-                                                         assessments=(left.id, right.id), budget=budget)
+                                                         assessments=(left.id, right.id), budget=budget, recall=recall)
     return choices
 
 
@@ -163,6 +171,7 @@ class Workshop:
     lines: list[str] = field(default_factory=list)
     shown: dict[int, c.AspirationRef] = field(default_factory=dict)
     resting: dict[int, c.AspirationRef] = field(default_factory=dict)
+    unfinished: set[int] = field(default_factory=set)
     aims: dict[int, str] = field(default_factory=dict)
     assessments: dict[int, str] = field(default_factory=dict)
     reviews: dict[int, c.Maturation] = field(default_factory=dict)
@@ -236,6 +245,22 @@ class Workshop:
 
         if result := revisable(a):
             self.lines.append(phrase("self.inner.project_revision", aim=a.id, review=result.id))
+
+    def recall(self, a: c.AspirationRef, texts: dict[str, str], *, personal: bool) -> None:
+        """Une question reste reconnaissable sans devenir une tâche à exécuter."""
+        last = a.experiences[-1]
+        if a.id in self.resting:
+            self.lines.append(phrase("self.inner.former", id=a.id, text=quoted(neutral(texts[a.ref]))))
+            self.sketches.extend(texts.values())
+            if a.support:
+                self.reason(texts[a.support])
+            self.lines.append(phrase("self.inner.pending", text=quoted(neutral(texts[a.question]))))
+            self.lines.append(phrase("self.inner.assessment", text=quoted(neutral(texts[last.assessment]))))
+            self.assessments[a.id] = _words(texts[last.assessment])
+            self.seen.append(last.id)
+        if personal:
+            self.unfinished.add(a.id)
+            self.lines.append(phrase("self.inner.return_to", id=a.id))
 
     def reason(self, text: str) -> None:
         self.lines.append(phrase("self.inner.reason", text=quoted(neutral(text))))
@@ -318,7 +343,7 @@ class Workshop:
     def distinct_assessments(self) -> bool:
         # Les textes effaçables sont comparés à la lecture, sans conserver d’empreinte au journal.
         return (assessed_together(tuple(self.shown.values()))
-                and len({text for text in self.assessments.values() if text}) == 2)
+                and len({self.assessments.get(i) for i in self.shown if self.assessments.get(i)}) == 2)
 
     def consider(self, available: dict[tuple[int, int], c.Transfer], now: int) -> None:
         self.choices = {pair: choice for pair, choice in available.items() if all(i in self.assessments for i in pair)}
@@ -326,10 +351,12 @@ class Workshop:
             return
         self.lines.append(phrase("self.inner.invest"))
         for (donor, recipient), choice in sorted(self.choices.items()):
-            source, target = self.shown[donor], self.shown[recipient]
+            source = self.shown[donor]
+            target = self.resting[recipient] if choice.recall else self.shown[recipient]
+            until = target.rest_until if choice.recall else target.expires_at
             self.lines.append(phrase("self.inner.transfer", donor=donor, recipient=recipient,
                                      remaining=source.limit(choice.budget) - source.attempts - 1,
-                                     tried=target.attempts, days=(target.expires_at - now + DAY - 1) // DAY))
+                                     tried=target.attempts, days=(until - now + DAY - 1) // DAY))
 
     def invest(self, note: Direction, names: list[str]) -> Work:
         choice = self.choices.get((note.ceder, note.reprendre))
@@ -395,7 +422,9 @@ class Workshop:
             day = self.offer_day
         dormant = self.resting.get(note.reprendre)
         prior = dormant or self.shown.get(note.reprendre)
-        if dormant and (self.full or note.abandonner or not note.question.strip() or note.partage.strip()):
+        returning = note.reprendre in self.unfinished and not note.abandonner
+        if dormant and (self.full or note.abandonner or note.partage.strip()
+                        or (dormant.unfinished and not returning) or (not returning and not note.question.strip())):
             return Work()
         if not prior and (note.reprendre or self.full or note.abandonner):
             return Work()
@@ -405,7 +434,9 @@ class Workshop:
             support = None
         if note.parole and not support:
             return Work()
-        if prior and prior.paused and note.question.strip():
+        if returning and (note.partage.strip() or note.delai >= note.jours):
+            return Work()
+        if prior and (returning or prior.paused and note.question.strip()):
             last = prior.experiences[-1]
             if not (support and any(i > last.id and days.get(i, 0) > prior.aim.day for i in note.souvenirs)):
                 return Work()
@@ -417,6 +448,7 @@ class Workshop:
         if not day or (prior and day <= prior.aim.day and not note.abandonner):
             return Work()
         meta = c.Aspiration(revisits=note.reprendre, day=day, days=note.jours, drop=note.abandonner, utterance=note.parole,
+                             continuation=prior.experiences[-1].id if returning and prior else 0,
                              sources=tuple(dict.fromkeys(note.souvenirs)))
         if note.abandonner:
             return Work(meta)
@@ -490,14 +522,17 @@ def _reviewed(a: c.AspirationRef, event: Any) -> c.AspirationRef:
 
 
 def _invested(active: tuple[c.AspirationRef, ...], current: tuple[c.AspirationRef, ...],
-              d: c.InnerNarrated, choice: c.Transfer) -> tuple[c.AspirationRef, ...]:
+              d: c.InnerNarrated, choice: c.Transfer, sleeping: tuple[c.AspirationRef, ...]) -> tuple[c.AspirationRef, ...]:
     """Vérifier la paire avant acquittement et appliquer les deux écritures ensemble, y compris au rejeu."""
     pair = choice.donor, choice.recipient
     if (d.aspiration or d.selected_reading or d.question or d.aim or d.sketch or d.opening
             or not d.support or not d.support.ref or not set(choice.assessments) <= set(d.comparisons_seen)
-            or transfers(active, choice.budget).get(pair) != choice
-            or not all(_retains(a, d) for a in active if a.id in pair)):
+            or transfers(active, choice.budget, sleeping).get(pair) != choice
+            or not all(_retains(a, d) for a in (*active, *sleeping) if a.id in pair)):
         return current
+    if choice.recall:
+        former = next(a for a in sleeping if a.id == choice.recipient)
+        current = (*current, replace(former, moment=0, opening="", recall_budget=choice.budget))
     changed = []
     for a in current:
         if a.id == choice.donor:
@@ -510,12 +545,12 @@ def _invested(active: tuple[c.AspirationRef, ...], current: tuple[c.AspirationRe
 
 
 def resting(inner: Inner, now: int, keeper: str) -> tuple[c.AspirationRef, ...]:
-    """Une piste laissée en pause reste reconnaissable pendant un horizon de plus, sans droit de travail."""
+    """Un bilan en pause ou une question sans suite reste reconnaissable pendant un seul horizon de plus."""
     if not keeper or inner.keeper != keeper:
         return ()
     return tuple(a for a in (*inner.aspirations, *inner.resting)
-                 if a.paused and not a.pending_review and not a.inquiry and not a.attempt
-                 and a.expires_at <= now < a.expires_at + a.aim.days * DAY)[:CAPACITY]
+                 if (a.paused or a.unfinished) and not a.pending_review and not a.inquiry and not a.attempt
+                 and a.expires_at <= now < a.rest_until)[:CAPACITY]
 
 
 @SELF.fact(c.RESTING_FOR)
@@ -545,7 +580,7 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
 
         return tuple(clarify(a) if a.id == before.id else a for a in current)
     if d.transfer:
-        return _invested(active, current, d, d.transfer)
+        return _invested(active, current, d, d.transfer, resting(inner, event.at, d.keeper))
     meta = d.aspiration
     if meta and meta.utterance and (meta.utterance != inner.last_offer or d.keeper != inner.keeper
             or meta.revisits or meta.drop or meta.parents or meta.project_review or d.opening
@@ -567,9 +602,16 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
     prior = next((a for a in current if a.id == meta.revisits), None)
     if meta.revisits and not prior:
         prior = next((a for a in resting(inner, event.at, d.keeper) if a.id == meta.revisits), None)
-        if (not prior or not d.support or not d.support.ref or not d.question or not d.question.ref
-                or meta.drop or d.opening or not _retains(prior, d)
+        if (not prior or not d.support or not d.support.ref or meta.drop or d.opening or not _retains(prior, d)
+                or (not meta.continuation and (prior.unfinished or not d.question or not d.question.ref))
                 or not any(i > prior.experiences[-1].id for i in meta.sources)):
+            return current
+    if meta.continuation:
+        if (not prior or not prior.unfinished or prior.experiences[-1].id != meta.continuation
+                or meta.continuation not in d.comparisons_seen or not _retains(prior, d)
+                or not d.support or not d.support.ref or d.opening or d.selected_reading or d.delay >= meta.days
+                or (d.question and not d.question.ref)
+                or not any(meta.continuation < i < event.seq for i in meta.sources)):
             return current
     others = tuple(a for a in current if a != prior)
     if meta.drop:
@@ -589,6 +631,10 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
     sketch = (d.sketch.ref or "") if d.sketch else (prior.sketch if prior else "")
     opening = (d.opening.ref or "") if prior and d.opening else ""
     question = (d.question.ref or "") if d.question else ""
+    earlier = ()
+    if prior and meta.continuation:
+        question = question or prior.question
+        earlier = prior.anchors[:6]
     latest = c.AspirationRef(
         id=event.seq, ref=d.aim.ref, sketch=sketch, opening=opening, at=event.at, aim=meta,
         lineage=d.lineage, about=d.about, roots=roots, previous=history,
@@ -596,7 +642,7 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
         experiences=prior.experiences if prior else (), kept=prior.kept if prior else None,
         documents=tuple(row for row in prior.documents if row[0] in history) if prior else (),
         support=d.support.ref if not meta.parents and d.support and d.support.ref else "",
-        inspiration=inspiration,
+        inspiration=inspiration, earlier=earlier,
     )
     return (latest, *others)
 
