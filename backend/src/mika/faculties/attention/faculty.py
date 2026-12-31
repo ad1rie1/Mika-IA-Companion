@@ -676,7 +676,7 @@ def derive(t: Temperament, overrides: Any = None) -> AttentionParams:
 ATTENTION = Faculty("attention", state=AttentionState, init=lambda p: AttentionState(), params=AttentionParams,
                     # 21 : ce que lui fait un silence, le modèle le dit (``silence_felt``, ADR 0393)
                     # 22 : une source devenue une confidence laisse la pensée, fermée aux autres (ADR 0401)
-                    derive=derive, state_version=25,
+                    derive=derive, state_version=26,  # un blocage sans preuve ne crée pas de frustration (ADR 0438)
                     retired_params=("marking_intensity", "marking_valence", "marking_min_intensity",
                                     "unanswered_felt", "unanswered_intensity"))
 #: les manques dont on retient la dernière pensée (les plus récents)
@@ -1230,7 +1230,7 @@ def _goal_closed(s: AttentionState, e, cx) -> AttentionState:
     source = int(d.source.split(":", 1)[1]) if d.source.startswith("thought:") and d.source[8:].isdigit() else None
     if source is not None and source in s.thoughts and d.status == goals_c.ACHIEVED:
         s = replace(s, thoughts=s.thoughts.delete(source))
-    if d.status != goals_c.STUCK or d.kind == goals_c.REMINDER:
+    if d.status != goals_c.STUCK or d.kind == goals_c.REMINDER or d.unsupported_block:
         return s
     pending = Pending(e.seq, c.BLOCKED, d.owner, Emotion.FRUSTRATED.value, p.blocked_intensity, e.at,
                       ref=d.title.ref or "", about=tuple(d.about), sensitivity=d.sensitivity)

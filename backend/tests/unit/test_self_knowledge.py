@@ -16,7 +16,9 @@ from mika.contracts import goals as goals_c
 from mika.contracts import memory as mc
 from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
-from mika.faculties.self import SelfParams, SelfState
+from mika.faculties.attention import faculty as attention
+from mika.faculties.goals.faculty import _closed_felt
+from mika.faculties.self import SelfParams, SelfState, esteem
 from mika.faculties.self.esteem import STUCK
 from mika.faculties.self.inspect import _inspect_becoming
 from mika.faculties.self.model import (
@@ -32,6 +34,7 @@ from mika.faculties.self.model import (
 from mika.faculties.self.records import Knock
 from mika.kernel.clock import DAY, HOUR
 from mika.kernel.events import Content, Origin
+from mika.kernel.inspect import InspectContext
 from mika.vocab.privacy import Sensitivity
 from tests.unit.test_knowledge_coherence import FRAME, SALON, Frame, Store
 from tests.unit.test_self_said import JAZZ, NO_JAZZ, said_of_herself
@@ -240,9 +243,24 @@ def test_the_console_shows_marks_thresholds_and_what_the_prompt_says():
     (no,) = said_of_herself(db, NO_JAZZ, "avis", remplace=5, known=(5,))
     db.put(no, 6)
     s = apply(SelfState(), kept(1), kept(2), kept(3))
-    knowing, _passions, _leads, changes, defining = _inspect_becoming(s, Room(), NS(store=db))
+    knowing, _passions, _leads, changes, defining, *_ = _inspect_becoming(s, Room(), InspectContext(db, {}))
     first = knowing.rows[0]
     assert first[0] == "tenir parole" and first[1].startswith("3 tenues, 0 laissée filer")
     assert "tu tiens parole" in first[3].text
     assert changes.rows[0][0].text == JAZZ and changes.rows[0][1].text == NO_JAZZ
     assert [r[0].text for r in defining.rows] == [NO_JAZZ]  # ce qu'elle pense maintenant la définit
+
+
+def test_an_interest_without_a_single_tangible_step_tells_nothing_about_finishing():
+    def block(worked):
+        return event(goals_c.GOAL_CLOSED, status=goals_c.STUCK, authority=goals_c.SELF,
+                     kind=goals_c.EXPLORATION, origin=goals_c.FROM_INTEREST, worked=worked,
+                     goal=42, title=Content.of("Le dessin"))
+    empty, actual = block(False), block(True)
+    assert not apply(SelfState(), empty).record
+    assert apply(SelfState(), actual).record[0].outcome == "struggled"
+    assert _closed_felt(empty, None) is None and _closed_felt(actual, None) is not None
+    ctx = NS(params=attention.AttentionParams())
+    assert not attention._goal_closed(attention.AttentionState(), empty, ctx).pending
+    assert attention._goal_closed(attention.AttentionState(), actual, ctx).pending
+    assert esteem._goal_closed(SelfState(), empty, NS(params=P)) == SelfState()

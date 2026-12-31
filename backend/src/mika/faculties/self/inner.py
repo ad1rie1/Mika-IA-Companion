@@ -17,12 +17,17 @@ from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, field_validator
+from sqlalchemy import select
 
+from mika.contracts import agency as agency_c
+from mika.contracts import attention as attention_c
+from mika.contracts import expression as expression_c
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import self_ as c
 from mika.contracts import social as social_c
+from mika.contracts import transcript as transcript_c
 from mika.faculties.self.aspirations import (
     CAPACITY,
     Direction,
@@ -31,6 +36,7 @@ from mika.faculties.self.aspirations import (
     assessed_together,
     continued,
     independent,
+    resting,
     transfers,
 )
 from mika.faculties.self.faculty import SELF, SelfState
@@ -66,6 +72,7 @@ from mika.kernel.prompt import neutral, visible
 from mika.ports.llm import LLMRequest, LLMResponse, Message, ToolDecl
 from mika.vocab import affect as A
 from mika.vocab.circadian import day_fr
+from mika.vocab.episodes import Kind
 from mika.vocab.knowledge import Known, knowns, lineage_of
 from mika.vocab.lineage import Lineage, Restriction, confided, merged, subjects
 from mika.vocab.people import mentions
@@ -83,6 +90,26 @@ TRIALS_KEPT = 4
 
 
 # ── L'état ────────────────────────────────────────────────────────────────
+
+
+@SELF.reducer(expression_c.HANDED_OVER, reads=[attention_c.OUTGOING, identity_c.SPEAKS_AS_OWNER])
+def _offered(s: SelfState, e, cx) -> SelfState:
+    """L'envoi acquitté peut lui donner une idée. Ni une réponse, ni une annonce, ni une parole restée en attente."""
+    i, seq = s.inner, e.data.utterance
+    if not i.keeper or not i.sources or i.masked or i.stale or not i.last_offer < seq < e.seq:
+        return s
+    msg = cx.facts.get(attention_c.OUTGOING(seq))
+    if (not msg or msg.reply or msg.service or msg.due or msg.lied or msg.person != i.keeper
+            or "aspirations" in msg.sections
+            or not cx.facts.get(identity_c.SPEAKS_AS_OWNER(msg.address))
+            or not agency_c.spontaneous(msg.reasons, None)):
+        return s
+    return replace(s, inner=replace(i, last_offer=seq))
+
+
+@SELF.fact(c.LAST_OFFER)
+def _offer_id(s: SelfState, cx) -> int:
+    return s.inner.last_offer
 
 
 @SELF.reducer(c.INNER_NARRATED)
@@ -105,12 +132,15 @@ def _narrated(s: SelfState, e, cx) -> SelfState:
         if motive.pull or motive.restraint:
             current = c.MotivationRef(e.seq, d.feeling.ref, e.at, motive, d.lineage, d.about)
             motivations = (current, *motivations)
+    current = continued(s, e)
+    resumed = {i for a in current for i in a.previous}
+    sleeping = tuple(replace(a, moment=0) for a in resting(s.inner, e.at, d.keeper) if a.id not in resumed)
     return replace(s, inner=Inner(
         text_ref=d.text.ref or "", at=e.at, keeper=d.keeper, about=d.about, lineage=d.lineage, sources=d.sources,
         souvenirs=s.souvenirs, self_beliefs=s.self_beliefs, changes=s.changes, revised=s.revised, lived=s.lived,
         knows=d.knows, interests=d.interests, reflection_ref=d.reflection.ref if d.reflection else "",
         reflection_sources=d.reflection_sources, trials=trials, feedback_through=d.feedback_through,
-        pending_feedback=d.pending_feedback, motivations=motivations, aspirations=continued(s, e)))
+        pending_feedback=d.pending_feedback, motivations=motivations, aspirations=current, resting=sleeping))
 
 
 @SELF.fact(c.TRIAL_FOR)
@@ -127,13 +157,18 @@ def _sources_withdrawn(s: SelfState, e, cx) -> SelfState:
     un remplacement le fait réécrire. Une note sur elle qui change, non : c'est lui qui l'a souvent changée, et il se
     réécrit déjà quand elle change d'avis."""
     gone = memory_c.withdrawals(e.type.name, e.data, e.seq)
-    if gone and (s.inner.trials or s.inner.motivations or s.inner.aspirations):
+    if gone and s.inner.last_offer:
+        s = replace(s, inner=replace(s.inner, last_offer=0))
+    if gone and (s.inner.trials or s.inner.motivations or s.inner.aspirations or s.inner.resting):
         removed = {w.item for w in gone}
         trials = tuple(t for t in s.inner.trials if removed.isdisjoint(t.lineage.sources))
         motivations = tuple(v for v in s.inner.motivations if removed.isdisjoint(v.lineage.sources))
         aspirations = tuple(replace(a, moment=0) if a.moment in removed else a
                             for a in s.inner.aspirations if removed.isdisjoint(a.lineage.sources))
-        s = replace(s, inner=replace(s.inner, trials=trials, motivations=motivations, aspirations=aspirations))
+        sleeping = tuple(replace(a, moment=0) if a.moment in removed else a
+                         for a in s.inner.resting if removed.isdisjoint(a.lineage.sources))
+        s = replace(s, inner=replace(s.inner, trials=trials, motivations=motivations,
+                                     aspirations=aspirations, resting=sleeping))
     if not gone or s.inner.lineage is None:
         return s
     private = {w.item for w in gone if w.reason in memory_c.PRIVATE_REASONS} & {*s.inner.lineage.sources}
@@ -156,8 +191,10 @@ def _forgot_someone(s: SelfState, e, cx) -> SelfState:
                         if e.data.subject not in v.about and e.data.subject != s.inner.keeper)
     aspirations = tuple(a for a in s.inner.aspirations
                         if e.data.subject not in a.about and e.data.subject != s.inner.keeper)
-    if trials != s.inner.trials or motivations != s.inner.motivations or aspirations != s.inner.aspirations:
-        s = replace(s, inner=replace(s.inner, trials=trials, motivations=motivations, aspirations=aspirations))
+    sleeping = tuple(a for a in s.inner.resting
+                     if e.data.subject not in a.about and e.data.subject != s.inner.keeper)
+    s = replace(s, inner=replace(s.inner, trials=trials, motivations=motivations,
+                                 aspirations=aspirations, resting=sleeping, last_offer=0))
     if e.data.subject not in s.inner.about:
         return s
     return replace(s, inner=replace(s.inner, stale=True, masked=True,
@@ -246,7 +283,8 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, keeper: str) -
     told = strongest((k for k in whole if mine(k)), p.narrative_max_souvenirs)
     # Un moment discret peut éclairer un essai même si les grands souvenirs occupent déjà toutes les places.
     active = tuple(a for a in s.inner.aspirations if a.active(frame.now))
-    if s.inner.keeper == keeper and (independent(active) or any(a.awaiting_moment for a in active)):
+    if s.inner.keeper == keeper and (independent(active) or any(a.awaiting_moment for a in active)
+                                     or resting(s.inner, frame.now, keeper)):
         recent = strongest((k for k in whole if s.inner.at < k.born_at <= frame.now and _personal(k, keeper)), 1)
         if recent and recent[0] not in told:
             told = strongest([*told[:-1], *recent], p.narrative_max_souvenirs)
@@ -257,6 +295,10 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, keeper: str) -
     passions, knows = what_she_knows(frame, store)
     feedback = frame.get(memory_c.FEEDBACK_TO(keeper))
     inner = s.inner if s.inner.keeper == keeper else Inner()
+    if (inner.last_offer and not inner.stale and not inner.masked and inner.lineage
+            and shared_with(inner.lineage, keeper, frame) and not any(_personal(k, keeper) for k in told)):
+        eligible = recovered_personal(set(inner.sources), told, keeper, store)
+        told.extend(strongest(eligible, 1))
     # Une reprise tardive peut éclairer un souvenir déjà relu, sorti depuis de la fenêtre ordinaire.
     familiar = {*inner.sources, *(i for t in inner.trials for i, _ in t.observations)}
     aims = {i for a in inner.aspirations if a.active(frame.now) for i in (a.id, *a.previous)}
@@ -264,7 +306,7 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, keeper: str) -
     pending = {f.item for f in feedback if _unseen(f, inner) and
                (f.item in familiar or f.entry in inner.pending_feedback or f.aspiration_shown in aims
                 or not wishes.isdisjoint(f.motivations_shown))}
-    recovered = _recover(pending, told, keeper, store)
+    recovered = recovered_personal(pending, told, keeper, store)
     notes_seen, remaining = _observations([*told, *recovered], keeper, feedback, store, inner)
     told.extend(k for k in recovered if any(o.item == k.id for o in notes_seen))
     return Matter(told=told, feedback=notes_seen, pending_feedback=remaining,
@@ -288,7 +330,7 @@ def _personal(k: Known, keeper: str) -> bool:
             and k.lineage == lineage_of(k.id, k.about, k.sensitivity, told_by=k.told_by, heard_by=k.heard_by))
 
 
-def _recover(ids: set[int], told: Sequence[Known], keeper: str, store: Any) -> list[Known]:
+def recovered_personal(ids: set[int], told: Sequence[Known], keeper: str, store: Any) -> list[Known]:
     """Seulement les sources déjà connues, relues avec leurs droits actuels."""
     missing = ids - {k.id for k in told}
     if not missing:
@@ -337,7 +379,8 @@ def inner_changes(s: SelfState, frame: Frame, p: SelfParams, *, include_readings
                                                o.lived, o.knows, o.interests))
     # Un souvenir neuf compte déjà. Une nouvelle réaction peut aussi éclairer une source ou une aspiration.
     if (keeper := keeper_of(frame)) and (not o.keeper or o.keeper == keeper):
-        if any(a.moment and a.active(frame.now) for a in o.aspirations):
+        if (o.last_offer or any(a.moment and a.active(frame.now) for a in o.aspirations)
+                or any(a.moment for a in resting(o, frame.now, keeper))):
             changes = max(1.0, changes)
         changes += sum(1 for a in o.aspirations if a.active(frame.now) and a.pending_review)
         # La même lecture peut se présenter à plusieurs pistes. Une seule occasion de choisir.
@@ -629,7 +672,7 @@ def personal_sources(sources: tuple[int, ...], lineage: Lineage, keeper: str, to
     ids = set(sources)
     if not ids or not ids.issubset(lineage.sources) or not shared_with(lineage, keeper, frame):
         return False
-    recovered = _recover(ids, told, keeper, store)
+    recovered = recovered_personal(ids, told, keeper, store)
     return ids <= {k.id for k in (*told, *recovered) if _personal(k, keeper)}
 
 
@@ -655,10 +698,36 @@ def _weigh(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, budge
             m.through = tuple(dict.fromkeys((*m.through, *v.about)))
 
 
+def _spoken(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame) -> None:
+    if (not inner.last_offer or inner.keeper != keeper or inner.stale or inner.masked
+            or not inner.lineage or not shared_with(inner.lineage, keeper, frame)):
+        return
+    anchors = [k.id for k in m.told if _personal(k, keeper)]
+    if not anchors:
+        return
+    t = transcript_c.thread_table()
+    rows = store.query_mind(select(t.c.person, t.c.text, t.c.handed_at).where(
+        t.c.id == inner.last_offer, t.c.role == "assistant", t.c.kind == Kind.INITIATIVE,
+        t.c.room.is_(None), t.c.strand.is_(None), t.c.mode.is_(None), t.c.restricted.is_(False),
+        t.c.handed_seq.is_not(None), t.c.handed_at > inner.at, t.c.handed_at <= frame.now))
+    for handle, text, at in rows:
+        if not (text and frame.get(identity_c.PERSON(handle)) == keeper
+                and frame.get(identity_c.SPEAKS_AS_OWNER(handle))):
+            continue
+        m.workshop.offer_day = frame.local(at).date().toordinal()
+        m.workshop.offered_message = inner.last_offer
+        m.workshop.lines.append(phrase("self.inner.spoken", id=inner.last_offer, text=quoted(neutral(text[:600])),
+                                       ids=", ".join(map(str, anchors))))
+        m.workshop.sketches.append(text)
+        m.lineage = merged(m.lineage, inner.lineage)
+        m.through = tuple(dict.fromkeys((*m.through, *inner.about)))
+
+
 def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, budget: int) -> None:
     """Ne lui rendre ses travaux qu'avec leurs droits, même après la sortie des souvenirs de la fenêtre usuelle."""
     if inner.keeper != keeper:
         return
+    _spoken(inner, keeper, m, store, frame)
     active = tuple(a for a in inner.aspirations if a.active(frame.now))
     together = assessed_together(active)
     limit = len(m.lineage.sources) + CAPACITY * budget
@@ -684,6 +753,20 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
         m.lineage = merged(m.lineage, a.lineage)
         m.through = tuple(dict.fromkeys((*m.through, *a.about)))
     m.workshop.full = len(active) >= CAPACITY
+    if m.recent_personal and not m.workshop.full:
+        for a in resting(inner, frame.now, keeper):
+            if not _still_personal(a.anchors, a.lineage, keeper, m, store, frame, limit):
+                continue
+            refs = a.private_refs()
+            texts = store.content(refs)
+            if not all(texts.get(r) for r in refs):
+                continue
+            m.workshop.resting[a.id] = a
+            m.workshop.sketches.extend(texts.values())
+            m.workshop.lines.append(phrase("self.inner.resting", id=a.id, text=quoted(neutral(texts[a.ref])),
+                                           result=quoted(neutral(texts[a.experiences[-1].assessment]))))
+            m.lineage = merged(m.lineage, a.lineage)
+            m.through = tuple(dict.fromkeys((*m.through, *a.about)))
     m.workshop.possibilities(m.recent_personal)
     m.workshop.consider(choices, frame.now)
     if m.workshop.full and m.recent_personal:
@@ -745,7 +828,7 @@ def _revisit(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame) -> 
         notes = [f for f in feedback if trial.matches(f.item, f.at, f.reaction)]
         if len(ids) != 2 or len(notes) != 2 or {f.item for f in notes} != ids:
             continue
-        recovered = _recover(ids, m.told, keeper, store)
+        recovered = recovered_personal(ids, m.told, keeper, store)
         if not ids <= {k.id for k in (*m.told, *recovered) if _personal(k, keeper)}:
             continue
         texts = store.content([trial.ref, *(f.ref for f in notes)])
@@ -786,7 +869,7 @@ def _retained(inner: Inner, keeper: str, frame: Frame, prior: c.TrialRef | None,
 
 
 @SELF.process("self.confide", wake_on=[*STIRRING, memory_c.REINFORCED, c.COMPARED, c.STUDIED,
-                                       c.PROJECT_REVIEWED, goals_c.GOAL_CLOSED],
+                                       c.PROJECT_REVIEWED, goals_c.GOAL_CLOSED, expression_c.HANDED_OVER],
               catch_up=CatchUp.ONCE,
               max_quantum_s=6 * 3600)
 class Confide:
@@ -847,6 +930,8 @@ class Confide:
             if not copied(reading.attente) and not copied(reading.question):
                 chosen = m.workshop.reread(reading, names)
         note = story.aspiration
+        if note and note.parole and (note.bilan_projet or note.ceder or note.relier):
+            note = None
         if note and note.appui and (m.workshop.copied(note.appui) or copied(note.appui)):
             note = None  # le prochain essai reçoit son interprétation, pas la copie du souvenir
         if note and note.bilan_projet:
@@ -875,7 +960,9 @@ class Confide:
 
         def current(view):
             return (keeper_of(view) == keeper
+                    and (not state.inner.last_offer or view.get(c.LAST_OFFER) == state.inner.last_offer)
                     and all(a in view.get(c.ASPIRATIONS_FOR(keeper)) for a in m.workshop.shown.values())
+                    and all(a in view.get(c.RESTING_FOR(keeper)) for a in m.workshop.resting.values())
                     and all(book.source.available(view) for book in m.workshop.offers))
 
         await record_story(ctx,
@@ -895,5 +982,6 @@ class Confide:
                 reviewed=tuple(k.id for k in m.notes), knows=tuple(frame.get(c.KNOWS)),
                 interests=tuple((i.key, i.level) for i in frame.get(c.INTERESTS))),
             *reconsidered(story.revisions, m, frame, keeper, voice),
-            guard=Guard("atelier relu", reads=(c.EXPERIMENT_BUDGET,) if offers or m.workshop.choices else (),
+            guard=Guard("atelier relu",
+                        reads=(c.LAST_OFFER, c.EXPERIMENT_BUDGET) if offers or m.workshop.choices else (c.LAST_OFFER,),
                         predicate=current))

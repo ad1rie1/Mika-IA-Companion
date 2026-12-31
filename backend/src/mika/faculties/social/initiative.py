@@ -28,6 +28,8 @@ quelqu'un qui manque, chercher du réconfort — et la retenue.
 
 from __future__ import annotations
 
+from math import expm1
+
 from mika.contracts import affect as affect_c
 from mika.contracts import agency as agency_c
 from mika.contracts import identity as identity_c
@@ -47,6 +49,7 @@ from mika.faculties.social.faculty import (
 )
 from mika.kernel.arbitration import Candidate, Modulation, RowView
 from mika.kernel.clock import DAY, HOUR, MINUTE, within_daily_window
+from mika.kernel.codec import h64
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, floor
 from mika.kernel.language import quoted
@@ -89,10 +92,23 @@ def _habit_words(days: float) -> str:
 # l'initiative est devancée — on lui répond, on ne la relance pas : ``identity.heard_since_guard``.
 
 
+def greeting_chance(contact: c.ContactReading, greeted: int, since: int) -> float:
+    """Le temps passé ensemble compte même sans question posée. Une connexion ne vaut pas une réponse."""
+    if not contact.last_in:
+        return 1.0
+    elapsed = max(0, since - max(contact.last_in, contact.last_out, greeted))
+    interval = max(1, contact.rhythm_days * DAY)
+    openness = -expm1(-elapsed / interval)
+    if greeted > contact.last_in:
+        # Un salut récent sans retour invite à laisser davantage l'initiative à l'autre.
+        openness *= (1 + contact.their_starts) / (2 + contact.their_starts + contact.her_starts)
+    return openness / (1 + contact.unanswered)
+
+
 @SOCIAL.propose(kinds=[Kind.INITIATIVE], reasons={c.GREETING: (0.0, GREETING_MAX), c.PRESENT_PERSON: (0.0, 0.0)},
                 reads=[presence_c.PRESENT, presence_c.SINCE, identity_c.PERSON, identity_c.IDENTITY,
                        identity_c.HANDLES, transcript_c.LAST_FROM, transcript_c.LAST_TO, affect_c.HOSTILITY,
-                       c.CLOSENESS])
+                       c.CLOSENESS, c.CONTACT])
 def _arrivals(s: SocialState, frame: Frame) -> list[Candidate]:
     out: list[Candidate] = []
     now = frame.now
@@ -114,8 +130,16 @@ def _arrivals(s: SocialState, frame: Frame) -> list[Candidate]:
         if left and since - left < p.away_us:
             continue  # elle n'était pas partie : un onglet rechargé, une coupure, un redémarrage d'elle
         person = frame.get(identity_c.PERSON(handle))
-        if now - gathered(s, person, frame.get(identity_c.HANDLES(person))).greeted.get(person, -GREETING_SPACING) \
-                < GREETING_SPACING:
+        greeted = gathered(s, person, frame.get(identity_c.HANDLES(person))).greeted.get(person, -GREETING_SPACING)
+        if now - greeted < GREETING_SPACING:
+            continue
+        # Un seul tirage par présence. Les autres motifs restent libres de proposer leur propre moment.
+        contact = frame.get(c.CONTACT(person))
+        chance = greeting_chance(contact, greeted, since)
+        # Avec une histoire commune, l'occasion se répartit sur la fenêtre d'arrivée.
+        # La même valeur sert à décider si et quand, sans multiplier les chances à chaque réveil.
+        elapsed = (now - since) / GREETING_WINDOW if contact.last_in else 1.0
+        if h64("salutation", person, since) / 2**64 >= chance * elapsed:
             continue
         if grudging(frame.get(affect_c.HOSTILITY(person)), p):
             continue  # pas même une salutation (la retenue le dit aussi : son veto reste sur la ligne)
@@ -124,7 +148,7 @@ def _arrivals(s: SocialState, frame: Frame) -> list[Candidate]:
         # t'as pas galéré pour venir jusqu'ici ») : on se connecte, on n'arrive de nulle part
         who = quoted(name) if name else phrase("social.initiative.greet.someone")
         brief = phrase("social.initiative.greet.brief", who=who)  # un fait : saluer ou non, c'est à elle (ADR 0154)
-        # timide, elle salue moins qui elle connaît peu (ADR 0100) ; une amie, une proche : toujours
+        # La timidité pèse encore quand elle connaît peu la personne (ADR 0100).
         evidence = p.stranger_greeting if frame.get(c.CLOSENESS(person)) in _LITTLE_KNOWN else GREETING_EVIDENCE
         out.append(Candidate(Kind.INITIATIVE, handle, c.GREETING, evidence, resources=resources,
                              guards=(guard,), args=FrozenDict({"brief:social": brief})))

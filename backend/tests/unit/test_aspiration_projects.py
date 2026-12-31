@@ -35,10 +35,11 @@ REVISED = "Décrire le mouvement de la lumière plutôt que mesurer le temps."
 NEXT = "Et si je suivais le mouvement au lieu d’en figer le dessin ?"
 
 
-@pytest.mark.parametrize("case", ["done", "offline", "blocked", "drop", "declined", "forged", "withdraw", "cancel",
+@pytest.mark.parametrize("case", ["done", "offline", "proposed", "retry", "blocked", "drop", "declined", "decline_now", "forged", "withdraw", "cancel",
                                   "mixed", "revise", "wrong", "superseded", "archive", "extra"])
 def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, case):
     who, moments, outside, inside = "user_1", [], [], []
+    proposal = "Comparer deux tracés simulés et mesurer leur écart"
     busy, release = asyncio.Event(), asyncio.Event()
     port = Library()
 
@@ -50,6 +51,8 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
                 if case == "cancel":
                     busy.set()
                     await release.wait()
+                if case == "decline_now":
+                    return llm_call(req, ("goal_drop", dict(why="Je n’ai plus envie de travailler sur ce sujet.")))
                 if case == "extra" and not tools:
                     return llm_call(req, ("start_project", dict(title="Tracé", tools=["memory"])))
                 if not tools and case != "declined":
@@ -67,6 +70,11 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
         inside.append((name, prompt))
         if name == "choose_experiment":
             plan = dict(projet=1, attente=EXPECT, patience=8)
+            if case == "retry":
+                first = sum(n == name for n, _ in inside) == 1
+                plan["objectif"] = "Comparer deux recettes de brioche" if first else proposal
+            if case == "proposed":
+                plan["objectif"] = proposal
             if case == "mixed":
                 plan["recherche"] = 1
             return response(name, plan)
@@ -76,7 +84,7 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
                 await release.wait()
             excerpt = OBSTACLE if case == "blocked" else "un faux passage" if case == "forged" else QUOTE
             return response(name, dict(extrait=excerpt, impression="", bilan=ASSESSMENT,
-                                       suite=NEXT if case in ("done", "offline") else "", abandonner=case == "drop"))
+                                       suite=NEXT if case in ("done", "offline", "proposed", "retry") else "", abandonner=case == "drop"))
         if ASSESSMENT in prompt:
             if case in ("revise", "wrong"):
                 pair = re.search(r"reprendre=(\d+), bilan_projet=(\d+)", prompt)
@@ -98,7 +106,7 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             await kernel.set_params("goals", GoalsParams(seed_curiosity_from=1.0, musings_per_day=1))
             await kernel.set_params("identity", IdentityParams(owners=(who,)))
             await kernel.set_params("self", SelfParams(narrative_min_souvenirs=1, narrative_every_us=HOUR,
-                                                        experiment_budget=1))
+                                                        experiment_budget=2 if case == "retry" else 1))
             lived = mc.REMEMBERED.draft(text=Content.of("Le matin sentait la brioche."), sensitivity=2,
                                         importance=0.8, heard_by=(who,), about=(who,), told_by=(who,))
             moments.extend((await mind.append([lived], emitter="memory", correlation="vécu", origin=Origin.GENESIS)).seqs)
@@ -133,8 +141,21 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             assert not port.calls and all(t not in repr(outside) for t in (AIM, SKETCH, QUESTION, EXPECT, ASSESSMENT))
             assert all(not {"remember", "rss_read", "mcp_web_search", "mcp_web_read"} & {t.name for t in req.tools}
                        for req in outside)
+            steps = [req for req in outside if req.role == "step"]
+            if case == "retry":
+                choices = [p for n, p in inside if n == "choose_experiment"]
+                assert len(choices) == 2 and "brioche" in choices[1] and "brioche" not in repr(outside)
+                assert len([e for e in journal if e.type == c.INQUIRED]) == 1
+            if case in ("proposed", "retry"):
+                assert len(steps) == 1 and proposal in repr(steps[0].messages)
+                assert proposal not in repr(opened.data)
             created = [e for e in journal if e.type == pc.PROJECT_CREATED]
             reviews = [e for e in journal if e.type == c.PROJECT_REVIEWED]
+            if case == "decline_now":
+                assert len(steps) == 1 and not created and not reviews
+                assert any(e.type == gc.GOAL_CLOSED and e.data.goal == opened.seq and e.data.status == gc.ABANDONED
+                           for e in journal)
+                return
             if case in ("declined", "cancel", "extra"):
                 assert not created and not reviews
                 return
@@ -160,7 +181,7 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
                 assert not saved.aspirations
                 return
             latest, = saved.aspirations
-            assert not latest.inquiry and latest.attempts == 1 and not latest.pending_review
+            assert not latest.inquiry and latest.attempts == (2 if case == "retry" else 1) and not latest.pending_review
             assert isinstance(latest.comparison, c.ProjectExperience) and latest.comparison.project == project.seq
             assert latest.paused == (case in ("blocked", "revise", "wrong"))
             assert latest.expires_at == a.expires_at and latest.anchors == a.anchors
@@ -169,7 +190,7 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
                 assert not latest.opening and mind.store.content([latest.ref])[latest.ref] == REVISED
             else:
                 assert latest.id == a.id and latest.ref == a.ref
-            if case in ("done", "offline"):
+            if case in ("done", "offline", "proposed", "retry"):
                 assert mind.store.content([latest.question])[latest.question] == NEXT
             assert any(ASSESSMENT in p and EXPECT not in p and QUOTE not in p and OBSTACLE not in p
                        for n, p in inside if n == "record_story")

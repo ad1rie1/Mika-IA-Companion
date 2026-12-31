@@ -88,6 +88,14 @@ def reasons_and_subject(attrs: Mapping[str, Any]) -> tuple[tuple[str, ...], str 
     return tuple(filter(None, reasons)), subject
 
 
+def spontaneous(reasons: Iterable[str], subject: str | None) -> bool:
+    """Le rythme demandé vaut aussi pour un bonjour libre, même mêlé à une envie de compagnie."""
+    got = set(reasons)
+    motives = got - GREETS
+    return (voluntary_talk(motives, subject)
+            or (not subject and bool(GREETS & got) and motives <= CARRIERS | TALK_SUPPORT))
+
+
 def voluntary_talk(reasons: Iterable[str], subject: str | None) -> bool:
     """L'envie de converser ou une découverte personnelle, sans autre raison déterminante."""
     motives = set(reasons) - CARRIERS - TALK_SUPPORT

@@ -104,7 +104,8 @@ def _goal_finished(s: SelfState, e, cx) -> SelfState:
     """Un but mené au bout, ou bloqué. Un rappel dit, une rêverie, une réflexion, une fin tranquille, un abandon ne
     sont ni l'un ni l'autre ; une curiosité ordinaire menée au bout non plus (ADR 0366)."""
     d = e.data
-    if d.kind == goals_c.REMINDER or d.reason in goals_c.MUSINGS or goals_c.reflective(d.origin, d.source):
+    if (d.unsupported_block or d.kind == goals_c.REMINDER or d.reason in goals_c.MUSINGS
+            or goals_c.reflective(d.origin, d.source)):
         return s
     if d.status == goals_c.ACHIEVED and goals_c.routine(d.kind, d.authority, d.origin, d.notable):
         return s

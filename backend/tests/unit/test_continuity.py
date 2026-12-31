@@ -209,7 +209,7 @@ def test_real_stops_leave_only_the_public_title_in_the_next_private_exchange(tmp
     async def scenario(kernel, llm):
         frame = Conversation()
         thread = ex.Openings(through=kernel.mind.clock.now() - MINUTE)
-        cases = [("Piste bloquée", {}), ("Piste délaissée", {}),
+        cases = [("Outil indisponible", {}), ("Piste bloquée", {}), ("Piste délaissée", {}),
                  ("Piste réservée", {"evolution": {"direction": "pause", "shareable": False}}),
                  ("Piste illisible", {"evolution": {"direction": "inconnue"}})]
         for title, notes in cases:
@@ -222,6 +222,8 @@ def test_real_stops_leave_only_the_public_title_in_the_next_private_exchange(tmp
                 await goal_drop(DropArgs(why="motif intime"), ctx)
             else:
                 ctx = _context(kernel, "report_step", Kind.STEP, goal_target(gid), Audience(owner=True))
+                if title != "Outil indisponible":
+                    ctx = replace(ctx, calls=(("rss_read", True),), proofs=(True,))
                 await report_step(ReportArgs(verdict="blocked", summary="motif intime", **notes), ctx)
             assert not kernel.mind.frame().get(gc.SHARE_REFS(gid))
         frame.now = kernel.mind.clock.now()

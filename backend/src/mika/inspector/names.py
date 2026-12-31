@@ -73,6 +73,7 @@ CONTENT_FIELDS: dict[str, str] = {
     "first": "sa première variante",
     "second": "sa seconde variante",
     "expectation": "son attente avant la relecture",
+    "objective": "sa proposition de projet local",
     "finding": "son impression provisoire",
     "assessment": "ce qui motive son choix après l’essai",
     "support": "ce qui lui permet de reprendre ou de relier des pistes",

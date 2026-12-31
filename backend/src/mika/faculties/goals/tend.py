@@ -439,7 +439,9 @@ class Seed:
         if talk is not None:
             await ctx.emit(_talk_musing(frame, talk, p))
             return
-        sources = _sources(frame)
+        advertised = _sources(frame)
+        sources = tuple(b for b in advertised if (ctx.ports.get("feeds") is not None if b == "rss"
+                                                   else web_c.can_research(ctx.ports.get("mcp"))))
         projects = frame.get(self_c.PROJECT_TOPICS)
         if not sources and not projects and not p.muse_on_interests:
             # sans flux ni web, un centre d'intérêt n'a nulle part où chercher du neuf : elle n'en fait rien plutôt
@@ -481,7 +483,7 @@ class Seed:
         if inquiry:
             options = c.LOCAL_TOPICS if trial else c.RESEARCH_TOPICS
             guard = Guard("exploration choisie", reads=(self_c.REQUESTED_TOPICS, self_c.PROJECT_TOPICS, options),
-                          predicate=lambda v: view in v.get(options) and (trial or _sources(v) == sources))
+                          predicate=lambda v: view in v.get(options) and (trial or _sources(v) == advertised))
             try:
                 await ctx.emit(draft, guard=guard)
             except Superseded:
@@ -708,5 +710,8 @@ class Tend:
         # un ancien projet se clôt même suspendu ; les autres, tant qu'ils sont actifs ou en attente
         live_now = tuple((g.id, c.LIVE_STATUSES if g.kind == c.PROJECT else (c.ACTIVE, c.WAITING))
                          for g, _, _ in todo)
-        await ctx.emit(*drafts, guard=Guard("buts vivants", predicate=lambda view, ids=live_now: all(
-            view.get(c.STATUS(i)) in allowed for i, allowed in ids)))
+        try:
+            await ctx.emit(*drafts, guard=Guard("buts vivants", predicate=lambda view, ids=live_now: all(
+                view.get(c.STATUS(i)) in allowed for i, allowed in ids)))
+        except Superseded:
+            return  # Une séance a clos un but entre-temps. Le prochain passage relit les autres.

@@ -116,7 +116,8 @@ def _attempts(s: GoalsState, frame: Frame) -> list[tuple[int, Goal]]:
     return sorted(attempts, key=lambda pair: (pair[0], pair[1].id))[-3:]
 
 
-@GOALS.enricher("goals", episodes=[Kind.STEP, *CONVERSATIONAL], deadline_ms=1500, reads=[self_c.INTERESTS])
+@GOALS.enricher("goals", episodes=[Kind.STEP, *CONVERSATIONAL], deadline_ms=1500,
+                reads=[self_c.INTERESTS, self_c.PROJECT_PROPOSAL])
 async def _texts(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[str, Any] | None:
     store = ports.get("store")
     if store is None:
@@ -149,6 +150,9 @@ async def _texts(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[
     lines = _continuation(view, frame, {} if g.reading_only else texts) if view else []
     if g and g.reading_only:
         lines.append(phrase("goals.step.reading_only"))
+    if g and g.project_trial and (ref := frame.get(self_c.PROJECT_PROPOSAL(g.id))):
+        if proposed := store.content([ref]).get(ref):
+            lines.extend((phrase("goals.step.proposal"), UNTRUSTED_NOTE, cited(proposed, 200, note=False)))
     if view and g:
         earliest = g.opened_at + params(frame.env.params_of("goals", frame.root)).interest_rest_us
         if earliest > frame.now:
@@ -323,7 +327,8 @@ def _step(s: GoalsState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody
     notes = [texts[r] for r in g.notes if texts.get(r)]
     if notes:
         lines.append(phrase("goals.step.notebook") + "\n" + "\n".join(f"- {n}" for n in notes[-3:]))
-    lines.append(phrase("goals.step.rules"))
+    if not g.project_trial:
+        lines.append(phrase("goals.step.rules"))
     return SectionBody("\n".join(lines), level=g.sensitivity, provenance=(goal_target(g.id),))
 
 
@@ -654,4 +659,6 @@ def _live_section(s: GoalsState, frame: Frame, enrich: Mapping[str, Any]) -> Sec
 
 
 def step_brief(frame: Frame, req: Any) -> str:
+    if (gid := _subject(frame)) and (goal := frame.get(c.PROJECT_STEP(gid))) and goal.project_trial:
+        return phrase("goals.step.project_brief")
     return phrase("goals.step.brief")

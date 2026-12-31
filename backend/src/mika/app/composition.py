@@ -139,7 +139,7 @@ def _feedback_guard(frame: Frame, provenance: tuple[str, ...]) -> Guard | None:
 def _initiative_sources(frame: Frame, provenance: tuple[str, ...]) -> Guard | None:
     sources = _feedback_guard(frame, provenance)
     ep = frame.episode
-    if not ep or not ep.target or not agency_c.voluntary_talk(*agency_c.reasons_and_subject(ep.attrs)):
+    if not ep or not ep.target or not agency_c.spontaneous(*agency_c.reasons_and_subject(ep.attrs)):
         return sources
     # Comparer la demande elle-même. Une autre écriture en mémoire ou le simple vieillissement de
     # son poids ne doit pas faire tomber le tour. Une expiration ou une nouvelle demande le peut.

@@ -779,6 +779,17 @@ def test_a_session_that_concludes_does_not_call_the_model_again(tmp_path):
     assert len(steps) == 1, f"une séance qui conclut d'un trait : un appel, pas {len(steps)}"
 
 
+def test_an_enabled_web_plugin_without_research_tools_does_not_start_empty_sessions(tmp_path):
+    async def scenario(kernel, llm):
+        await kernel.set_params("web", WebParams(enabled=True))
+        await kernel.set_params("goals", GoalsParams(seed_curiosity_from=0.0, muse_on_interests=False))
+        await asyncio.sleep(6 * HOUR / US)
+
+    r = run(tmp_path, scenario, start=at_paris(2026, 9, 28, 10, 0))
+    assert r.frame.get(self_c.INTERESTS)
+    assert not any(e.data.origin == goals_c.FROM_INTEREST for e in r.of(goals_c.GOAL_OPENED))
+
+
 @pytest.mark.slow
 def test_her_daydreams_follow_no_fixed_rotation_and_last_one_session(tmp_path):
     """Sans flux ni web où chercher du neuf (et la rêverie permise, ADR 0160), sa curiosité la fait rêvasser : chaque

@@ -18,7 +18,7 @@ from mika.contracts import self_ as c
 from mika.faculties.self import inquiries, writings
 from mika.faculties.self.aspirations import Workshop, private
 from mika.faculties.self.faculty import SELF, SelfState
-from mika.faculties.self.inner import keeper_of, personal_sources
+from mika.faculties.self.inner import keeper_of, personal_sources, recovered_personal
 from mika.faculties.self.narrative import known_names
 from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
@@ -32,7 +32,7 @@ from mika.kernel.language import quoted
 from mika.kernel.prompt import UNTRUSTED_NOTE, cited, neutral
 from mika.ports.llm import LLMRequest, Message, ToolDecl
 from mika.vocab.phrasebook import phrase
-from mika.vocab.words import same_words
+from mika.vocab.words import words
 
 # L’atelier peut comparer plusieurs essais sans charger tout le journal ni prolonger le budget.
 RECENT_EXPERIENCES = 3
@@ -66,6 +66,7 @@ class SearchChoice(InquiryChoice):
 
 
 class ProjectChoice(InquiryChoice):
+    objectif: str = Field(default="", max_length=200, description=phrase("self.experiment.objective"))
     projet: int = Field(default=0, ge=0, description=phrase("self.experiment.project_index"))
 
 
@@ -276,13 +277,13 @@ async def compare(ctx: Any, lines: list[str], plan: Pair, names: list[str], text
         return None
     original = options[plan.reprendre - 1] if plan.reprendre else None
     source = texts[original.ref] if original else plan.a
-    first, second = private(source, names), private(plan.b, names)
+    first, second = private(source, names, layout=True), private(plan.b, names, layout=True)
     if not (first and first.text and second and second.text):
         return None
     x, y = first.text, second.text
     # Reprendre un témoin est légitime si la comparaison apporte bien une variante nouvelle.
-    if (original and x != source) or same_words(x, y) or all(
-            any(same_words(t, old) for old in texts.values()) for t in (x, y)):
+    if (original and x != source) or writings.equivalent(x, y) or all(
+            any(writings.equivalent(t, old) for old in texts.values()) for t in (x, y)):
         return None
     if original:
         lines.append(phrase("self.inner.reworked", before=original.version, after=original.version + 1))
@@ -364,8 +365,33 @@ async def choose(ctx: Any, lines: list[str], books: tuple[Book, ...],
                        phrase("self.experiment.choice"), instruction, [*lines, *menu])
 
 
+def vocabulary(sources: list[str]) -> list[str]:
+    return sorted({word.removesuffix("s") for source in sources for word in words(source)})
+
+
+def collisions(text: str, sources: list[str]) -> tuple[int, ...]:
+    roots = {term[:6] for term in vocabulary([text])}
+    return tuple(i for i, word in enumerate(vocabulary(sources)) if word[:6] in roots)
+
+
+def proposal(text: str, names: list[str], sources: list[str], drafts: list[str]) -> Content | None:
+    """Un objectif autonome. Les faits de la conversation et les écrits privés ne deviennent pas un cahier des charges."""
+    candidate = private(text, names)
+    if not candidate or not sources or candidate.text != text.strip() or neutral(text) != text:
+        return None
+    if not all(ch.isalpha() or ch in " ’'-,.?;" for ch in text) or len(set(words(text))) < 3:
+        return None
+
+    if collisions(text, sources):
+        return None
+    if Workshop(sketches=drafts).copied(text) or Workshop(sketches=[text]).copied(" ".join(drafts)):
+        return None
+    return Content.of(candidate.text, level=0)
+
+
 async def request_inquiry(ctx: Any, a: c.AspirationRef, topics: tuple[inquiries.Topic, ...], plan: InquiryChoice,
-                          author: VoiceProvenance, names: list[str], current: Callable[[Any], bool]) -> bool:
+                          author: VoiceProvenance, names: list[str], current: Callable[[Any], bool],
+                          rejected: dict[int, tuple[int, ...]]) -> bool:
     if isinstance(plan, EitherChoice) and plan.projet and plan.recherche:
         return False
     if plan.lecture or plan.a.strip() or plan.b.strip() or not 1 <= plan.topic <= len(topics):
@@ -375,7 +401,21 @@ async def request_inquiry(ctx: Any, a: c.AspirationRef, topics: tuple[inquiries.
     expectation = private(plan.attente, names)
     if not expectation or topic not in inquiries.topics(ctx.frame, ctx.ports):
         return False
-    draft = c.INQUIRED.draft(aspiration=a.id, question_ref=a.question, attempt=a.attempt,
+    objective = None
+    if isinstance(plan, ProjectChoice) and plan.objectif.strip():
+        store = ctx.ports["store"]
+        ids = set(a.lineage.sources)
+        sources = recovered_personal(ids, (), keeper_of(ctx.frame), store)
+        texts = store.content(a.private_refs())
+        if not trial or len(sources) != len(ids) or not all(texts.get(r) for r in a.private_refs()):
+            return False
+        personal = [k.text for k in sources]
+        objective = proposal(plan.objectif, names, personal, [*texts.values(), plan.attente])
+        if not objective:
+            # Aucun texte refusé en mémoire de processus. Les indices ne valent que pour cet essai.
+            rejected[a.attempt] = collisions(plan.objectif, personal)
+            return False
+    draft = c.INQUIRED.draft(aspiration=a.id, question_ref=a.question, attempt=a.attempt, objective=objective,
                              expectation=expectation, topic=topic.key, days=plan.patience,
                              project_trial=trial,
                              voice=author, about=a.about)
@@ -401,6 +441,7 @@ def _experiment_budget(s: SelfState, cx) -> int:
 class Experiment:
     def __init__(self) -> None:
         self.retry: dict[int, int] = {}
+        self.rejected: dict[int, tuple[int, ...]] = {}
 
     def pending(self, state: SelfState, frame: Frame) -> tuple[int, c.AspirationRef] | None:
         inner = state.inner
@@ -469,6 +510,10 @@ class Experiment:
         reserved = next((v for v in ctx.frame.get(c.ASPIRATIONS_FOR(keeper)) if v.attempt == commit.seqs[0]), None)
         if not reserved:
             return
+        self.rejected = {v.attempt: self.rejected[v.attempt] for v in state.inner.aspirations
+                         if v.attempt in self.rejected}
+        blocked = self.rejected.pop(a.attempt, ())
+        retrying = a.attempt and not a.inquiry
         a = reserved
 
         def show(ref: str) -> str:
@@ -486,17 +531,31 @@ class Experiment:
         if funded:
             lines.append(phrase("self.experiment.investment", text=show(a.investment)))
 
+        names = [*known_names(ctx.frame), ctx.frame.get(identity_c.IDENTITY(keeper)).name]
         books = ()
         topics = ()
         if not resume:
             books = shelf(ctx.frame, store, a)
             if not funded:
                 topics = inquiries.topics(ctx.frame, ctx.ports)
+            if retrying:
+                lines.append(phrase("self.experiment.retry"))
+                if blocked and topics and topics[0].local:
+                    ids = set(a.lineage.sources)
+                    sources = recovered_personal(ids, (), keeper, store)
+                    if len(sources) == len(ids):
+                        terms = vocabulary([k.text for k in sources])
+                        avoid = [terms[i] for i in blocked if i < len(terms) and private(terms[i], names)]
+                        if avoid:
+                            lines.extend((UNTRUSTED_NOTE, phrase("self.experiment.avoid",
+                                                                terms=quoted(", ".join(avoid)))))
             options, drafts = writings.menu(a, texts)
             made = await choose(ctx, context(options), books, topics, drafts)
             if not made or not current(await ctx.refresh()) or store.content(refs) != texts:
                 return
             plan, author = made
+            if isinstance(plan, ProjectChoice) and plan.objectif.strip() and not plan.projet:
+                return
             if isinstance(plan, Choice):
                 if plan.reprendre and (plan.lecture or plan.attente.strip()
                                        or isinstance(plan, InquiryChoice) and plan.topic):
@@ -504,7 +563,6 @@ class Experiment:
                 if Workshop(sketches=[texts[w.ref] for w in options]).copied(plan.attente):
                     return
 
-        names = [*known_names(ctx.frame), ctx.frame.get(identity_c.IDENTITY(keeper)).name]
         if resume and resume.outcome:
             author = resume.voice
             checked = await review_project(ctx, context(), resume, texts[resume.expectation], texts[resume.outcome.result])
@@ -519,7 +577,7 @@ class Experiment:
             checked = await study(ctx, context(), books, store, expectation, resume.id, local=resume.local)
             result = c.STUDIED
         elif isinstance(plan, InquiryChoice) and plan.topic:
-            if await request_inquiry(ctx, a, topics, plan, author, names, current):
+            if await request_inquiry(ctx, a, topics, plan, author, names, current, self.rejected):
                 self.retry.pop(a.id, None)
             return
         elif isinstance(plan, Choice) and plan.lecture:
@@ -532,8 +590,7 @@ class Experiment:
             checked = await study(ctx, context(), (book,), store, expectation)
             result = c.STUDIED
         else:
-            if isinstance(plan, Choice) and plan.attente.strip():
-                return
+            # Sans lecture ni sujet choisi, une attente superflue ne quitte pas l'atelier.
             checked = await compare(ctx, context(), plan, names, texts, options, a.kept)
             result = c.COMPARED
 

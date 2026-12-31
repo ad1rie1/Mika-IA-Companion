@@ -184,7 +184,8 @@
 - 0434 — Première lecture
 - 0435 — Arbitrage des essais
 - 0436 — Réécriture
-- 0437 — Du projet personnel à la révision du cap
+- 0437 — Réviser le cap
+- 0438 — Continuité
 
 ## Buts et projets
 

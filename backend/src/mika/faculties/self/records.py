@@ -59,6 +59,8 @@ class Inner:
     trials: tuple[TrialRef, ...] = ()
     motivations: tuple[MotivationRef, ...] = ()
     aspirations: tuple[AspirationRef, ...] = ()
+    resting: tuple[AspirationRef, ...] = ()
+    last_offer: int = 0  # identifiant d’une parole spontanée remise depuis le dernier récit, sans le texte
     feedback_through: int | None = None
     pending_feedback: tuple[int, ...] = ()
 

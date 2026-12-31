@@ -39,9 +39,8 @@ def topics(frame: Any, ports: Any) -> tuple[Topic, ...]:
     if not options:
         return ()
     searchable = bool(ports.get("feeds") and frame.get(rss_c.HEADLINES))
-    if not searchable and (port := ports.get("mcp")) and frame.get(web_c.AVAILABLE):
-        tools = {t.remote for t in port.offered() if t.server == "web" and t.nature == "lecture"}
-        searchable = {"search", "read"} <= tools
+    if not searchable and frame.get(web_c.AVAILABLE):
+        searchable = web_c.can_research(ports.get("mcp"))
     if not local and not searchable:
         return ()
     store = ports["store"]
@@ -99,6 +98,13 @@ def project_topics(s: SelfState, cx) -> tuple[int, ...]:
     return tuple(q.topic for q in _pending(s, cx) if not q.goal and q.project_trial)
 
 
+@SELF.fact(c.PROJECT_PROPOSAL, reads=_READS)
+def proposal(s: SelfState, cx, goal: int) -> str:
+    """Uniquement à la séance choisie, tant qu’elle reste légitime et qu’aucun projet n’a pris le relais."""
+    return next((q.objective for q in _pending(s, cx)
+                 if goal and q.goal == goal and q.project_trial and not q.project), "")
+
+
 @SELF.fact(c.AWAITED_PROJECTS, reads=_READS)
 def project_steps(s: SelfState, cx) -> tuple[int, ...]:
     return tuple(q.goal for q in _pending(s, cx) if q.goal and q.project_trial)
@@ -124,7 +130,9 @@ def inquired(s: SelfState, e, cx) -> SelfState:
             and a.attempt and a.attempt == d.attempt and d.about == a.about and d.expectation.ref):
         return s
     return _update(s, a, c.Inquiry(e.seq, d.topic, d.expectation.ref, d.voice, e.at + d.days * DAY,
-                                   project_trial=d.project_trial))
+                                   project_trial=d.project_trial,
+                                   objective=d.objective.ref if d.objective and d.objective.ref and d.project_trial
+                                   and d.objective.level == Sensitivity.NONE else ""))
 
 
 @SELF.reducer(goals_c.GOAL_OPENED)

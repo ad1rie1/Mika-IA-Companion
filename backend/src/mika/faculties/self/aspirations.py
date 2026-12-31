@@ -12,7 +12,9 @@ from mika.contracts import memory as memory_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
 from mika.faculties.self.faculty import SELF, SelfState
+from mika.faculties.self.records import Inner
 from mika.faculties.self.studies import Book
+from mika.faculties.self.writings import drawing
 from mika.kernel.clock import DAY
 from mika.kernel.events import Content
 from mika.kernel.language import quoted
@@ -31,6 +33,7 @@ OFFERED = 64
 class Direction(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     reprendre: int = Field(default=0, ge=0, description=phrase("self.inner.fields.revisit"))
+    parole: int = Field(default=0, ge=0, description=phrase("self.inner.fields.spoken"))
     bilan_projet: int = Field(default=0, ge=0, description=phrase("self.inner.fields.project_review"))
     ceder: int = Field(default=0, ge=0, description=phrase("self.inner.fields.donate"))
     relier: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list, max_length=2,
@@ -68,9 +71,17 @@ class Work:
     transfer: c.Transfer | None = None
 
 
-def private(text: str, names: list[str]) -> Content | None:
-    clean = " ".join(untagged(visible(text)).split())
-    if not any(ch.isalnum() for ch in clean) or mentions(clean, names):
+def private(text: str, names: list[str], *, layout: bool = False) -> Content | None:
+    raw = visible(text)
+    clean = untagged(raw)
+    if layout:
+        # Le nettoyage de la voix resserre les espaces. Ne restaurer que des blancs, jamais une balise.
+        if raw.split() == clean.split():
+            clean = raw
+        clean = "\n".join(line.rstrip() for line in clean.splitlines()).strip("\n")
+    else:
+        clean = " ".join(clean.split())
+    if not (any(ch.isalnum() for ch in clean) or layout and drawing(clean)) or mentions(" ".join(clean.split()), names):
         return None
     return Content.of(clean, level=int(Sensitivity.PERSONAL))
 
@@ -133,8 +144,11 @@ class Workshop:
     """Ce qui lui a réellement été montré. Les textes en clair ne vivent que le temps de l'appel."""
 
     full: bool = False
+    offered_message: int = 0
+    offer_day: int = 0
     lines: list[str] = field(default_factory=list)
     shown: dict[int, c.AspirationRef] = field(default_factory=dict)
+    resting: dict[int, c.AspirationRef] = field(default_factory=dict)
     aims: dict[int, str] = field(default_factory=dict)
     assessments: dict[int, str] = field(default_factory=dict)
     readings: dict[tuple[int, str, str], int] = field(default_factory=dict)
@@ -246,7 +260,13 @@ class Workshop:
         if not text or not self.sketches:
             return False
         words = f" {_words(text)} "
-        return any(f" {part} " in words for draft in self.sketches if (part := _words(draft)))
+        for draft in self.sketches:
+            if any(ch.isalnum() for ch in draft):
+                if (part := _words(draft)) and f" {part} " in words:
+                    return True
+            elif drawing(draft) and " ".join(draft.split()) in " ".join(text.split()):
+                return True
+        return False
 
     def distinct_assessments(self) -> bool:
         # Les textes effaçables sont comparés à la lecture, sans conserver d’empreinte au journal.
@@ -321,10 +341,18 @@ class Workshop:
         if not note or note.relier or note.ceder or not note.souvenirs or not set(note.souvenirs) <= personal:
             return Work()
         day = max(days.get(i, 0) for i in note.souvenirs)
-        prior = self.shown.get(note.reprendre)
+        if note.parole:
+            if (note.parole != self.offered_message or note.reprendre or note.abandonner or not note.question.strip()
+                    or not private(note.appui, names) or note.partage.strip()):
+                return Work()
+            day = self.offer_day
+        dormant = self.resting.get(note.reprendre)
+        prior = dormant or self.shown.get(note.reprendre)
+        if dormant and (self.full or note.abandonner or not note.question.strip() or note.partage.strip()):
+            return Work()
         if not prior and (note.reprendre or self.full or note.abandonner):
             return Work()
-        support = None
+        support = private(note.appui, names) if note.parole else None
         if prior and prior.paused and note.question.strip():
             support = private(note.appui, names)
             last = prior.experiences[-1]
@@ -337,7 +365,7 @@ class Workshop:
                 day = day or prior.aim.day
         if not day or (prior and day <= prior.aim.day and not note.abandonner):
             return Work()
-        meta = c.Aspiration(revisits=note.reprendre, day=day, days=note.jours, drop=note.abandonner,
+        meta = c.Aspiration(revisits=note.reprendre, day=day, days=note.jours, drop=note.abandonner, utterance=note.parole,
                              sources=tuple(dict.fromkeys(note.souvenirs)))
         if note.abandonner:
             return Work(meta)
@@ -350,7 +378,7 @@ class Workshop:
                 or (note.question.strip() and (not question or note.delai >= note.jours))):
             return Work()
         # Une piste neuve mûrit en privé avant toute tentative de partage. L'ouverture est toujours à réécrire.
-        sketch = private(note.ebauche, names) if prior else None
+        sketch = private(note.ebauche, names, layout=True) if prior else None
         opening = private(note.partage, names) if prior and not self.copied(note.partage) else None
         return Work(meta, aim, sketch, opening, question, note.delai, support)
 
@@ -430,6 +458,20 @@ def _invested(active: tuple[c.AspirationRef, ...], current: tuple[c.AspirationRe
     return tuple(changed)
 
 
+def resting(inner: Inner, now: int, keeper: str) -> tuple[c.AspirationRef, ...]:
+    """Une piste laissée en pause reste reconnaissable pendant un horizon de plus, sans droit de travail."""
+    if not keeper or inner.keeper != keeper:
+        return ()
+    return tuple(a for a in (*inner.aspirations, *inner.resting)
+                 if a.paused and not a.pending_review and not a.inquiry and not a.attempt
+                 and a.expires_at <= now < a.expires_at + a.aim.days * DAY)[:CAPACITY]
+
+
+@SELF.fact(c.RESTING_FOR)
+def _resting(s: SelfState, cx, person: str) -> tuple[c.AspirationRef, ...]:
+    return resting(s.inner, cx.now, person)
+
+
 def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
     d, inner = event.data, state.inner
     active = tuple(a for a in inner.aspirations if inner.keeper == d.keeper and a.active(event.at))
@@ -437,6 +479,10 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
     if d.transfer:
         return _invested(active, current, d, d.transfer)
     meta = d.aspiration
+    if meta and meta.utterance and (meta.utterance != inner.last_offer or d.keeper != inner.keeper
+            or meta.revisits or meta.drop or meta.parents or meta.project_review or d.opening
+            or not d.support or not d.support.ref or not d.question or not d.question.ref):
+        return current
     if meta and meta.project_review:
         # Relire ne doit acheter ni jour, ni essai, ni droit de partage supplémentaire.
         before = next((a for a in active if a.id == meta.revisits), None)
@@ -452,7 +498,11 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
         return current
     prior = next((a for a in current if a.id == meta.revisits), None)
     if meta.revisits and not prior:
-        return current
+        prior = next((a for a in resting(inner, event.at, d.keeper) if a.id == meta.revisits), None)
+        if (not prior or not d.support or not d.support.ref or not d.question or not d.question.ref
+                or meta.drop or d.opening or not _retains(prior, d)
+                or not any(i > prior.experiences[-1].id for i in meta.sources)):
+            return current
     others = tuple(a for a in current if a != prior)
     if meta.drop:
         return others
@@ -487,13 +537,20 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
 def _new_moment(state: SelfState, event, cx) -> SelfState:
     """Un signal pour relire, sans présumer du lien. Les droits et la date seront contrôlés sur le souvenir."""
     inner, d = state.inner, event.data
-    if (not inner.aspirations or not inner.keeper or not d.about == d.heard_by == d.told_by == (inner.keeper,)
+    if (not (inner.aspirations or inner.resting) or not inner.keeper
+            or not d.about == d.heard_by == d.told_by == (inner.keeper,)
             or d.lie or d.secret or d.internal_only or d.sensitivity >= Sensitivity.CONFIDENCE):
         return state
     pair = independent(tuple(a for a in inner.aspirations if a.active(event.at)))
-    active = tuple(replace(a, moment=event.seq) if a.active(event.at) and (a.awaiting_moment or pair) else a
-                   for a in inner.aspirations)
-    return replace(state, inner=replace(inner, aspirations=active)) if active != inner.aspirations else state
+    asleep = resting(inner, event.at, inner.keeper)
+
+    def signal(a: c.AspirationRef) -> c.AspirationRef:
+        if a in asleep or (a.active(event.at) and (a.awaiting_moment or pair)):
+            return replace(a, moment=event.seq)
+        return a
+
+    updated = replace(inner, aspirations=tuple(map(signal, inner.aspirations)), resting=tuple(map(signal, inner.resting)))
+    return replace(state, inner=updated) if updated != inner else state
 
 
 @SELF.fact(c.ASPIRATIONS_FOR)

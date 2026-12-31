@@ -258,6 +258,7 @@ class Aspiration(Payload):
     drop: bool = False
     parents: tuple[int, ...] = ()  # deux versions distinctes, sans les confondre avec une reprise
     project_review: int = Field(default=0, ge=0)
+    utterance: int = Field(default=0, ge=0)  # initiative remise, jamais une preuve de réalisation
 
     @model_validator(mode="after")
     def _grounded(self):
@@ -354,6 +355,7 @@ class Inquired(Payload):
     about: tuple[str, ...]
     days: int = Field(ge=1, le=90)
     project_trial: bool = False
+    objective: Content | None = None  # proposition autonome, jamais le motif privé
 
 
 class ExperimentResult(Payload):
@@ -564,7 +566,7 @@ EXPERIMENT_STARTED = event_type("self.experiment_started", OWNER, ExperimentStar
 COMPARED = event_type("self.compared", OWNER, Compared, public=True,
                       content=("first", "second", "finding", "assessment", "question"), subjects=("about",), authored=True)
 INQUIRED = event_type("self.inquired", OWNER, Inquired, public=True,
-                      content=("expectation",), subjects=("about",), authored=True)
+                      content=("expectation", "objective"), subjects=("about",), authored=True)
 STUDIED = event_type("self.studied", OWNER, Studied, public=True,
                      content=("expectation", "finding", "assessment", "question"), subjects=("about",), authored=True)
 PROJECT_REVIEWED = event_type("self.project_reviewed", OWNER, ProjectReviewed, public=True,
@@ -704,6 +706,7 @@ class Inquiry:
     project_trial: bool = False
     project: int = 0
     outcome: ProjectOutcome | None = None
+    objective: str = ""
 
     @property
     def ready(self) -> bool:
@@ -849,8 +852,11 @@ EXPERIMENT_BUDGET = FactKey("self.experiment_budget", type=int)
 #: Uniquement les clés des intérêts qu’elle veut creuser, sans raison privée ni identifiant d’aspiration.
 REQUESTED_TOPICS = FactKey("self.requested_topics", type=tuple, time_varying=True)
 PROJECT_TOPICS = FactKey("self.project_topics", type=tuple, time_varying=True)
+PROJECT_PROPOSAL = FactFamily("self.project_proposal", arg=int, type=str, time_varying=True)
 AWAITED_PROJECTS = FactKey("self.awaited_projects", type=tuple, time_varying=True)
 AWAITED_READINGS = FactKey("self.awaited_readings", type=tuple, time_varying=True)
+LAST_OFFER = FactKey("self.last_offer", type=int)
+RESTING_FOR = FactFamily("self.resting_for", arg=str, type=tuple, time_varying=True)
 ASPIRATIONS_FOR = FactFamily("self.aspirations_for", arg=str, type=tuple, time_varying=True)
 ASPIRATION_PROVENANCE = "aspiration:"
 

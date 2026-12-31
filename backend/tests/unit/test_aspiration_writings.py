@@ -178,3 +178,12 @@ async def test_a_missing_original_blocks_drafting_review_or_commit(when):
     db.content = forget
     calls, events = await run(Experiment(), frame, db, state, pair=REVISE, review=READ, seq=17)
     assert len(calls) == when - 1 and not events
+
+
+def test_a_dotted_path_has_a_shape_even_when_it_uses_one_symbol():
+    path = "· · ·\n      ·       ·\n     ·         ·"
+    left = "chemin\n        " + path
+    right = "chemin\n    ANCIEN\n    MOULIN"
+    spans = evidence(left, right, path, "ANCIEN\n    MOULIN")
+    assert spans and left[slice(*spans[0])] == path
+    assert not evidence(left, right, "·", "MOULIN")

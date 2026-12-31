@@ -103,10 +103,10 @@ def _inclination(s: SelfState, frame: Frame, row: RowView) -> Modulation:
     """Un seul arbitrage du vécu, même si un souvenir a nourri plusieurs envies et un essai."""
     inner = s.inner
     if (row.awaited or not is_identifiable(row.target)
-            or (agency_c.NOT_SPEAKING_UP | agency_c.INFORMS).intersection(row.reasons)):
+            or (agency_c.OWED | agency_c.INFORMS).intersection(row.reasons)):
         return Modulation()
     # La demande de l'interlocuteur n'ouvre aucun accès au récit intime de Mika.
-    voluntary = agency_c.voluntary_talk(row.reasons, row.subject)
+    voluntary = agency_c.spontaneous(row.reasons, row.subject)
     asked = frame.get(memory_c.PACE_FOR(row.target)) if voluntary else None
     if asked and asked.pace.pause:
         return Modulation(veto=agency_c.QUIET_REQUESTED)
@@ -114,6 +114,8 @@ def _inclination(s: SelfState, frame: Frame, row: RowView) -> Modulation:
         return Modulation()
     pace = asked.shift_at(frame.now) if asked else 0.0
     scale = min(1.0, row.evidence)
+    if agency_c.GREETS.intersection(row.reasons):
+        return Modulation(shift=pace * scale)
     audience = _audience(s, frame.get, row.target) if inner.trials or inner.motivations else None
     if not audience:
         return Modulation(shift=pace * scale)

@@ -175,7 +175,7 @@ class GoalOpened(Payload):
     musing: bool = False
     #: Une recherche documentaire, seulement tant qu'une lecture est attendue. Aucune raison privée.
     reading_only: bool = False
-    project_trial: bool = False  # examiner un projet local à partir du seul sujet public (ADR 0437)
+    project_trial: bool = False  # envisager un projet sur un sujet public (ADR 0437 et 0438)
     #: d'où vient ce qu'il sait — la filiation de la pensée d'où il est né (ce qu'on lui a confié, et comment) : y
     #: repenser ne le rend pas plus dicible (ADR 0097) ; ``None`` : rien de ce qu'elle sait, ou un journal d'avant
     lineage: Lineage | None = None
@@ -235,6 +235,13 @@ class GoalClosed(Payload):
     hypothesis: Content | None = None
     taste_change: str = ""
     preference: Content | None = None
+    worked: bool = False  # action attestée, y compris pendant la séance qui clôt le but
+
+    @property
+    def unsupported_block(self) -> bool:
+        """Un intérêt sans prise concrète. Un signal reçu, une demande ou une promesse ont déjà un objet."""
+        return (self.status == STUCK and self.origin == FROM_INTEREST and not self.worked and not self.readings
+                and self.authority == SELF and self.kind == EXPLORATION)
 
 
 GOAL_OPENED = event_type("goals.opened", OWNER, GoalOpened, public=True, content=("title", "details"),

@@ -854,6 +854,9 @@ async def start_project(args: StartArgs, ctx: Any) -> Any:
         await ctx.emit(entering(frame, pid))
         return phrase("projects.strand.created", id=pid) + phrase("projects.strand.on_demand")
     more = "" if asking else phrase("projects.tools.start.from_goal")
+    if local_trial:
+        # L’exploration vient de devenir ce projet. Aucun verdict ne peut plus être rendu à l’ancien but.
+        return ToolResult(ends=True, content=phrase("projects.tools.start.done", id=pid, more=more))
     if asked_by is None:
         return phrase("projects.tools.start.done", id=pid, more=more)
     return phrase("projects.tools.start.framing", id=pid) + more

@@ -14,6 +14,10 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 - Le décompte des initiatives sans réponse du fil privé ordinaire suit le même reçu que les attentes
   de la faculté d'attention (ADR 0424).
 
+- Un salut spontané respecte la cadence demandée. Après les premiers échanges, un tirage par présence
+  tient compte du rythme, des initiatives récentes et des réponses. Il répartit les occasions sur la
+  fenêtre d’arrivée. Les autres motifs gardent leur calendrier (ADR 0438).
+
 - Une annonce sans question ne compte pas comme initiative sans réponse. La limite des nouvelles
   d'apps reste indépendante du lien (`agency.intent`, ADR 0405).
 

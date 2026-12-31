@@ -46,6 +46,11 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
 
 ## Ce qui la fait entreprendre (ADR 0160)
 
+- Une recherche sur un intérêt demande un flux consultable ou des outils de recherche et de lecture
+  disponibles. Si elle reste bloquée sans travail attesté, le diagnostic reste local (ADR 0438).
+- Pour une aspiration, le sujet public peut être accompagné d’un objectif autonome filtré, cité pendant
+  la seule séance autorisée à envisager le projet. La question et l’attente restent privées. La suite
+  dépend du résultat effectif du projet et de sa relecture (ADR 0437 et 0438).
 - Quand Mika attend une nouvelle lecture, elle peut orienter un créneau de curiosité vers un intérêt
   disponible sans tiers (ADR 0429). Le tirage garde le repos du sujet, les plafonds et la priorité des
   autres engagements. La séance documentaire se limite au suivi du but et aux sources disponibles.

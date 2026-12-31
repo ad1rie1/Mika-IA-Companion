@@ -174,7 +174,7 @@ def _goal_closed(s: SelfState, e, cx) -> SelfState:
     elif d.status == goals_c.ACHIEVED:
         # l'effort ne compte que s'il a été prouvé pendant ses séances (un but clos à la main n'en a pas)
         s = _deed(_achieved(s, key, e.at, False, cx), Deed(e.at, DONE, title, d.owner or "", **who))
-    elif d.status == goals_c.STUCK:
+    elif d.status == goals_c.STUCK and not d.unsupported_block:
         p = params(cx.params)
         s = _deed(_knock(s, p.stuck_knock, e.at, p, STUCK), Deed(e.at, BLOCKED, title, d.owner or "", **who))
     # une rêverie qui s'efface, une réflexion sans suite : ce n'est pas un acte

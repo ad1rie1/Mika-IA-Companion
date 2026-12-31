@@ -14,6 +14,7 @@ from mika.contracts import identity as identity_c
 from mika.contracts import memory as c
 from mika.contracts import needs as needs_c
 from mika.contracts import runtime as rt
+from mika.contracts import social as social_c
 from mika.faculties.memory import faculty, recall
 from mika.faculties.memory.extraction import XRetour
 from mika.faculties.memory.faculty import MemoryState
@@ -101,6 +102,10 @@ def test_pause_expires_without_extending_the_earlier_request_or_silencing_obliga
     assert not before.predicate(visit)
     assert not _initiative_sources(visit, ()).predicate(visit)
     assert visit.choice().veto == visit.choice(reason=goals_c.DISCOVERY, subject="goal:9").veto == agency_c.QUIET_REQUESTED
+    visit.episode.attrs["reason"] = social_c.GREETING
+    assert visit.choice(reason=social_c.GREETING).veto == agency_c.QUIET_REQUESTED
+    assert not _initiative_sources(visit, ()).predicate(visit)
+    visit.episode.attrs["reason"] = SOCIAL
     for reason in agency_c.OWED | agency_c.INFORMS:
         assert visit.choice(reason=reason) == Modulation()
     visit.now += HOUR

@@ -282,3 +282,29 @@ def test_from_a_real_reading_to_a_private_aspiration_then_replay_and_erasure(tmp
             await kernel.stop()
 
     run_virtual(clock, scenario)
+
+
+async def test_two_visual_answers_keep_their_layout_even_with_an_unused_expectation():
+    frame, db, state = await ready()
+    x = "      maison\n        │\n  parc──○──gare\n        │\n      rivière"
+    y = x.replace("──gare", "   gare")
+    calls, (data,) = await run(Experiment(), frame, db, state,
+                               pair=dict(a=x, b=y, attente="Comment rendre une absence perceptible ?"),
+                               review=REVIEW | dict(extrait_a="parc──○──gare", extrait_b="parc──○   gare"))
+    assert [r.tools[0].name for r in calls] == ["choose_experiment", "compare_pair"]
+    assert x in calls[1].messages[0].content and y in calls[1].messages[0].content
+    assert (data.first.text, data.second.text) == (x, y)
+    assert data.passages[0][0] == x.index("parc")
+
+
+async def test_symbol_only_drawings_are_read_as_shown_but_indexed_in_the_original():
+    x, y = "  │\n  ├───○\n  │", "  │\n  └───△\n  │"
+    frame, db, state = await ready()
+    calls, (data,) = await run(Experiment(), frame, db, state, pair=dict(a=x, b=y),
+                               review=REVIEW | dict(extrait_a="│\n  ├—○", extrait_b="│\n  └—△"))
+    assert "├—○" in calls[1].messages[0].content and "├───○" not in calls[1].messages[0].content
+    assert x[slice(*data.passages[0])] == "│\n  ├───○"
+    assert y[slice(*data.passages[1])] == "│\n  └───△"
+    frame, db, state = await ready()
+    calls, events = await run(Experiment(), frame, db, state, pair=dict(a=x, b=x.replace("───", "────")))
+    assert len(calls) == 1 and not events

@@ -124,10 +124,10 @@ suspend la préférence précédente sans prolonger sa durée (ADR 0421).
 
 ## Ses aspirations (ADR 0417)
 
-Dans `faculties/self/aspirations.py`, une aspiration est un fil libre. Elle naît d’un moment récent à deux
-et peut changer de forme ou s’éteindre. Pour la faire avancer, la voix doit reprendre une version
-effectivement relue et citer une expérience d’un jour local ultérieur. Une ébauche privée peut se construire
-au fil des reprises. Un abandon explicite termine le fil. L’absence de proposition le laisse vieillir.
+Dans `faculties/self/aspirations.py`, un moment à deux ou une initiative privée remise et reliée à un
+souvenir peut inspirer une aspiration libre (ADR 0438). Une reprise demande une version relue et une
+expérience d’un jour local ultérieur. Une piste en pause peut être reconnue encore un horizon après
+expiration, sans travail ni partage. Un abandon explicite termine le fil.
 Le récit hérite des personnes et des restrictions des travaux relus. Au-delà du budget de sources,
 il les laisse de côté. Le retrait d’une source atteint toutes les reprises qui en dépendent.
 
@@ -181,7 +181,7 @@ L’essai reste local. Un abandon ferme le fil.
 Le second appel distingue ce que Mika retire de l’essai et ce qui motive son choix (ADR 0430).
 Une limite observée peut suffire à changer de question ou à s’arrêter sans conclure. Avant le choix de
 l’essai suivant, elle retrouve les questions, méthodes, impressions éventuelles et bilans récents de ce fil.
-Une reprise nourrie par un autre jour vécu conserve cette matière. Les anciens journaux sans bilan restent lisibles.
+La reprise conserve ces éléments. Une proposition de projet suit les précautions de l’ADR 0438.
 
 Les bilans et impressions peuvent alimenter le récit intime sans attendre de nouveau message. Plusieurs
 essais peuvent avoir eu lieu entre deux récits. Seuls ceux présentés comptent comme relus.

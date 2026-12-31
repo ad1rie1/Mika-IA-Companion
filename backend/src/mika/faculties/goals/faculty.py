@@ -443,7 +443,7 @@ def curious_today(s: GoalsState, day: str, local_date: Any) -> int:
 #: v9 : refus de partager une découverte conservé à la clôture (ADR 0418).
 #: v10 : séparation entre parole et prise en charge par le canal (ADR 0419).
 GOALS = Faculty("goals", state=GoalsState, init=lambda p: GoalsState(), params=GoalsParams, derive=derive,
-                state_version=14,  # exploration en vue d’un projet personnel local (ADR 0437)
+                state_version=15,  # exploration empêchée sans travail attesté (ADR 0438)
                 # les réglages des projets, quand ils étaient des buts (ADR 0031) : d'anciens journaux les portent
                 retired_params=("project_spacing_us", "project_steps", "project_evidence"))
 GOALS.declare(*c.ALL)
@@ -1029,7 +1029,7 @@ def _closed(s: GoalsState, e, cx) -> GoalsState:
     if g is None or g.status in c.CLOSED_STATUSES:
         return s
     g = replace(g, status=d.status, closed_at=e.at, notable=d.notable, paused_at=0, readings=(),
-                shareable=not (g.reading_only or g.project_trial) and d.readings != (),
+                shareable=not (g.reading_only or g.project_trial or d.unsupported_block) and d.readings != (),
                 result_ref=d.result.ref or "" if d.result is not None else "")
     s = _set(s, g)
     if g.source:
@@ -1137,7 +1137,7 @@ def _closed_felt(e, cx) -> Appraisal | None:
     elle-même ordinaire) ne fait rien de particulier : la fierté vient de ce qui
     compte (ADR 0366)."""
     d = e.data
-    if d.kind == c.REMINDER:
+    if d.kind == c.REMINDER or d.unsupported_block:
         return None
     if d.status == c.ACHIEVED and d.reason == c.MUSED:
         return Appraisal(Emotion.DREAMY, 0.2, reason=causes.DAYDREAM)

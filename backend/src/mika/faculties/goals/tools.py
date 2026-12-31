@@ -149,19 +149,20 @@ def title_of(ctx: Any, g: Goal) -> Content:
 
 
 def closing(ctx: Any, g: Goal, status: str, *, result: str | None = None, notable: float = 0.0,
-            reason: str = "", report: ReportArgs | None = None) -> Any:
+            reason: str = "", report: ReportArgs | None = None, worked: bool = False) -> Any:
     notes = {}
     if status == c.ACHIEVED and report is not None:
         # Une note mal formée a été écartée. Seule l'absence de note autorise un simple résumé.
         if report.evolution is not None or "evolution" not in report.model_fields_set:
             notes = outcome(g, ctx, report.evolution, result or "")
-    # Seul un bilan peut être refusé. Un arrêt sans bilan laisse la trace de la démarche
-    # (ADR 0422), sans résultat ni motif à raconter. Une note privée ou illisible reste écartée.
+    # Une démarche interrompue garde son titre si elle a laissé une trace de travail (ADR 0422 et 0438).
+    # Une note privée ou illisible reste écartée.
     submitted = report is not None and "evolution" in report.model_fields_set
     if not notes and g.origin == c.FROM_INTEREST and not musing(g) and (status == c.ACHIEVED or submitted):
         notes = {"readings": ()}
     return c.GOAL_CLOSED.draft(
         goal=g.id, status=status, kind=g.kind, authority=g.authority, title=title_of(ctx, g),
+        worked=worked or bool(g.evidence or g.readings),
         result=Content.of(result, level=g.sensitivity) if result else None, notable=notable, reason=reason[:300],
         source=g.source, owner=g.owner, about=g.about, sensitivity=g.sensitivity, origin=g.origin,
         **notes)
@@ -217,12 +218,12 @@ async def report_step(args: ReportArgs, ctx: Any) -> Any:
         wait_for=g.owner if args.verdict == c.WAIT and args.until_they_answer and g.owner else None)]
     if proven:
         drafts.append(closing(ctx, g, c.ACHIEVED, result=args.summary.strip(), notable=args.notable,
-                              reason=c.MUSED if musing(g) else "", report=args))
+                              reason=c.MUSED if musing(g) else "", report=args, worked=True))
     elif args.verdict == c.BLOCKED and by_reflecting(g):
         # rêvasser, repenser à ce qu'on lui a confié : ça ne se rate pas — elle en reste là, sans « je bloque »
         drafts.append(closing(ctx, g, c.ABANDONED, reason=c.DISSIPATED if musing(g) else c.LET_GO))
     elif args.verdict == c.BLOCKED:
-        drafts.append(closing(ctx, g, c.STUCK, reason=args.summary, report=args))
+        drafts.append(closing(ctx, g, c.STUCK, reason=args.summary, report=args, worked=bool(worked)))
     await ctx.emit(*drafts)
     if proven:
         left = [t.id for t in g.tasks if t.status not in (c.TASK_DONE,)]
@@ -338,7 +339,7 @@ async def goal_drop(args: DropArgs, ctx: Any) -> Any:
     if g.authority == c.USER:
         return ToolResult(ok=False, content=phrase("goals.tools.drop.confided"))
     await ctx.emit(closing(ctx, g, c.ABANDONED, reason=args.why))
-    return phrase("goals.tools.drop.done")
+    return ToolResult(ends=True, content=phrase("goals.tools.drop.done")) if g.project_trial else phrase("goals.tools.drop.done")
 
 
 # ── En conversation ───────────────────────────────────────────────────────

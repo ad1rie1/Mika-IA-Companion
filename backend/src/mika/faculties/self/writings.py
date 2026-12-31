@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import unicodedata
+from difflib import SequenceMatcher
+
 from mika.contracts import self_ as c
 from mika.kernel.language import quoted
 from mika.kernel.prompt import neutral
 from mika.vocab.phrasebook import phrase
+from mika.vocab.words import same_words
 
 type Span = tuple[int, int]
 
@@ -25,9 +29,26 @@ def menu(a: c.AspirationRef, texts: dict[str, str]) -> tuple[tuple[c.Writing, ..
     return tuple(available.values()), lines
 
 
+def drawing(text: str) -> bool:
+    """Un dessin sans lettres peut tout de même porter des repères distinctifs sur plusieurs lignes."""
+    rows = {line.rstrip() for line in text.splitlines() if line.strip()}
+    return len(rows) > 1 and any(unicodedata.category(ch)[0] in "PS" for ch in text)
+
+
+def equivalent(x: str, y: str) -> bool:
+    """Pour un plan ou un texte composé, les lignes, les alignements et les symboles portent du sens."""
+    if neutral(x) == neutral(y):
+        return True
+    if not same_words(x, y):
+        return False
+    if any(ch == "\n" or unicodedata.category(ch).startswith("S") for ch in x + y):
+        return x.casefold() == y.casefold()
+    return True
+
+
 def _unique(piece: str, quote: str) -> Span | None:
     start = piece.find(quote)
-    if start < 0 or start != piece.rfind(quote) or not any(ch.isalnum() for ch in quote) or quote not in neutral(piece):
+    if start < 0 or start != piece.rfind(quote) or not (any(ch.isalnum() for ch in quote) or drawing(quote)):
         return None
     return start, start + len(quote)
 
@@ -38,7 +59,7 @@ def _distinct(piece: str, other: str, span: Span) -> bool:
             or other.endswith(piece) and span[0] == 0)
 
 
-def evidence(x: str, y: str, first: str, second: str) -> tuple[Span, Span] | None:
+def _shown_evidence(x: str, y: str, first: str, second: str) -> tuple[Span, Span] | None:
     """Deux passages propres à leur version, ou deux passages qui ont échangé leurs places."""
     first, second = first.strip(), second.strip()
     left, right = _unique(x, first), _unique(y, second)
@@ -53,3 +74,32 @@ def evidence(x: str, y: str, first: str, second: str) -> tuple[Span, Span] | Non
             or second_in_x[1] <= left[0] and first_in_y[1] <= right[0]):
         return left, right
     return None
+
+
+def _original(piece: str, shown: str, span: Span) -> Span | None:
+    """Retrouver les bornes exactes dans la pièce quand la citation a resserré un trait de dessin."""
+    if piece == shown:
+        return span
+    bounds = {}
+    for kind, a, b, i, j in SequenceMatcher(None, piece, shown, autojunk=False).get_opcodes():
+        bounds[i], bounds[j] = a, b
+        if kind == "equal":
+            for k in span:
+                if i < k < j:
+                    bounds[k] = a + k - i
+    left, right = span
+    if left not in bounds or right not in bounds:
+        return None
+    original = bounds[left], bounds[right]
+    if neutral(piece[slice(*original)]) != shown[left:right]:
+        return None
+    return original
+
+
+def evidence(x: str, y: str, first: str, second: str) -> tuple[Span, Span] | None:
+    """Seul compte ce que Mika a pu voir. Les positions conservées désignent les originaux effaçables."""
+    a, b = neutral(x), neutral(y)
+    if a == b or not (spans := _shown_evidence(a, b, first, second)):
+        return None
+    left, right = _original(x, a, spans[0]), _original(y, b, spans[1])
+    return (left, right) if left and right else None
