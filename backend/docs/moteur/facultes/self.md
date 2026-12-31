@@ -153,11 +153,12 @@ nourrie, l’intuition expire au plus tard à la première des deux échéances 
 
 ## Ses essais privés (ADR 0426 et 0428)
 
-Dans `faculties/self/experiments.py`, une aspiration peut porter une question que Mika souhaite explorer
-seule. Elle choisit le délai et la question. À l’échéance, éveillée et sans message à traiter, elle peut écrire
-deux variantes. Un autre appel les compare et doit retrouver un passage propre à chacune. Aucun outil
-d’action, aucune réception supposée. La comparaison établit qu’elle a écrit ces textes. Elle ne démontre
-ni leur valeur ni la justesse de son interprétation.
+Dans `faculties/self/experiments.py`, Mika choisit une question et un délai. Éveillée et disponible,
+elle peut écrire deux variantes ou retravailler un écrit privé de ce fil (ADR 0436). Elle retrouve
+son ébauche, ses écrits récents de cette version et le texte qu’elle a choisi de garder, même après
+une reprise. Le moteur fournit l’original exact. Un second appel compare les deux textes sur pièces.
+Mika peut préférer l’ancien, garder le nouveau ou libérer son choix. Les écrits restent privés.
+La comparaison ne prouve ni leur valeur ni leur réception.
 
 Quand un intérêt apporte un article ou une page admissible, le même premier appel peut choisir une
 relecture locale et formuler une attente. Seuls les titres sont proposés, à tour de rôle entre

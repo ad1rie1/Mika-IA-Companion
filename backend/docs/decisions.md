@@ -163,7 +163,7 @@
 - 0412 — Retrouver la bonne occasion
 - 0413 — Éprouver sa manière de prendre des nouvelles
 - 0414 — Confronter un essai à la situation
-- 0415 — Garder le fil des essais personnels
+- 0415 — Suivi des essais
 - 0416 — Des envies qui évoluent
 - 0417 — Aspirations libres
 - 0418 — Ce qui pèse dans une initiative
@@ -183,6 +183,7 @@
 - 0433 — Révisions et bilans
 - 0434 — Première lecture
 - 0435 — Arbitrage des essais
+- 0436 — Réécriture
 
 ## Buts et projets
 

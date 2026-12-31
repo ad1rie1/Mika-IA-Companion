@@ -1,0 +1,55 @@
+"""Les écrits accessibles à l’atelier et les preuves d’une différence à la relecture (ADR 0436)."""
+
+from __future__ import annotations
+
+from mika.contracts import self_ as c
+from mika.kernel.language import quoted
+from mika.kernel.prompt import neutral
+from mika.vocab.phrasebook import phrase
+
+type Span = tuple[int, int]
+
+
+def menu(a: c.AspirationRef, texts: dict[str, str]) -> tuple[tuple[c.Writing, ...], list[str]]:
+    """Numéros locaux au premier appel. Un témoin recopié à l’identique n’occupe qu’une place."""
+    available = {}
+    for w in a.writings:
+        available.setdefault(texts[w.ref], w)
+    lines = []
+    for i, (text, w) in enumerate(available.items(), 1):
+        shown = quoted(neutral(text))
+        if w == a.kept:
+            lines.append(phrase("self.experiment.kept", index=i, version=w.version, text=shown))
+        else:
+            lines.append(phrase("self.experiment.writing", index=i, version=w.version, text=shown))
+    return tuple(available.values()), lines
+
+
+def _unique(piece: str, quote: str) -> Span | None:
+    start = piece.find(quote)
+    if start < 0 or start != piece.rfind(quote) or not any(ch.isalnum() for ch in quote) or quote not in neutral(piece):
+        return None
+    return start, start + len(quote)
+
+
+def _distinct(piece: str, other: str, span: Span) -> bool:
+    # Du côté court, le seul indice d'un ajout au bord est la limite d'origine.
+    return (piece[slice(*span)] not in other or other.startswith(piece) and span[1] == len(piece)
+            or other.endswith(piece) and span[0] == 0)
+
+
+def evidence(x: str, y: str, first: str, second: str) -> tuple[Span, Span] | None:
+    """Deux passages propres à leur version, ou deux passages qui ont échangé leurs places."""
+    first, second = first.strip(), second.strip()
+    left, right = _unique(x, first), _unique(y, second)
+    if not left or not right:
+        return None
+    if _distinct(x, y, left) and _distinct(y, x, right):
+        return left, right
+    # Une inversion est vérifiable sans mot nouveau. On exige quatre positions uniques, sans chevauchement.
+    first_in_y, second_in_x = _unique(y, first), _unique(x, second)
+    if first_in_y and second_in_x and (
+            left[1] <= second_in_x[0] and right[1] <= first_in_y[0]
+            or second_in_x[1] <= left[0] and first_in_y[1] <= right[0]):
+        return left, right
+    return None

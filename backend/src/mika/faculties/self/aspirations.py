@@ -146,6 +146,8 @@ class Workshop:
         self.lines.extend(phrase("self.inner.after_aim", id=item, aim=a.id) for item in replies)
 
     def reflect(self, a: c.AspirationRef, texts: dict[str, str]) -> None:
+        if a.kept:
+            self.sketches.append(texts[a.kept.ref])
         if a.paused:
             self.lines.append(phrase("self.inner.paused", text=quoted(neutral(texts[a.experiences[-1].question]))))
         if a.inspiration:
@@ -181,6 +183,8 @@ class Workshop:
                 if prior != a.id:
                     self.lines.append(phrase("self.inner.same_observation", id=prior))
                     continue
+            if isinstance(result, c.Comparison) and result.version > 1:
+                self.lines.append(phrase("self.inner.reworked", before=result.version - 1, after=result.version))
             if result.finding:
                 finding = quoted(neutral(texts[result.finding]))
                 if isinstance(result, c.Study):
@@ -433,7 +437,7 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
         id=event.seq, ref=d.aim.ref, sketch=sketch, opening=opening, at=event.at, aim=meta,
         lineage=d.lineage, about=d.about, roots=roots, previous=history,
         question=question, due=event.at + d.delay * DAY if question else 0,
-        experiences=prior.experiences if prior else (),
+        experiences=prior.experiences if prior else (), kept=prior.kept if prior else None,
         documents=tuple(row for row in prior.documents if row[0] in history) if prior else (),
         support=d.support.ref if not meta.parents and d.support and d.support.ref else "",
         inspiration=inspiration,

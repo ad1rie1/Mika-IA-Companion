@@ -195,7 +195,9 @@ def test_the_private_reason_never_reaches_a_real_step_and_only_its_new_reading_r
             if redirect:
                 assert limit not in choices[0]
                 for text in (before, after):
-                    assert limit in text and follow in text and FIRST not in text and SECOND not in text
+                    assert limit in text and follow in text
+                assert FIRST in before and SECOND in before
+                assert FIRST not in after and SECOND not in after
             assert TOPIC in before and QUOTE not in before and HOPE in after and TEXT in after
             assert any(FINDING in p and QUOTE not in p and HOPE not in p for n, p in calls if n == "record_story")
             latest, = saved.aspirations
@@ -256,6 +258,7 @@ async def test_only_topics_already_available_to_the_curiosity_draw_can_be_select
 
 
 @pytest.mark.parametrize("change", [dict(query=QUESTION), dict(recherche=2), dict(lecture=1), dict(a=SKETCH),
+                                    dict(reprendre=1),
                                     dict(attente="  "), dict(patience=0), dict(patience=91)])
 async def test_a_request_needs_one_existing_topic_and_a_private_expectation(monkeypatch, change):
     frame, db, state = await ready()

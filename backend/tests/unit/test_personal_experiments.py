@@ -227,8 +227,10 @@ async def test_absent_sources_or_expiry_prevent_even_the_first_call():
     assert Experiment().next_due(state, frame, None) is None
 
 
+@pytest.mark.parametrize("revise", [False, True])
 @pytest.mark.parametrize("withdraw", [False, True])
-def test_real_scheduler_replay_forgetting_and_withdrawal_during_review(tmp_path, withdraw):
+def test_real_scheduler_replay_forgetting_and_withdrawal_during_review(tmp_path, withdraw, revise):
+    rewrite = "Le bruit du balai. Puis une miette qui roule."
     who, moments, calls = "user_1", [], []
     started, release = asyncio.Event(), asyncio.Event()
 
@@ -237,15 +239,23 @@ def test_real_scheduler_replay_forgetting_and_withdrawal_during_review(tmp_path,
             return LLMResponse("[SILENCE]")
         name = req.tools[0].name
         calls.append(name)
+        prompt = req.messages[0].content
         if name == "make_pair":
+            if revise and NEXT in prompt:
+                assert SECOND in prompt
+                return response(name, dict(reprendre=1, b=rewrite))
             return response(name, PAIR)
         if name == "compare_pair":
+            if revise and rewrite not in prompt:
+                return response(name, REVIEW | dict(garder="b", suite=NEXT))
             started.set()
             await release.wait()
+            if revise:
+                assert SECOND in prompt and FIRST not in prompt
+                return response(name, REVIEW | dict(extrait_a="miettes durcies", extrait_b="qui roule", garder="b"))
             return response(name, REVIEW)
-        prompt = req.messages[0].content
         if FINDING in prompt:
-            assert FIRST not in prompt and SECOND not in prompt
+            assert FIRST not in prompt and SECOND not in prompt and rewrite not in prompt
             return response(name, dict(recit="Je découvre mon goût pour les fins ouvertes."))
         return response(name, dict(recit="Je cherche encore.", aspiration=idea(moments[0], question=QUESTION)))
 
@@ -261,22 +271,29 @@ def test_real_scheduler_replay_forgetting_and_withdrawal_during_review(tmp_path,
                                         importance=0.8, heard_by=(who,), about=(who,), told_by=(who,))
             result = await mind.append([draft], emitter="memory", correlation="vécu", origin=Origin.GENESIS)
             moments.extend(result.seqs)
-            await asyncio.wait_for(started.wait(), 2 * DAY / US)
+            await asyncio.wait_for(started.wait(), (2 + int(revise)) * DAY / US)
             a, = mind.frame().get(c.ASPIRATIONS_FOR(who))
-            refs = [a.ref, a.question]
+            refs = list(a.private_refs())
             if withdraw:
                 await mind.append([mc.RETRACTED.draft(item=moments[0])], emitter="memory", correlation="démenti",
                                   origin=Origin.GENESIS)
             release.set()
             await asyncio.sleep(3 * HOUR / US)
-            assert calls.count("make_pair") == calls.count("compare_pair") == 1
+            assert calls.count("make_pair") == calls.count("compare_pair") == 1 + int(revise)
             assert not mind.store.latest([rt.PROCESS_FAILED.name], 1)
             saved = mind.frame().state("self").inner
             if withdraw:
-                assert not saved.aspirations and not mind.store.latest([c.COMPARED.name], 1)
+                assert not saved.aspirations
+                assert len(mind.store.latest([c.COMPARED.name], 2)) == int(revise)
             else:
                 work, = saved.aspirations
                 refs.extend(work.comparison.private_refs())
+                if revise:
+                    original, revision = work.experiences
+                    assert original.second == revision.first
+                    assert work.kept == c.Writing(revision.second, 2)
+                    assert mind.store.content(refs)[work.kept.ref] == rewrite
+                    assert all(rewrite not in e.data for e in mind.store.read())
                 assert mind.store.content([saved.text_ref])[saved.text_ref] == "Je découvre mon goût pour les fins ouvertes."
                 assert set(mind.store.content(refs).values()) >= {QUESTION, FIRST, SECOND, FINDING, ASSESSMENT}
                 assert all(t not in e.data for e in mind.store.read() for t in (QUESTION, FIRST, SECOND, FINDING, ASSESSMENT))

@@ -367,10 +367,16 @@ class ExperimentResult(Payload):
     about: tuple[str, ...]
 
 
+Retention = Literal["", "a", "b", "aucune"]
+
+
 class Compared(ExperimentResult):
     """Deux productions privées et la relecture qui les confronte (ADR 0426)."""
 
-    first: Content
+    # En cas de reprise, A est une référence de ce fil, jamais une copie du texte (ADR 0436).
+    first: Content | None = None
+    original_ref: str = ""
+    keep: Retention = ""
     second: Content
     passages: tuple[tuple[int, int], tuple[int, int]]
 
@@ -596,6 +602,12 @@ MOTIVATION_PROVENANCE = "motivation:"
 
 
 @dataclass(frozen=True, slots=True)
+class Writing:
+    ref: str
+    version: int = 1
+
+
+@dataclass(frozen=True, slots=True)
 class Comparison:
     id: int
     first: str
@@ -604,6 +616,11 @@ class Comparison:
     finding: str
     assessment: str
     pending: bool = True
+    version: int = 1  # profondeur de B dans cette branche, 1 pour deux écrits neufs
+
+    @property
+    def writings(self) -> tuple[Writing, Writing]:
+        return Writing(self.first, max(1, self.version - 1)), Writing(self.second, self.version)
 
     def private_refs(self) -> tuple[str, ...]:
         return tuple(r for r in (self.first, self.second, self.question, self.finding, self.assessment) if r)
@@ -681,6 +698,19 @@ class AspirationRef:
     investment: str = ""  # motif effaçable du dernier arbitrage
     funded_question: str = ""  # seule cette question a obtenu l’essai local
 
+    kept: Writing | None = None  # seul écrit choisi pour survivre à la fenêtre des essais
+
+    @property
+    def writings(self) -> tuple[Writing, ...]:
+        """Le choix durable, puis les productions récentes de cette version et son ébauche."""
+        options = [self.kept] if self.kept else []
+        for result in self.experiences:
+            if isinstance(result, Comparison) and result.id > self.id:
+                options.extend(result.writings)
+        if self.sketch:
+            options.append(Writing(self.sketch))
+        return tuple(dict.fromkeys(options))
+
     def limit(self, budget: int) -> int:
         """Les transferts ne réactivent jamais un atelier désactivé."""
         return max(0, budget + self.balance) if budget else 0
@@ -751,7 +781,9 @@ class AspirationRef:
             refs = (*refs, self.inquiry.expectation)
             if self.inquiry.question:
                 refs = (*refs, self.inquiry.question)
-        return (*refs, *(r for result in self.experiences for r in result.private_refs()))
+        if self.kept:
+            refs = (*refs, self.kept.ref)
+        return tuple(dict.fromkeys((*refs, *(r for result in self.experiences for r in result.private_refs()))))
 
     def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],
                 presumed: Callable[[str], str]) -> bool:
