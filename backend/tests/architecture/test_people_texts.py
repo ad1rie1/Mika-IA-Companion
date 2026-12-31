@@ -45,6 +45,9 @@ PLAIN = {
     "identity.name_dismissed": {"name": "une clé de personne connue de nom (``name:alice``, celle de la mémoire)",
                                 "person": "une clé de personne", "by": "qui (code)"},
     "identity.expired": {"handle": "une adresse (une clé)", "person": "une clé de personne"},
+    "social.history_revised": {
+        "person": "une clé de personne", "call_id": "un identifiant d'appel", "model": "un nom de modèle",
+    },
     "social.profile_revised": {
         "person": "une clé de personne", "call_id": "un identifiant d'appel", "model": "un nom de modèle",
         "legacy_tone": "héritage : avant la version 2, le ton était en clair",
@@ -110,6 +113,8 @@ def test_the_profile_and_the_ledger_keep_their_words_apart():
     """Les deux trous de l'audit (MEM-6, CON-12) : rangés à part, et sujets à l'oubli."""
     registry = Registry([RUNTIME, *faculties()])
     profile = registry.events.get("social.profile_revised")
+    history = registry.events.get("social.history_revised")
+    assert history.content_fields == {"thought"} and history.subject_fields == {"person"}
     evidence = registry.events.get("identity.evidence")
     assert {"summary", "tone", "interests", "sensitive", "recurring"} <= profile.content_fields
     assert {"name", "note"} <= evidence.content_fields

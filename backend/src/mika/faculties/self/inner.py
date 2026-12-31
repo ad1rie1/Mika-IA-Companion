@@ -73,7 +73,7 @@ from mika.ports.llm import LLMRequest, LLMResponse, Message, ToolDecl
 from mika.vocab import affect as A
 from mika.vocab.circadian import day_fr
 from mika.vocab.episodes import Kind
-from mika.vocab.knowledge import Known, knowns, lineage_of
+from mika.vocab.knowledge import Known, knowns
 from mika.vocab.lineage import Lineage, Restriction, confided, merged, subjects
 from mika.vocab.people import mentions
 from mika.vocab.phrasebook import phrase
@@ -285,7 +285,7 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, keeper: str) -
     active = tuple(a for a in s.inner.aspirations if a.active(frame.now))
     if s.inner.keeper == keeper and (independent(active) or any(a.awaiting_moment for a in active)
                                      or resting(s.inner, frame.now, keeper)):
-        recent = strongest((k for k in whole if s.inner.at < k.born_at <= frame.now and _personal(k, keeper)), 1)
+        recent = strongest((k for k in whole if s.inner.at < k.born_at <= frame.now and memory_c.personal_episode(k, keeper)), 1)
         if recent and recent[0] not in told:
             told = strongest([*told[:-1], *recent], p.narrative_max_souvenirs)
     brief, through = lived_through(frame, [(k, gist) for k, gist in lived if not mine(k)])
@@ -296,7 +296,7 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, keeper: str) -
     feedback = frame.get(memory_c.FEEDBACK_TO(keeper))
     inner = s.inner if s.inner.keeper == keeper else Inner()
     if (inner.last_offer and not inner.stale and not inner.masked and inner.lineage
-            and shared_with(inner.lineage, keeper, frame) and not any(_personal(k, keeper) for k in told)):
+            and shared_with(inner.lineage, keeper, frame) and not any(memory_c.personal_episode(k, keeper) for k in told)):
         eligible = recovered_personal(set(inner.sources), told, keeper, store)
         told.extend(strongest(eligible, 1))
     # Une reprise tardive peut éclairer un souvenir déjà relu, sorti depuis de la fenêtre ordinaire.
@@ -323,13 +323,6 @@ def _unseen(f: memory_c.ReactionRef, inner: Inner) -> bool:
     return f.entry > inner.feedback_through or f.entry in inner.pending_feedback
 
 
-def _personal(k: Known, keeper: str) -> bool:
-    return (k.kind == memory_c.EPISODE_MEMORY and k.origin != memory_c.LIED and k.status == memory_c.ACTIVE_STATUS
-            and k.about == k.heard_by == k.told_by == (keeper,) and not k.secret
-            and k.sensitivity < Sensitivity.CONFIDENCE
-            and k.lineage == lineage_of(k.id, k.about, k.sensitivity, told_by=k.told_by, heard_by=k.heard_by))
-
-
 def recovered_personal(ids: set[int], told: Sequence[Known], keeper: str, store: Any) -> list[Known]:
     """Seulement les sources déjà connues, relues avec leurs droits actuels."""
     missing = ids - {k.id for k in told}
@@ -337,7 +330,7 @@ def recovered_personal(ids: set[int], told: Sequence[Known], keeper: str, store:
         return []
     v = memory_c.KNOWLEDGE
     rows = store.query_mind(memory_c.select_known().where(v.c.id.in_(sorted(missing))).order_by(v.c.id))
-    return [k for k in knowns(rows, memory_c.KNOWN_COLUMNS) if _personal(k, keeper)]
+    return [k for k in knowns(rows, memory_c.KNOWN_COLUMNS) if memory_c.personal_episode(k, keeper)]
 
 
 def _observation(f: memory_c.ReactionRef, text: str, inner: Inner) -> Observation:
@@ -349,7 +342,7 @@ def _observation(f: memory_c.ReactionRef, text: str, inner: Inner) -> Observatio
 def _observations(told: Sequence[Known], keeper: str, feedback: Sequence[memory_c.ReactionRef], store: Any,
                   inner: Inner) -> tuple[list[Observation], tuple[int, ...]]:
     """D'abord le retour d'une intervention qui a vu un essai, puis deux souvenirs distincts au total."""
-    allowed = {k.id for k in told if _personal(k, keeper)}
+    allowed = {k.id for k in told if memory_c.personal_episode(k, keeper)}
     notes = [f for f in feedback if f.item in allowed]
     texts = store.content([f.ref for f in notes]) if notes else {}
     notes = [f for f in notes if texts.get(f.ref)]
@@ -673,7 +666,7 @@ def personal_sources(sources: tuple[int, ...], lineage: Lineage, keeper: str, to
     if not ids or not ids.issubset(lineage.sources) or not shared_with(lineage, keeper, frame):
         return False
     recovered = recovered_personal(ids, told, keeper, store)
-    return ids <= {k.id for k in (*told, *recovered) if _personal(k, keeper)}
+    return ids <= {k.id for k in (*told, *recovered) if memory_c.personal_episode(k, keeper)}
 
 
 def _weigh(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, budget: int) -> None:
@@ -702,7 +695,7 @@ def _spoken(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame) -> N
     if (not inner.last_offer or inner.keeper != keeper or inner.stale or inner.masked
             or not inner.lineage or not shared_with(inner.lineage, keeper, frame)):
         return
-    anchors = [k.id for k in m.told if _personal(k, keeper)]
+    anchors = [k.id for k in m.told if memory_c.personal_episode(k, keeper)]
     if not anchors:
         return
     t = transcript_c.thread_table()
@@ -785,7 +778,7 @@ def _motivation(note: Wish | None, m: Matter, frame: Frame, keeper: str,
                and any(m.reviewed.get(version) == note.besoin for version in f.motivations_shown)}
     if set(note.souvenirs).isdisjoint(set(m.recent_personal) | replies):
         return None, None
-    if not set(note.souvenirs) <= {k.id for k in m.told if _personal(k, keeper)}:
+    if not set(note.souvenirs) <= {k.id for k in m.told if memory_c.personal_episode(k, keeper)}:
         return None, None
     text = " ".join(untagged(visible(note.ressenti)).split())
     if not text or mentions(text, [*known_names(frame), frame.get(identity_c.IDENTITY(keeper)).name]):
@@ -833,7 +826,7 @@ def _revisit(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame) -> 
         if len(ids) != 2 or len(notes) != 2 or {f.item for f in notes} != ids:
             continue
         recovered = recovered_personal(ids, m.told, keeper, store)
-        if not ids <= {k.id for k in (*m.told, *recovered) if _personal(k, keeper)}:
+        if not ids <= {k.id for k in (*m.told, *recovered) if memory_c.personal_episode(k, keeper)}:
             continue
         texts = store.content([trial.ref, *(f.ref for f in notes)])
         if not texts.get(trial.ref) or not all(texts.get(f.ref) for f in notes):
@@ -901,7 +894,7 @@ class Confide:
         m = gather(frame, store, state, p, keeper)
         previous, question = _reread(state.inner, keeper, m, store, frame, p.narrative_max_souvenirs)
         reviewed, prior = _revisit(state.inner, keeper, m, store, frame)
-        personal = {k.id: k for k in m.told if _personal(k, keeper)}
+        personal = {k.id: k for k in m.told if memory_c.personal_episode(k, keeper)}
         m.recent_personal = {i: frame.local(k.born_at).date().toordinal() for i, k in personal.items()
                              if state.inner.at < k.born_at <= frame.now}
         _weigh(state.inner, keeper, m, store, frame, p.narrative_max_souvenirs)

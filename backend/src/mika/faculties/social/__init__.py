@@ -8,6 +8,7 @@ from mika.faculties.social import (  # noqa: F401 — contributions
     actions,
     archive,
     bonds,
+    history,
     initiative,
     inspect,
     profile,

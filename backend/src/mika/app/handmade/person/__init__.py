@@ -64,7 +64,17 @@ from mika.app.handmade.exchanges import exchanges
 from mika.app.handmade.lists import Roles, drawn, listing
 from mika.app.handmade.person.common import LEVEL_FR, Who, share_person, state_slice
 from mika.app.handmade.person.files import files
-from mika.app.handmade.person.knowledge import SHOWN, circle, known, knows, persons, query, store, thinks
+from mika.app.handmade.person.knowledge import (
+    SHOWN,
+    circle,
+    known,
+    knows,
+    persons,
+    query,
+    shared_history,
+    store,
+    thinks,
+)
 from mika.app.handmade.person.memory import memory
 from mika.app.handmade.rights import UNSHARE, retiring, share_consoles
 from mika.app.handmade.tabs import anchored
@@ -304,6 +314,7 @@ def story(look: Look, who: Who) -> dict[str, Any]:
         "active_days": sum(1 for d in days.values() if d["in"] or d["out"]), "weeks": WEEKS,
         "hours": bars, "hours_w": 24 * HOUR_PITCH, "hours_h": HOURS_H, "hour_bar": HOUR_BAR,
         "hour_marks": [{"x": h * HOUR_PITCH + HOUR_BAR / 2, "label": f"{h} h"} for h in (0, 6, 12, 18)],
+        "impression": shared_history(look, person),
         "hours_any": any(hours), "hours_learned": hours_known.learned, "rhythm": rhythm, "steps": steps[:SHOWN],
     }
 

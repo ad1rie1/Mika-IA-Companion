@@ -31,6 +31,7 @@ from mika.contracts import transcript as transcript_c
 from mika.faculties.memory.inspect import ORIGIN_SHORT, SENSITIVITY_FR
 from mika.faculties.memory.params import params as memory_params
 from mika.faculties.memory.recall import wary
+from mika.faculties.social.history import moments
 from mika.faculties.social.inspect import CLOSENESS_FR, RELATION_FR, RELATION_STATUS_FR
 from mika.faculties.social.profile import RECURRING_DAYS, RECURRING_NOTES, lines_of
 from mika.faculties.social.sections import profile_parts, refs_of
@@ -182,6 +183,24 @@ def knows(look: Look, who_: Any) -> dict[str, Any]:
         comes_back = recurring(look, profile, texts)
     return {"beliefs": [item(look, k) for k in beliefs], "souvenirs": [item(look, k) for k in souvenirs],
             "lies": [item(look, k) for k in lies], "life": life, "self": said_of_self, "recurring": comes_back}
+
+
+def shared_history(look: Look, person: str) -> dict[str, Any] | None:
+    """L'impression encore disponible et, sous pli, les réactions qui la fondent."""
+    frame = look.frame
+    history = frame.get(social_c.HISTORY_FOR(person))
+    if not history:
+        return None
+    notes = [f for f in frame.get(memory_c.FEEDBACK_TO(person)) if (f.item, f.reaction) in history.readings]
+    seen = moments(frame, store(look), person, notes)
+    if len(seen) != len(history.readings):
+        return None
+    text = look.texts([history.ref]).get(history.ref)
+    if not text:
+        return None
+    return {"text": text, "when": look.date(history.at),
+            "notes": [{"day": date_fr(m.day), "text": m.effect, "href": f"{render.PREFIX}/evenement/{m.note.entry}"}
+                      for m in seen if m.note.reaction in history.citations]}
 
 
 def recurring(look: Look, profile: Any, texts: dict[str, str]) -> list[dict[str, Any]]:

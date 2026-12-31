@@ -59,11 +59,10 @@ peut entendre.
   et les deux numéros sont vérifiés. La dernière intervention peut servir de contexte à la fenêtre suivante.
   Le reçu du canal doit précéder la réaction pour une parole suivie. Un détour peut renseigner le rythme
   du contact sans attribuer le retour à l’envie écartée (ADR 0424).
-  Une même remarque peut éclairer à la fois une préférence et l'effet d'un geste précis. Seul un retour
-  explicite rattaché à ce geste dans un souvenir peut nourrir un essai.
-  Les échanges relayés, professionnels ou secrets restent exclus. Un renforcement peut ajouter une observation
-  différente. Des réactions distinctes restent identifiables même avec un résumé commun dans une seule
-  extraction. Les 64 références récentes suivent l'ordre des réactions. Leur texte reste effaçable.
+  Une réplique peut éclairer une préférence et l’effet d’un geste. Les retours privés attestés
+  peuvent nourrir un essai ou éclairer leur histoire commune (ADR 0443). Jamais de relais, de travail
+  ou de secret. Même avec un résumé commun, les réactions restent distinctes, y compris après
+  renforcement. Les 64 références récentes suivent leur ordre. Le texte reste effaçable.
 - Lors d'une reprise, `retry.py` vérifie les sources déjà inscrites, masque les messages protégés ou démentis
   et filtre les renforcements répétés. Le téléphone passe par ce même contrôle. Le contexte seul ne constitue
   jamais une preuve nouvelle. Une citation mixte conserve les messages du passage en cours.

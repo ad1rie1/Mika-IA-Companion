@@ -87,6 +87,33 @@ KNOWN_NAMES = CLOSENESS_NAMES[1:]
 ByCloseness = dict[str, Annotated[float, Knob(lo=0.0, hi=1.0, step=0.05)]]
 
 
+class HistoryRevised(Payload):
+    """Une impression sur leur histoire ou une abstention. Toutes les lectures ont droit de retrait."""
+
+    person: str
+    thought: Content | None
+    through: int
+    # (souvenir, réaction) de chaque passage relu, puis les réactions que le modèle cite
+    readings: tuple[tuple[int, int], ...]
+    citations: tuple[int, ...]
+    call_id: str
+    model: str
+
+
+@dataclass(frozen=True, slots=True)
+class History:
+    revision: int
+    at: int
+    through: int
+    ref: str
+    readings: tuple[tuple[int, int], ...]
+    citations: tuple[int, ...]
+
+
+HISTORY_FOR = FactFamily("social.history_for", arg=str, type=object, time_varying=True)
+HISTORY_PROVENANCE = "relationship:"
+
+
 class ProfileRevised(Payload):
     """Ce qu'elle pense d'une personne, relu à partir de ce que cette personne
     lui a dit elle-même (jamais de ce qu'un tiers lui a confié sur elle). Tout
@@ -164,6 +191,8 @@ class BondNoted(Payload):
     cause: str
 
 
+HISTORY_REVISED = event_type("social.history_revised", OWNER, HistoryRevised, content=("thought",),
+                             subjects=("person",))
 PROFILE_REVISED = event_type("social.profile_revised", OWNER, ProfileRevised, version=2, public=True,
                              upcasters={1: _profile_v1}, content=("summary", "tone", "interests", "sensitive", "recurring"),
                              subjects=("person",))
@@ -172,7 +201,7 @@ ONE_SIDED = event_type("social.one_sided", OWNER, OneSided, public=True, content
 BOND_SHIFTED = event_type("social.bond_shifted", OWNER, BondShifted, public=True, content=("summary",),
                           subjects=("about",))
 BOND_NOTED = event_type("social.bond_noted", OWNER, BondNoted, subjects=("person",))
-ALL = (PROFILE_REVISED, CLOSENESS_SET, ONE_SIDED, BOND_SHIFTED, BOND_NOTED)
+ALL = (HISTORY_REVISED, PROFILE_REVISED, CLOSENESS_SET, ONE_SIDED, BOND_SHIFTED, BOND_NOTED)
 
 
 @dataclass(frozen=True, slots=True)

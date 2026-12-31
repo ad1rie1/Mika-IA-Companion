@@ -68,6 +68,7 @@ from mika.kernel.events import Content, Payload, event_type
 from mika.kernel.facts import FactFamily, FactKey
 from mika.ports.sql import HANDLE_MAX, Key, LongText, projection_table, view_table
 from mika.vocab.affect import facets, facets_valence
+from mika.vocab.knowledge import Known, lineage_of
 from mika.vocab.lineage import Restriction
 from mika.vocab.people import PHONE_PREFIX
 from mika.vocab.phrasebook import family, phrase
@@ -868,6 +869,14 @@ ALL = (REMEMBERED, BELIEVED, REINFORCED, PROMISE_NOTICED, PROMISE_RESOLVED, EVEN
        RELAYED_READ, RETRACTED, UNSEALED, MOMENT_GUIDED)
 
 
+def personal_episode(k: Known, person: str) -> bool:
+    """Un tête-à-tête de première main, pour le récit intime et l'histoire du lien."""
+    return (k.kind == EPISODE_MEMORY and k.origin != LIED and k.status == ACTIVE_STATUS
+            and k.about == k.heard_by == k.told_by == (person,) and not k.secret
+            and k.sensitivity < Sensitivity.CONFIDENCE
+            and k.lineage == lineage_of(k.id, k.about, k.sensitivity, told_by=k.told_by, heard_by=k.heard_by))
+
+
 @dataclass(frozen=True, slots=True)
 class ReactionRef:
     """Un retour à relire avec le souvenir qui l'a porté. Une demande attestée éclaire le contexte du geste."""
@@ -1148,6 +1157,7 @@ WITHDRAWAL_SEQ = FactKey("memory.withdrawal_seq", type=int)
 DEFERRED_SEQ = FactKey("memory.deferred_seq", type=int)
 #: Références (ReactionRef) à recouper avec les souvenirs déjà admis du récit intime.
 TRIED = FactFamily("memory.tried", arg=tuple, type=tuple)
+FEEDBACK_PEOPLE = FactKey("memory.feedback_people", type=tuple)
 FEEDBACK_TO = FactFamily("memory.feedback_to", arg=str, type=tuple)
 #: Dernier rythme demandé, uniquement pour une adresse privée encore autorisée (PaceRef ou None).
 PACE_FOR = FactFamily("memory.pace_for", arg=str, type=object, time_varying=True)

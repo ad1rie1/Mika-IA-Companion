@@ -215,6 +215,8 @@ class Recalled:
     trial: str = ""
     trial_id: int = 0
     trial_reactions: tuple[int, ...] = ()
+    history: str = ""
+    history_id: int = 0
     initiative: bool = False
     reactions: tuple[int, ...] = ()
 
@@ -265,6 +267,8 @@ class Moment:
 class Recall:
     memories: list[Recalled] = field(default_factory=list)
     beliefs: list[Recalled] = field(default_factory=list)
+    #: Les références communes pour le registre de social (numéro, texte, messages déjà dans le fil).
+    between_us: tuple[tuple[int, str, tuple[int, ...]], ...] = ()
     exchanges: list[Exchange] = field(default_factory=list)
     #: (id, texte, échéance, échéance implicite, un jour sans heure)
     promised: list[tuple[int, str, int | None, bool, bool]] = field(default_factory=list)
@@ -358,7 +362,7 @@ def between_us(frame: Frame, store: Any, person: str, aud: Audience, memo: dict[
                                                                                                          Verdict]]:
     """Ce qui n'appartient qu'à elle et à cette personne (un surnom, leur blague), tel que ça peut se dire ici :
     à la personne elle-même, en privé (dit en privé : jamais en public)."""
-    if not is_identifiable(person):
+    if not is_identifiable(person) or not aud.private_ok or aud.public or aud.room or (aud.person and aud.person != person):
         return []
     # ses clés devant elle (ADR 0351) : la sienne, ses adresses, les noms qu'on lui a reliés — jamais ce qu'un
     # téléphone a montré d'elle, qui reste à qui l'a montré
@@ -367,14 +371,23 @@ def between_us(frame: Frame, store: Any, person: str, aud: Audience, memo: dict[
     rows = store.query_mind(select(*item_columns())
                             .where(t.c.kind == c.BELIEF, t.c.status == c.ACTIVE_STATUS, t.c.between_us == 1,
                                    about_any(keys))
-                            .order_by(t.c.importance.desc(), t.c.id.desc()).limit(_BETWEEN_SHOWN))
+                            .order_by(t.c.importance.desc(), t.c.id.desc()).limit(_BETWEEN_SHOWN * 2))
     out = []
     for row in rows:
         item = Item.of(dict(zip(ITEM_COLUMNS, row, strict=True)))
+        if not item.text or not set((*item.told_by, *item.about)) <= set(keys):
+            continue
         verdict = verdict_of(frame, item, person, aud, memo, store)
         if verdict.ok:
             out.append((item, verdict))
-    return out
+    return out[:_BETWEEN_SHOWN]
+
+
+def references(frame: Frame, store: Any, person: str, aud: Audience,
+               memo: dict[str, str]) -> tuple[tuple[int, str, tuple[int, ...]], ...]:
+    """La même lecture pour le registre et pour une question explicite sur un surnom (ADR 0443)."""
+    return tuple((it.id, it.text, c.shown_by_thread(it.sources, it.touched_at, frame.now))
+                 for it, _ in between_us(frame, store, person, aud, memo))
 
 
 def named_people(frame: Frame, store: Any, text: str, interlocutor: str | None,
@@ -794,7 +807,7 @@ def bond_of(frame: Frame, keys: Sequence[str], memo: dict[str, float]) -> float:
                         identity_c.KEYS, identity_c.KNOWN, identity_c.OWNERS, social_c.CIRCLE, c.PROMISES_TO,
                         c.LIFE_EVENTS, c.AHEAD, self_c.TRIAL_FOR, c.PACE_FOR,
                         c.HARD_TIMES, c.DISTRESSED, affect_c.MOOD, affect_c.BOND, social_c.CLOSENESS,
-                        social_c.CONTACT])
+                        social_c.CONTACT, social_c.HISTORY_FOR])
 async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Recall | None:
     matches = await feedback_for(s, frame, ports) if s.feedback else ()
     out = await _gathered(frame, ports, matches)
@@ -803,6 +816,7 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
         if matches and out.memories:
             _feedback(s, frame, ports["store"], out, matches)
             _trial(s, frame, ports["store"], out)
+            _history(frame, ports["store"], out, matches)
     return out
 
 
@@ -974,6 +988,31 @@ def _trial(s: MemoryState, frame: Frame, store: Any, out: Recall) -> None:
             break
 
 
+def _sources_allowed(ids: set[int], frame: Frame, store: Any, person: str) -> bool:
+    memo: dict[str, str] = {}
+    items = items_by_id(store, sorted(ids))
+    return items.keys() == ids and all(
+        _allowed(it, verdict_of(frame, it, person, frame.audience, memo, store), person) for it in items.values())
+
+
+def _history(frame: Frame, store: Any, out: Recall, matches: tuple[Feedback, ...]) -> None:
+    """Un seul éclairage sur un échange déjà rappelé, sans faire remonter les autres souvenirs."""
+    if (not matches or frame.audience.level < Sensitivity.PERSONAL or not any(r.reactions for r in out.memories)
+            or any(r.trial for r in out.memories)):
+        return
+    person = matches[0].person
+    history = frame.get(social_c.HISTORY_FOR(person))
+    if not history:
+        return
+    index = next((i for i, r in enumerate(out.memories) if set(history.citations).intersection(r.reactions)), None)
+    if index is None or not _sources_allowed({item for item, _ in history.readings}, frame, store, person):
+        return
+    text = store.content([history.ref]).get(history.ref)
+    if text:
+        line = phrase("memory.recall.history", age=c.age_words(history.at, frame.now), text=quoted(neutral(text)))
+        out.memories[index] = replace(out.memories[index], history=line, history_id=history.revision)
+
+
 def _show_trial(trial: self_c.TrialRef, notes: tuple[Feedback, ...], person: str, frame: Frame,
                 store: Any, out: Recall) -> bool:
     sources = trial_proofs(trial, notes)
@@ -985,10 +1024,7 @@ def _show_trial(trial: self_c.TrialRef, notes: tuple[Feedback, ...], person: str
                 if any(f.item == r.item.id and f.reaction in r.reactions for f in sources)), None)
     if pos is None:
         return False
-    memo: dict[str, str] = {}
-    items = items_by_id(store, sorted(ids))
-    if items.keys() != ids or not all(_allowed(it, verdict_of(frame, it, person, frame.audience, memo, store), person)
-                                     for it in items.values()):
+    if not _sources_allowed(ids, frame, store, person):
         return False
     texts = store.content([trial.ref, *(f.ref for f in sources)])
     if texts.get(trial.ref) and all(texts.get(f.ref) for f in sources):
@@ -1066,7 +1102,9 @@ async def _gathered(frame: Frame, ports: Mapping[str, Any], matches: tuple[Feedb
     is_reply = ep.attrs.get("reply_to") is not None
     query = query_of(frame, store) if is_reply else ""
     context = context_of(frame, store, p.context_messages) if is_reply else ""
-    if is_reply and about_us(query):
+    if out.close and not room:
+        out.between_us = references(frame, store, person, aud, memo)
+    elif is_reply and not room and about_us(query):
         # « tu te souviens comment je t'appelle ? » : ce qui n'appartient qu'à eux revient (ADR 0055)
         mine = between_us(frame, store, person, aud, memo)
         out.names = names_of(frame, {o for it, v in mine for o in (*v.others, *it.about)})
@@ -1156,6 +1194,7 @@ async def _gathered(frame: Frame, ports: Mapping[str, Any], matches: tuple[Feedb
         found.setdefault(item.id, item)
         candidates[item.id] = max(candidates.get(item.id, 0.0), p.recall_floor)
     said_ids = {it.id for it in out.self_said} | {r.item.id for r in out.beliefs}
+    said_ids.update(i for i, _text, _shown in out.between_us)
     items = {i: found[i] for i in candidates if i in found and i not in said_ids}
     mood = frame.get(affect_c.MOOD)
     mood_valence = A.valence(mood.felt) * mood.felt_intensity if mood.felt_intensity >= 0.1 else 0.0

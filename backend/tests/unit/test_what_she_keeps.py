@@ -298,7 +298,9 @@ def test_what_he_calls_her_is_kept_comes_back_and_never_reaches_a_stranger(tmp_p
     rows = run(tmp_path, scenario, script)
     assert [(t, json.loads(a), s) for t, a, s, _ in rows] == [("Sam m'appelle « Mikachu »", ["user_1"], 2)]
     asked = script.prompts("user_1", ("reply",))[-1]
-    assert "Mikachu" in section(asked, REVIENT), "« comment je t'appelle ? » le retrouve"
+    assert ("Mikachu" in section(asked, REVIENT)) is not friend, "un seul rappel du surnom"
+    # La conversation d'origine reste dans le fil. Une seule note s'y ajoute.
+    assert sum(section(asked, name).count("Mikachu") for name in (REGISTER, REVIENT)) == 1
     assert ("Mikachu" in section(asked, REGISTER)) is friend
     if friend:  # dit à elle, à la deuxième personne : « m'appelle » faisait répondre un modèle à la place de Sam
         assert "Sam t'appelle « Mikachu »" in section(asked, REGISTER)

@@ -20,6 +20,7 @@ from mika.contracts import memory as memory_c
 from mika.contracts import presence as presence_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as self_c
+from mika.contracts import social as social_c
 from mika.faculties.affect import AFFECT
 from mika.faculties.agency import AGENCY, task_brief
 from mika.faculties.agency import brief as initiative_brief
@@ -99,7 +100,8 @@ def _feedback_guard(frame: Frame, provenance: tuple[str, ...]) -> Guard | None:
     trials = {i for p in provenance if (i := memory_c.cited_item(p, memory_c.TRIAL_PROVENANCE))}
     wishes = {i for p in provenance if (i := memory_c.cited_item(p, self_c.MOTIVATION_PROVENANCE))}
     aims = {i for p in provenance if (i := memory_c.cited_item(p, self_c.ASPIRATION_PROVENANCE))}
-    if not reactions and not trials and not wishes and not aims:
+    histories = {i for p in provenance if (i := memory_c.cited_item(p, social_c.HISTORY_PROVENANCE))}
+    if not reactions and not trials and not wishes and not aims and not histories:
         return None
     person = frame.audience.person
     target, audience = frame.episode.target, frame.audience
@@ -110,6 +112,10 @@ def _feedback_guard(frame: Frame, provenance: tuple[str, ...]) -> Guard | None:
         notes = view.get(memory_c.FEEDBACK_TO(person))
         if view.get(identity_c.PERSON(target)) != person or not reactions <= {f.reaction for f in notes}:
             return False
+        if histories:
+            history = view.get(social_c.HISTORY_FOR(person))
+            if not history or histories != {history.revision} or not reactions.intersection(history.citations):
+                return False
         if wishes or aims:
             if not view.get(identity_c.SPEAKS_AS_OWNER(target)):
                 return False

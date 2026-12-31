@@ -13,9 +13,8 @@ from mika.contracts import memory as mc
 from mika.faculties.memory import kept
 from mika.faculties.memory.extraction import XCroyance
 from mika.faculties.memory.faculty import MemoryState
-from mika.faculties.memory.recall import Recall, Recalled
+from mika.faculties.memory.recall import Recall, Recalled, references
 from mika.faculties.memory.recall_sections import _body, _self_said_section
-from mika.faculties.social.sections import between_us
 from mika.kernel.clock import DAY
 from mika.kernel.events import Content
 from mika.kernel.faculty import SectionSpec, Zone
@@ -96,5 +95,5 @@ def test_what_is_theirs_alone_knows_the_messages_it_comes_from():
     mine = db.put(belief("Avec Sam, on a une blague sur les yoyos", (SAM,), (SAM,), sensitivity=1, between=True))
     private = Audience(persons=(SAM,), public=False, level=int(Sensitivity.PERSONAL),
                        witness_level=int(Sensitivity.PERSONAL), private_ok=True)
-    ((number, text, shown),) = between_us(db, Frame(private), SAM)
+    ((number, text, shown),) = references(Frame(private), db, SAM, private, {})
     assert number == mine and "yoyos" in text and isinstance(shown, tuple)

@@ -71,7 +71,7 @@
 - 0370 — Ce qui lui revient dit ce qu'il en reste
 - 0371 — Une période se rappelle
 - 0365 — Ce qu'elle voit passer ailleurs peut la rendre jalouse
-- 0377 — Ce qui revient chez quelqu'un : une tendance tient à deux notes de deux jours
+- 0377 — Les habitudes observées
 - 0382 — Ce que la relecture garde ne perd rien, ne dément rien, ne reproche rien à tort
 - 0385 — Un secret, c'est ce qu'on lui a demandé de taire ; ce qui lui ressemble n'en crée pas un autre
 - 0386 — En relisant un téléphone, elle voit ce qu'elle en a déjà gardé ; la nuit ne fond plus deux souvenirs
@@ -190,6 +190,7 @@
 - 0440 — Relire son propre travail
 - 0441 — Retrouver une question restée ouverte
 - 0442 — La portée d’un essai
+- 0443 — Leur histoire commune
 
 ## Buts et projets
 

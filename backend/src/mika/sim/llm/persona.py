@@ -596,6 +596,10 @@ class PersonaSimLLM:
 
     def _profile(self, req: LLMRequest) -> LLMResponse:
         """Un profil plausible, tiré de ce qu'elle sait de la personne."""
+        if req.tools and req.tools[0].name == "record_history":
+            args = {"impression": "", "appuis": []}
+            return LLMResponse("", tool_calls=(ToolCall(f"{req.call_id}:0", "record_history", args),),
+                               stop="tool_use", model=self.model)
         text = req.messages[-1].content if req.messages else ""
         facts = [ln[2:] for ln in text.splitlines() if ln.startswith("- ")]
         sensitive = sorted({w for f in facts for w in PERSONAL_WORDS if w in f.lower()})[:4]

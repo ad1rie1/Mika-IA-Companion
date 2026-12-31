@@ -78,6 +78,19 @@
       {% endif %}
     </div>
   </div>
+  {% if S.impression %}
+  <h3 class="now-subhead">Son regard sur leur lien</h3>
+  <ul class="person-known person-recurring">
+    <li><p>{{ S.impression.text }}</p>
+      <details class="person-seen">
+        <summary>Impression du {{ S.impression.when }} · {{ S.impression.notes|length }} échanges</summary>
+        <ul>{% for n in S.impression.notes %}
+          <li><time>{{ n.day }}</time><span>{{ n.text }}</span><a href="{{ n.href }}">Le souvenir →</a></li>
+        {% endfor %}</ul>
+      </details>
+    </li>
+  </ul>
+  {% endif %}
   {% else %}{{ failed("leur histoire") }}{% endif %}
 </section>
 

@@ -45,8 +45,6 @@ from mika.kernel.frame import Frame
 from mika.kernel.language import also, english, quoted
 from mika.kernel.prompt import Fragment, SectionBody, readable
 from mika.vocab.episodes import CONVERSATIONAL, Kind, Tag
-from mika.vocab.knowledge import knowns
-from mika.vocab.lineage import admits
 from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
@@ -174,7 +172,8 @@ def _register(s: SocialState, frame: Frame, enrich: Mapping[str, Any]) -> Sectio
     if ep is None or tie is None:
         return None
     level = frame.get(c.CLOSENESS(frame.get(identity_c.PERSON(ep.target))))
-    ours = enrich.get("between_us") or ()
+    recall = enrich.get("recall")
+    ours = recall.between_us if recall else ()
     if ours and aud is not None and aud.private_ok and level in (c.FRIEND, c.CLOSE):
         # ce que le fil montre encore ne se redit pas (ADR 0263) : une blague fraîche dont tous les messages sont
         # dans l'historique rendu s'y lit déjà ; quand le fil glisse hors de la fenêtre, ou qu'elle a vieilli, sa
@@ -197,48 +196,6 @@ async def _profile_text(s: SocialState, frame: Frame, ports: Mapping[str, Any]) 
         return None  # un élément qu'elle reprenait est devenu secret : elle se tait jusqu'à sa réécriture
     refs = refs_of(profile) if profile is not None else []
     return store.content(refs) if refs else None
-
-
-#: ce qui n'appartient qu'à vous, montré au plus
-BETWEEN_SHOWN = 4
-
-
-def between_us(store: Any, frame: Frame, person: str) -> tuple[tuple[int, str, tuple[int, ...]], ...]:
-    """Ce qui n'appartient qu'à elle et à cette personne (``memory`` : un surnom, leur blague) — de première main :
-    ce que la personne lui en a dit, ou ce qu'elle-même en a dit, jamais ce qu'un tiers en raconte ; seulement ce qui
-    ne concerne qu'elles deux (« Sam et Léa m'appellent Mimi » n'est pas à Sam seul), et ce que le verdict de la
-    mémoire laisse dire ici (audit du 2026-10-09). Chacun : (son numéro, son texte, les tours du fil qui dispensent
-    de le redire — ``memory.shown_by_thread``, ADR 0263)."""
-    handles = identity_c.own_keys(frame.get, person)  # sa clé, ses adresses, les noms reliés (ADR 0351)
-    v = memory_c.KNOWLEDGE
-    rows = knowns(store.query_mind(
-        memory_c.select_known().where(v.c.kind == memory_c.BELIEF, v.c.status == memory_c.ACTIVE_STATUS, v.c.between_us == 1,
-                                      memory_c.concerning(v, handles))
-        .order_by(v.c.importance.desc(), v.c.id.desc()).limit(BETWEEN_SHOWN * 2)), memory_c.KNOWN_COLUMNS)
-    aud = frame.audience
-    resolve, presumed = identity_c.resolvers(frame.get)
-    out = []
-    for k in rows:
-        if not k.text or not set(k.told_by) <= set(handles) or not set(k.about) <= set(handles):
-            continue
-        if aud is None or not admits(k.lineage, person, aud, resolve=resolve, presumed=presumed).ok:
-            continue
-        out.append((k.id, k.text, memory_c.shown_by_thread(k.sources, k.touched_at, frame.now)))
-    return tuple(out[:BETWEEN_SHOWN])
-
-
-@SOCIAL.enricher("between_us", episodes=CONVERSATIONAL, deadline_ms=500)
-async def _between_us(s: SocialState, frame: Frame, ports: Mapping[str, Any]
-                      ) -> tuple[tuple[int, str, tuple[int, ...]], ...] | None:
-    """Avec une amie ou une proche, en privé : ce qui n'appartient qu'à vous."""
-    store = ports.get("store")
-    ep, aud = frame.episode, frame.audience
-    if store is None or ep is None or not ep.target or aud is None or not aud.private_ok:
-        return None
-    person = frame.get(identity_c.PERSON(ep.target))
-    if not is_identifiable(person) or frame.get(c.CLOSENESS(person)) not in (c.FRIEND, c.CLOSE):
-        return None
-    return between_us(store, frame, person) or None
 
 
 # ── Outil : relire sa fiche de la personne en face (même porte que la section) ──

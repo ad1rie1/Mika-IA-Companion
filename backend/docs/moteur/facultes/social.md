@@ -7,7 +7,7 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 | Faculté | `faculties/social/` |
 | Contrat | `contracts/social.py` (`social.closeness`, `CIRCLE`, `KNOWN`, `TIES`, `WEIGHT`, `ByCloseness`) |
 | Outil | `social_about` |
-| Décisions | 0013, 0018, 0035, 0055, 0058, 0094, 0137, 0150, 0153, 0154, 0263, 0357, 0363, 0377, 0418 |
+| Décisions | 0013, 0018, 0035, 0055, 0058, 0094, 0137, 0150, 0153, 0154, 0263, 0357, 0363, 0377, 0418, 0443 |
 
 ## Les règles à ne pas casser
 
@@ -27,6 +27,11 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 - **Ce qui revient chez quelqu'un se prouve** (ADR 0377) : la relecture de sa fiche le relève dans le même appel, et
   une tendance ne tient que si deux notes au moins, de deux jours vécus différents, la portent. Elle se garde avec
   les numéros de ces éléments de mémoire. La console la montre ; son prompt ne la lit pas.
+- **Leur histoire commune** (ADR 0443). Avec une amie ou une proche, `history.py` peut relire les réactions
+  à ses propres paroles, sur plusieurs jours. Un appel de fond distinct de la fiche peut laisser une
+  impression libre ou n’en retenir aucune. La prochaine lecture retrouve les passages, sans la conclusion.
+  L’impression reste suspendue dès le prochain retour. La fiche de la personne la montre dans « Leur
+  histoire », avec les échanges cités. Seul un rappel privé pertinent peut la rendre à Mika.
 - **La confidence d'autrui ne va qu'à une proche liée à la personne** (`social.ties`).
 - **Le graphe des liens est l'index de sa mémoire** (ADR 0357) : un lien vient d'une croyance, qui en porte les mots,
   et ne lui survit pas — remplacée (`replaces`), démentie ou écartée la nuit (`contracts.social.untied`), elle
@@ -42,6 +47,8 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 - **Ses gestes suivent le lien** par des tables par proximité (ADR 0150) ; une rancune fait reculer l'ordinaire, sans
   veto.
 - **« CE QUI VOUS LIE » dit le lien, une seule fois, jamais la conduite qui irait avec** (ADR 0154).
+  Le rappel de mémoire lui fournit les références communes. Une question explicite peut aussi les retrouver
+  avant l’amitié, dans les souvenirs. Chaque référence n’entre qu’une fois dans le contexte.
 
 - Quand elle écrit presque toujours la première, la même retenue concerne la compagnie, l’expression,
   les discussions, les reprises de contact et les découvertes. Les besoins qui accompagnent un service

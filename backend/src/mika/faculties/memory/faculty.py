@@ -799,6 +799,11 @@ def _pace(s: MemoryState, cx, target: str) -> c.PaceRef | None:
     return c.PaceRef(note.reaction, note.at, note.pace)
 
 
+@MEMORY.fact(c.FEEDBACK_PEOPLE)
+def _feedback_people(s: MemoryState, cx) -> tuple[str, ...]:
+    return tuple(sorted({f.person for f in s.feedback}))
+
+
 @MEMORY.fact(c.FEEDBACK_TO)
 def _feedback_to(s: MemoryState, cx, person: str) -> tuple[c.ReactionRef, ...]:
     return tuple(c.ReactionRef(f.item, f.at, f.ref, f.requested, f.trial_shown, f.reaction, f.entry,

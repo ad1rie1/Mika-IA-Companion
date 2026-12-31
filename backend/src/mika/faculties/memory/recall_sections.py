@@ -92,6 +92,8 @@ def _plain_lines(recalled: list[Recalled], now: int, *, beliefs: bool,
                 lines[-1] += " " + lesson_words(r.lesson, initiative=r.initiative)
                 if r.trial and not r.initiative:
                     lines[-1] += " " + phrase("memory.recall.trial", text=r.trial)
+                elif r.history:
+                    lines[-1] += " " + r.history
     return lines
 
 
@@ -116,13 +118,17 @@ def _body(recall: Recall, frame: Frame, *, witness: bool) -> SectionBody | None:
                 sources = tuple(c.provenance_of(i) for i in (r.evidence or (r.item.id,)))
                 effects = tuple(c.provenance_of(i, c.FEEDBACK_PROVENANCE) for i in r.reactions)
                 trial = (c.provenance_of(r.trial_id, c.TRIAL_PROVENANCE),) if r.trial_id and not r.initiative else ()
-                parts.append(Fragment(line, sources + effects + trial))
+                history = (c.provenance_of(r.history_id, social_c.HISTORY_PROVENANCE),) if r.history_id else ()
+                parts.append(Fragment(line, sources + effects + trial + history))
     if hidden:
         # sonde réelle du 2026-10-02 : sans cette ligne, interrogée là-dessus, elle mentait (« il ne m'a rien dit »)
         parts.append(Fragment(phrase("memory.recall.unsaid"), heading=True))
         parts.extend(Fragment(line) for line in [*hidden, phrase("memory.recall.unsaid_advice")])
     shown = memories + beliefs  # ce qu'on lui a confié porte son étiquette (``memory.tag``), ligne par ligne
-    return SectionBody("\n".join(f.text for f in parts), level=max((r.verdict.level for r in shown), default=0),
+    level = max((r.verdict.level for r in shown), default=0)
+    if any(r.history for r in memories):
+        level = max(level, int(Sensitivity.PERSONAL))
+    return SectionBody("\n".join(f.text for f in parts), level=level,
                        provenance=tuple(source for part in parts for source in part.provenance), witness=witness,
                        tied=any(r.verdict.tied for r in shown),
                        fragments=tuple(parts))

@@ -399,6 +399,7 @@ def relation_cache(relations, recalled=frozenset()):
 class SocialState:
     greeted: FrozenDict[str, int] = field(default_factory=FrozenDict)
     contacts: FrozenDict[str, Contact] = field(default_factory=FrozenDict)
+    histories: FrozenDict[str, c.History] = field(default_factory=FrozenDict)
     profiles: FrozenDict[str, Profile] = field(default_factory=FrozenDict)
     declared: FrozenDict[str, str] = field(default_factory=FrozenDict)  # proximité déclarée par un opérateur
     mentions: FrozenDict[str, int] = field(default_factory=FrozenDict)  # éléments de mémoire la concernant
@@ -467,7 +468,7 @@ def derive(t: Temperament, overrides: Any = None) -> SocialParams:
 #: v16 : une fiche garde ce qui revient chez la personne, et les éléments qui le montrent (ADR 0377).
 #: v17 : la réciprocité et les initiatives sans réponse suivent l'intention commune (ADR 0405).
 SOCIAL = Faculty("social", state=SocialState, init=lambda p: SocialState(), params=SocialParams, derive=derive,
-                 state_version=18, retired_params=("ignored_shift", "tie_room_max"))
+                 state_version=19, retired_params=("ignored_shift", "tie_room_max"))
 SOCIAL.declare(*c.ALL)
 
 
@@ -711,7 +712,7 @@ def _without_person(s: SocialState, subject: str, *, link_too: bool) -> SocialSt
         return key_concerns(k, subject)
 
     s = replace(s, relations=FrozenDict((who, edges) for who, edges in relations.items() if edges),
-                mentions=s.mentions.without(drop))
+                mentions=s.mentions.without(drop), histories=s.histories.without(drop))
     if not link_too:
         return s
     return replace(s, contacts=s.contacts.without(drop), greeted=s.greeted.without(drop),

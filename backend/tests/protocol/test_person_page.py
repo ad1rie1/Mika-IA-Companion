@@ -703,3 +703,21 @@ def test_what_comes_back_is_drawn_under_what_he_says_of_himself(world, monkeypat
     assert re.sub(r"<[^>]+>", "", folded.group(1)) == "2 notes · du 5 oct. au 12 oct."
     assert re.findall(r"<time>(.*?)</time>", folded.group(2)) == ["lundi 5 oct.", "lundi 12 oct."]
     assert re.findall(r'href="([^"]+)"', folded.group(2)) == ["/admin/evenement/12", "/admin/evenement/40"]
+
+
+def test_their_story_shows_the_current_impression_with_folded_evidence(world, monkeypatch):  # noqa: F811
+    client, _, _ = world
+    bootstrap(client)
+    chat(client, "salut, je reviens du concours")
+    assert "Son regard sur leur lien" not in html.unescape(client.get(PAGE).text)
+    impression = {"text": "Nos classements sont devenus un jeu.", "when": "vendredi 16 oct.",
+                  "notes": [{"day": "lundi 5 oct.", "text": "Il a repris ma blague.", "href": "/admin/evenement/12"},
+                            {"day": "mercredi 14 oct.", "text": "Il a proposé un prix.", "href": "/admin/evenement/40"}]}
+    monkeypatch.setattr(person, "shared_history", lambda look, who: impression)
+    page = client.get(PAGE)
+    ConsoleHTML(page.text).check()
+    text = html.unescape(page.text)
+    part = text[text.index("Leur histoire"):text.index('id="person-knows-title"')]
+    assert part.count(impression["text"]) == 1
+    assert '<details class="person-seen">' in part and "vendredi 16 oct. · 2 échanges" in part
+    assert all(n["text"] in part and n["href"] in part for n in impression["notes"])

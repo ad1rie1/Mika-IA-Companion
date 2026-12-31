@@ -34,7 +34,7 @@ import json
 import re
 from collections.abc import Sequence
 from datetime import date
-from typing import Any
+from typing import Any, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -111,10 +111,13 @@ def system(name: str, persona: str) -> str:
     return phrase("social.profile.system", name=name) + "\n\n" + intro
 
 
-def parse(resp: LLMResponse) -> XProfile | None:
+_Record = TypeVar("_Record", bound=BaseModel)
+
+
+def read_record(resp: LLMResponse, name: str, schema: type[_Record]) -> _Record | None:
     raw: Any = None
     for call in resp.tool_calls:
-        if call.name == TOOL_NAME:
+        if call.name == name:
             raw = dict(call.args)
             break
     if raw is None:
@@ -126,9 +129,13 @@ def parse(resp: LLMResponse) -> XProfile | None:
         except ValueError:
             return None
     try:
-        return XProfile.model_validate(raw)
+        return schema.model_validate(raw)
     except ValidationError:
         return None
+
+
+def parse(resp: LLMResponse) -> XProfile | None:
+    return read_record(resp, TOOL_NAME, XProfile)
 
 
 #: au plus tant de caractères par élément d'une liste du profil : un goût se dit en quelques mots ; un sujet délicat
@@ -264,7 +271,7 @@ RECURRING_NOTES = 2
 RECURRING_DAYS = 2
 
 
-def _situation_said(text: str, notes: Sequence[str]) -> bool:
+def situation_said(text: str, notes: Sequence[str]) -> bool:
     """Ce que cette phrase dit de sa situation (un âge, un couple, un métier…), ces notes en portent-elles les mots,
     à leur radical près ? Plus large que ``supported`` : une tendance généralise, ses autres mots (« le lundi »,
     « souvent ») ne sont dans aucune note ; mais elle n'invente pas plus qu'un portrait."""
@@ -295,7 +302,7 @@ def recurring(found: Sequence[XTendance], items: Sequence[tuple[Any, ...]],
             continue
         if _SECOND_PERSON.search(_QUOTE.sub(" ", key)):
             continue
-        if not _situation_said(text, [_folded(str(items[n - 1][1])) for n in cited]):
+        if not situation_said(text, [_folded(str(items[n - 1][1])) for n in cited]):
             continue
         seen.add(key)
         out.append((text, tuple(sorted(int(items[n - 1][0]) for n in cited))))  # dans l'ordre où elles sont nées

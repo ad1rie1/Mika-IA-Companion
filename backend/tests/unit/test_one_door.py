@@ -22,12 +22,12 @@ from mika.contracts import memory as mc
 from mika.contracts import self_ as self_c
 from mika.faculties.goals.prompt import life_of
 from mika.faculties.memory.projections import Items, Told
+from mika.faculties.memory.recall import references
 from mika.faculties.needs import NeedsState
 from mika.faculties.needs.faculty import _belief_changed, _learned_a_belief
 from mika.faculties.self import SelfParams
 from mika.faculties.self.narrative import material
 from mika.faculties.self.night import journal_ref
-from mika.faculties.social.sections import between_us
 from mika.kernel.clock import DAY, US
 from mika.kernel.events import Content, Origin, VoiceProvenance
 from mika.kernel.frame import Audience
@@ -211,7 +211,7 @@ def test_between_us_is_only_what_she_and_the_person_share():
     db.put(belief("CANARI Bob dit que Sam m'appelle Bichette", (SAM,), (BOB,), sensitivity=1, between=True))
     private = Audience(persons=(SAM,), public=False, level=int(Sensitivity.PERSONAL),
                        witness_level=int(Sensitivity.PERSONAL), private_ok=True)
-    shown = between_us(db, Frame(private), SAM)
+    shown = references(Frame(private), db, SAM, private, {})
     assert [i for i, _t, _sources in shown] == [mine]
 
 
