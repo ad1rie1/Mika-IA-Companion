@@ -99,7 +99,8 @@ async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=
 
 def apply(state, db, frame, data, *, seq=15):
     refs = {}
-    for key in ("first", "second", "expectation", "finding", "assessment", "question"):
+    for key in ("first", "second", "expectation", "finding", "assessment", "question",
+                "hypothesis", "observation", "limitation"):
         if content := getattr(data, key, None):
             ref = f"{seq}.{key}"
             db.texts[ref] = content.text
@@ -126,6 +127,7 @@ async def test_a_real_comparison_can_change_the_private_story_without_a_new_conv
     assert [r.tools[0].name for r in calls] == ["make_pair", "compare_pair"]
     assert QUESTION in calls[0].messages[0].content and FIRST not in calls[0].messages[0].content
     assert all(t in calls[1].messages[0].content for t in (FIRST, SECOND))
+    assert all("odeurs du petit déjeuner" in req.messages[0].content for req in calls)
     assert data.voice.call_id != data.author.call_id and data.about == a.about
     for text, (start_at, end), key in zip((FIRST, SECOND), data.passages, ("extrait_a", "extrait_b"), strict=True):
         assert text[start_at:end] == REVIEW[key]
@@ -142,6 +144,50 @@ async def test_a_real_comparison_can_change_the_private_story_without_a_new_conv
     latest, = revised.inner.aspirations
     assert not latest.opening and latest.comparison == after.inner.aspirations[0].comparison
     assert process.next_due(revised, frame, None) is None
+
+
+async def test_appraisal_stays_attached_to_the_material_across_story_and_next_trial():
+    frame, db, state = await start()
+    frame.now += 2 * DAY
+    insight = dict(hypothese="Le silence pourrait marquer la fin de la scène.",
+                   constat="Le premier texte décrit le repas, le second passe au nettoyage.",
+                   limite="Je ne connais pas la réaction du lecteur.")
+    _, (data,) = await run(Experiment(), frame, db, state, review=REVIEW | insight | dict(suite=NEXT))
+    updated = apply(state, db, frame, data, seq=16)
+    a, = frame.works = updated.inner.aspirations
+    note = a.comparison.appraisal
+    assert {db.texts[r] for r in note.private_refs()} == set(insight.values())
+    frame.now += HOUR
+    after, prompt = await tell(frame, db, updated, 17)
+    assert all(t in prompt for t in (*insight.values(), "dans mes deux écrits"))
+    assert FIRST not in prompt and SECOND not in prompt
+    frame.works = after.inner.aspirations
+    frame.now = a.due
+    calls, _ = await run(Experiment(), frame, db, after, pair={}, seq=18)
+    assert all(t in calls[0].messages[0].content for t in (*insight.values(), "dans mes deux écrits"))
+    db.texts.pop(note.limitation)
+    frame.works = after.inner.aspirations
+    assert await run(Experiment(), frame, db, after) == ([], [])
+
+
+@pytest.mark.parametrize("detail", [
+    dict(constat=FIRST), dict(hypothese=REVIEW["extrait_b"]), dict(limite="Je me perds dans les odeurs du petit déjeuner."),
+    dict(constat="Une certitude.", extrait_a="absent"),
+])
+async def test_a_claim_does_not_replace_a_passage_or_copy_the_private_material(detail):
+    frame, db, state = await start()
+    frame.now += 2 * DAY
+    calls, events = await run(Experiment(), frame, db, state, review=REVIEW | detail)
+    assert len(calls) == 2 and not events
+
+
+async def test_a_testimony_is_not_evidence_even_when_repeated_by_a_draft():
+    frame, db, state = await start()
+    frame.now += 2 * DAY
+    text = "Je me perds dans les odeurs du petit déjeuner."
+    calls, events = await run(Experiment(), frame, db, state, pair=PAIR | dict(a=text),
+                              review=REVIEW | dict(extrait_a="odeurs du petit déjeuner", constat="Les odeurs sont fortes."))
+    assert len(calls) == 2 and not events
 
 
 async def test_a_delayed_comparison_remains_reviewable_without_recent_contact_and_retains_its_sources():

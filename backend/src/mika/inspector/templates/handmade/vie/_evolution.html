@@ -90,6 +90,12 @@
         <h3>{{ 'Question actuelle' if a.text('question') != '—' else 'Prochaine étape' }}</h3>
         {% if a.text('question') != '—' %}<p class="ev-question">{{ a.text('question') }}</p>{% endif %}
         <p>{{ a.text('suite') }} {% if a.text('date') != '—' %}{{ tab.cell(a['date']) }}{% endif %}</p>
+        {% if a.text('intuition') != '—' or a.text('frein') != '—' %}
+          <h3>Au moment de différer</h3>
+          {% if a.text('question différée') != a.text('question') %}<p>{{ a.text('question différée') }}</p>{% endif %}
+          {% if a.text('intuition') != '—' %}<p><b>Intuition</b> · {{ a.text('intuition') }}</p>{% endif %}
+          {% if a.text('frein') != '—' %}<p><b>Ce qui la retenait</b> · {{ a.text('frein') }}</p>{% endif %}
+        {% endif %}
         {% if a['projet'].get('href') %}<p class="ev-saved">{{ glyph('project') }} {{ tab.cell(a['projet']) }}</p>{% endif %}
         <div class="ev-budget"><strong>Essais utilisés</strong><span>{{ work.used }} / {{ work.limit }}</span></div>
         {% if work.limit %}<div class="ev-slots" aria-hidden="true">{% for i in range(work.limit) %}<i{% if i < work.used %} class="used"{% endif %}></i>{% endfor %}</div>{% endif %}
@@ -107,6 +113,9 @@
           <div class="ev-meta"><strong>{{ step.text('méthode') }}</strong>{{ tab.cell(step['quand']) }} · {{ step.text('période') }} {{ tab.cell(step['récit']) }}</div>
           <p>{{ step.text('question') }}</p>
           {% if step['projet'].get('href') %}<p>{{ tab.cell(step['projet']) }}</p>{% endif %}
+          {% for k, label in [('constat','Son constat sur les pièces'), ('hypothèse','Son hypothèse'), ('limite','Ce qui reste en suspens')] if step.text(k) != '—' %}
+            <p><b>{{ label }}</b> · {{ step.text(k) }}</p>
+          {% endfor %}
           {% if step.text("impression") != '—' %}<p class="ev-impression">{{ step.text('impression') }}</p>{% endif %}
           {% if step.text("bilan") != '—' %}<p><b>Bilan</b> · {{ step.text('bilan') }}</p>{% endif %}
         </div>

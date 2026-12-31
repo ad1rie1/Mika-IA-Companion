@@ -59,7 +59,9 @@ async def ready(**changes):
 
 async def test_reading_is_a_choice_with_a_prior_expectation_and_no_second_discovery():
     frame, db, state = await ready()
-    calls, (data,) = await run(Experiment(), frame, db, state, pair=PLAN, review=RESULT | dict(suite=NEXT, delai=3))
+    observation = "Ce passage évoque une suite de gestes brefs."
+    review = RESULT | dict(suite=NEXT, delai=3, constat=observation)
+    calls, (data,) = await run(Experiment(), frame, db, state, pair=PLAN, review=review)
     assert [r.tools[0].name for r in calls] == ["choose_experiment", "review_reading"]
     before, after = [req.messages[0].content for req in calls]
     assert TITLE in before and QUESTION in before and QUOTE not in before
@@ -74,6 +76,7 @@ async def test_reading_is_a_choice_with_a_prior_expectation_and_no_second_discov
     frame.now += HOUR
     reviewed, prompt = await tell(frame, db, updated, 16)
     assert FINDING in prompt and NEXT in prompt and all(t not in prompt for t in (TITLE, QUOTE, HOPE))
+    assert observation in prompt and "dans le passage lu" in prompt
     assert not reviewed.inner.aspirations[0].comparison.pending
     advance(frame, db, 17)
     revised, _ = await tell(frame, db, reviewed, 18, aspiration=idea(17, 14, question=NEXT, partage=FINDING))

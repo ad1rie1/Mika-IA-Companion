@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any
 
@@ -161,6 +162,31 @@ def transfers(works: tuple[c.AspirationRef, ...], budget: int,
     return choices
 
 
+def bearings(result: c.Comparison | c.Study | c.ProjectExperience | c.Deferral,
+             show: Callable[[str], str]) -> list[str]:
+    """Toujours relire le constat avec le type de pièce qui le fonde, y compris dans le récit."""
+    lines = []
+    if isinstance(result, c.Deferral):
+        note = result
+        lines.append(phrase("self.experiment.deferred", text=show(result.question)))
+    else:
+        note = result.appraisal
+        if note.observation:
+            text = show(note.observation)
+            if isinstance(result, c.ProjectExperience):
+                lines.append(phrase("self.experiment.on_file", number=result.artifact, text=text) if result.artifact
+                             else phrase("self.experiment.on_report", text=text))
+            elif isinstance(result, c.Study):
+                lines.append(phrase("self.experiment.on_reading", text=text))
+            else:
+                lines.append(phrase("self.experiment.on_pair", text=text))
+    if note.hypothesis:
+        lines.append(phrase("self.experiment.supposed", text=show(note.hypothesis)))
+    if note.limitation:
+        lines.append(phrase("self.experiment.missing", text=show(note.limitation)))
+    return lines
+
+
 @dataclass
 class Workshop:
     """Ce qui lui a réellement été montré. Les textes en clair ne vivent que le temps de l'appel."""
@@ -192,6 +218,11 @@ class Workshop:
             self.lines.append(phrase("self.inner.draft", text=quoted(neutral(sketch))))
         self.reactions[a.id] = set(replies)
         self.lines.extend(phrase("self.inner.after_aim", id=item, aim=a.id) for item in replies)
+
+    def hesitation(self, a: c.AspirationRef, texts: dict[str, str]) -> None:
+        if a.deferral:
+            self.sketches.extend(texts[r] for r in a.deferral.private_refs())
+            self.lines.extend(bearings(a.deferral, lambda r: quoted(neutral(texts[r]))))
 
     def reflect(self, a: c.AspirationRef, texts: dict[str, str]) -> None:
         if a.kept:
@@ -234,6 +265,7 @@ class Workshop:
                     continue
             if isinstance(result, c.Comparison) and result.version > 1:
                 self.lines.append(phrase("self.inner.reworked", before=result.version - 1, after=result.version))
+            self.lines.extend(bearings(result, lambda r: quoted(neutral(texts[r]))))
             if result.finding:
                 finding = quoted(neutral(texts[result.finding]))
                 if isinstance(result, c.Study):
@@ -243,6 +275,9 @@ class Workshop:
             if result.assessment:
                 self.lines.append(phrase("self.inner.assessment", text=quoted(neutral(texts[result.assessment]))))
 
+        self.hesitation(a, texts)
+        if a.withheld:
+            self.lines.append(phrase("self.experiment.withheld"))
         if result := revisable(a):
             self.lines.append(phrase("self.inner.project_revision", aim=a.id, review=result.id))
 
@@ -250,12 +285,22 @@ class Workshop:
         """Une question reste reconnaissable sans devenir une tâche à exécuter."""
         last = a.experiences[-1]
         if a.id in self.resting:
+            if a.paused:
+                self.sketches.extend(texts.values())
+                self.lines.append(phrase("self.inner.resting", id=a.id, text=quoted(neutral(texts[a.ref])),
+                                         result=quoted(neutral(texts[last.assessment]))))
+                self.lines.extend(bearings(last, lambda r: quoted(neutral(texts[r]))))
+                if a.support:
+                    self.reason(texts[a.support])
+                return
             self.lines.append(phrase("self.inner.former", id=a.id, text=quoted(neutral(texts[a.ref]))))
             self.sketches.extend(texts.values())
             if a.support:
                 self.reason(texts[a.support])
             self.lines.append(phrase("self.inner.pending", text=quoted(neutral(texts[a.question]))))
             self.lines.append(phrase("self.inner.assessment", text=quoted(neutral(texts[last.assessment]))))
+            self.lines.extend(bearings(last, lambda r: quoted(neutral(texts[r]))))
+            self.hesitation(a, texts)
             self.assessments[a.id] = _words(texts[last.assessment])
             self.seen.append(last.id)
         if personal:
@@ -642,7 +687,7 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
         experiences=prior.experiences if prior else (), kept=prior.kept if prior else None,
         documents=tuple(row for row in prior.documents if row[0] in history) if prior else (),
         support=d.support.ref if not meta.parents and d.support and d.support.ref else "",
-        inspiration=inspiration, earlier=earlier,
+        inspiration=inspiration, earlier=earlier, deferral=prior.deferral if prior else None,
     )
     return (latest, *others)
 

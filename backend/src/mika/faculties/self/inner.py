@@ -768,14 +768,7 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
             if not all(texts.get(r) for r in refs):
                 continue
             m.workshop.resting[a.id] = a
-            if a.unfinished:
-                m.workshop.recall(a, texts, personal=bool(m.recent_personal))
-            else:
-                m.workshop.sketches.extend(texts.values())
-                m.workshop.lines.append(phrase("self.inner.resting", id=a.id, text=quoted(neutral(texts[a.ref])),
-                                               result=quoted(neutral(texts[a.experiences[-1].assessment]))))
-                if a.support:
-                    m.workshop.reason(texts[a.support])
+            m.workshop.recall(a, texts, personal=bool(m.recent_personal))
             m.lineage = merged(m.lineage, a.lineage)
             m.through = tuple(dict.fromkeys((*m.through, *a.about)))
     m.workshop.possibilities(m.recent_personal)

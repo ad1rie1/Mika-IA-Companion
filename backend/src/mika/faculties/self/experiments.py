@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from typing import Any
 
@@ -16,7 +16,7 @@ from mika.contracts import projects as projects_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
 from mika.faculties.self import inquiries, project_review, writings
-from mika.faculties.self.aspirations import Workshop, private
+from mika.faculties.self.aspirations import Workshop, bearings, private
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.inner import keeper_of, personal_sources, recovered_personal
 from mika.faculties.self.narrative import known_names
@@ -32,7 +32,7 @@ from mika.kernel.language import quoted
 from mika.kernel.prompt import UNTRUSTED_NOTE, cited, neutral
 from mika.ports.llm import LLMRequest, Message, ToolDecl
 from mika.vocab.phrasebook import phrase
-from mika.vocab.words import words
+from mika.vocab.words import takes_up, words
 
 # L’atelier peut comparer plusieurs essais sans charger tout le journal ni prolonger le budget.
 RECENT_EXPERIENCES = 3
@@ -42,6 +42,8 @@ MIN_QUOTE = 12
 
 class Pair(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+    hypothese: str = Field(default="", max_length=240, description=phrase("self.experiment.if_deferred"))
+    limite: str = Field(default="", max_length=240, description=phrase("self.experiment.why_deferred"))
     reprendre: int = Field(default=0, ge=0, description=phrase("self.experiment.source"))
     a: str = Field(default="", max_length=600)
     b: str = Field(max_length=600)
@@ -76,11 +78,17 @@ class EitherChoice(SearchChoice, ProjectChoice):
 
 class Outcome(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+    hypothese: str = Field(default="", max_length=240, description=phrase("self.experiment.conjecture"))
+    constat: str = Field(default="", max_length=240, description=phrase("self.experiment.observed"))
+    limite: str = Field(default="", max_length=240, description=phrase("self.experiment.limit"))
     impression: str = Field(max_length=360, description=phrase("self.experiment.insight"))
     bilan: str = Field(min_length=1, max_length=360, description=phrase("self.experiment.assess"))
     suite: str = Field(default="", max_length=300, description=phrase("self.experiment.follow"))
     delai: int = Field(default=1, ge=1, le=90, description=phrase("self.inner.fields.delay"))
     abandonner: bool = Field(default=False, description=phrase("self.experiment.drop"))
+
+    def conclusions(self) -> tuple[str, ...]:
+        return self.impression, self.bilan, self.suite, self.hypothese, self.constat, self.limite
 
 
 class Review(Outcome):
@@ -106,20 +114,30 @@ def started(s: SelfState, e, cx) -> SelfState:
             return s
         reserved = replace(a, inquiry=replace(q, reviewing=True), attempt=e.seq, due=e.at + DAY)
     elif a.question and a.due <= e.at:
-        reserved = replace(a, attempts=a.attempts + 1, attempt=e.seq, due=e.at + DAY, inquiry=None)
+        reserved = replace(a, attempts=a.attempts + 1, attempt=e.seq, due=e.at + DAY, inquiry=None, withheld=False)
     else:
         return s
     return replace(s, inner=replace(inner, aspirations=tuple(reserved if v == a else v for v in inner.aspirations)))
 
 
-@SELF.reducer(c.EXPERIMENT_DEFERRED)
-def deferred(s: SelfState, e, cx) -> SelfState:
+@SELF.reducer(c.EXPERIMENT_DEFERRED, c.OBJECTIVE_WITHHELD)
+def stopped(s: SelfState, e, cx) -> SelfState:
     d, inner = e.data, s.inner
     a = next((v for v in inner.aspirations if v.id == d.aspiration), None)
-    if (not a or a.inquiry or not a.active(e.at) or not a.question or a.question != d.question_ref
+    if (not a or a.inquiry or a.withheld or not a.active(e.at) or not a.question or a.question != d.question_ref
             or not a.attempt or a.attempt != d.attempt or not a.id < d.attempt < e.seq):
         return s
-    held = replace(a, attempt=0, deferred=True)
+    if isinstance(d, c.ObjectiveWithheld):
+        if a.question == a.funded_question:
+            return s
+        held = replace(a, withheld=True)
+    else:
+        if ((d.about or d.hypothesis or d.limitation) and d.about != a.about
+                or any(t and not t.ref for t in (d.hypothesis, d.limitation))):
+            return s
+        hold = c.Deferral(a.id, a.question, d.hypothesis.ref if d.hypothesis else "",
+                          d.limitation.ref if d.limitation else "")
+        held = replace(a, attempt=0, deferral=hold)
     return replace(s, inner=replace(inner, aspirations=tuple(held if v == a else v for v in inner.aspirations)))
 
 
@@ -128,7 +146,7 @@ def compared(s: SelfState, e, cx) -> SelfState:
     d, inner = e.data, s.inner
     a = next((v for v in inner.aspirations if v.id == d.aspiration), None)
     if not (a and a.active(e.at) and a.test_question and a.test_question == d.question_ref
-            and a.attempt and a.attempt == d.attempt
+            and not a.withheld and a.attempt and a.attempt == d.attempt
             and d.about == a.about) or (d.drop and d.question):
         return s
     finding = d.finding.ref if d.finding else ""
@@ -136,6 +154,10 @@ def compared(s: SelfState, e, cx) -> SelfState:
     # Les anciens événements n'avaient que l'impression. Ne leur prêter aucune décision rétrospective.
     if finding is None or assessment is None or not (finding or assessment):
         return s
+    if any(t and not t.ref for t in (d.hypothesis, d.observation, d.limitation)):
+        return s
+    appraisal = c.Appraisal(d.hypothesis.ref if d.hypothesis else "", d.observation.ref if d.observation else "",
+                            d.limitation.ref if d.limitation else "")
     documents, kept = a.documents, a.kept
     if isinstance(d, c.ProjectReviewed):
         q = a.inquiry
@@ -186,8 +208,8 @@ def compared(s: SelfState, e, cx) -> SelfState:
     else:
         due = e.at + d.delay * DAY
         question = d.question.ref if d.question and a.active(due) else ""
-        recent = (*a.experiences, result)[-RECENT_EXPERIENCES:]
-        updated = replace(a, experiences=recent, documents=documents, kept=kept, attempt=0, inquiry=None,
+        recent = (*a.experiences, replace(result, appraisal=appraisal))[-RECENT_EXPERIENCES:]
+        updated = replace(a, experiences=recent, documents=documents, kept=kept, attempt=0, inquiry=None, deferral=None,
                           question=question or "", due=due if question else 0)
         remaining = tuple(updated if v == a else v for v in inner.aspirations)
     return replace(s, inner=replace(inner, aspirations=remaining))
@@ -258,7 +280,7 @@ def locate(review: ReadingReview, expectation: str, pieces: list[str], shown: li
     span = start, start + len(quote)
     protected = Workshop(sketches=[expectation, quote])
     if any(protected.copied(t) or (t.strip() and any(t.strip() in raw for raw in pieces))
-           for t in (review.impression, review.bilan, review.suite)):
+           for t in review.conclusions()):
         return None
     return i, span
 
@@ -272,31 +294,29 @@ def testimony(a: c.AspirationRef, keeper: str, store: Any, view: Any) -> list[st
     return [by_id[i] for i in anchors] if all(by_id.get(i) for i in anchors) else None
 
 
-def witnesses(memories: list[str]) -> list[str]:
+def witnesses(a: c.AspirationRef, texts: dict[str, str], memories: list[str]) -> list[str]:
+    """Un motif de reprise ou de rapprochement n’autorise pas à recopier les récits qui l’ont inspiré."""
+    if not (a.earlier or a.recall_budget or a.inquiry and a.inquiry.outcome):
+        if a.previous or a.inspiration:
+            return []
+        topic = f"{texts[a.ref]} {texts[a.test_question]}"
+        memories = [text for text in memories if takes_up(text, topic)]
+    if not memories:
+        return []
     return [phrase("self.experiment.testimony"), UNTRUSTED_NOTE, *(cited(t, 480, note=False) for t in memories)]
 
 
 async def review_project(ctx: Any, lines: list[str], a: c.AspirationRef, q: c.Inquiry, texts: dict[str, str],
-                         current: Callable[[Any], bool]) -> Checked | None:
+                         valid: Callable[[], Awaitable[bool]]) -> Checked | None:
     result = q.outcome
     if not result:
         return None
-    port, store = ctx.ports.get("workshop"), ctx.ports["store"]
-    keeper = keeper_of(ctx.frame)
+    port = ctx.ports.get("workshop")
     anchors = project_review.anchors(a)
     expectation = texts[q.expectation]
-
-    async def sources() -> list[str] | None:
-        view = await ctx.refresh()
-        if not current(view) or store.content(tuple(texts)) != texts:
-            return None
-        return testimony(a, keeper, store, view)
-
     files = await project_review.pieces(port, q.project, result.commit)
-    memories = await sources()
-    if not memories:
+    if not await valid():
         return None
-    lines.extend(witnesses(memories))
     if q.objective:
         lines.extend((phrase("self.experiment.planned"), cited(texts[q.objective], 480)))
     pieces = [texts[result.result][:EXCERPT], *(f.text for f in files)]
@@ -312,14 +332,11 @@ async def review_project(ctx: Any, lines: list[str], a: c.AspirationRef, q: c.In
         return None
     review, voice = answer
     located = locate(review, expectation, pieces, shown)
-    if not located or any(review.extrait.strip() in text for text in memories):
+    if not located:
         return None
-    protected = Workshop(sketches=[*memories, *(line for f in files for line in f.text.splitlines()
-                                                 if len(line.strip()) >= MIN_QUOTE)])
-    if any(protected.copied(t) or (t.strip() and any(t.strip() in raw for raw in memories))
-           for t in (review.impression, review.bilan, review.suite)):
-        return None
-    if memories != await sources():
+    protected = Workshop(sketches=[line for f in files for line in f.text.splitlines()
+                                   if len(line.strip()) >= MIN_QUOTE])
+    if any(protected.copied(t) for t in review.conclusions()) or not await valid():
         return None
     if files and files != await project_review.pieces(port, q.project, result.commit):
         return None
@@ -361,7 +378,7 @@ async def compare(ctx: Any, lines: list[str], plan: Pair, names: list[str], text
         return None
     protected = Workshop(sketches=[x, y, *(texts[w.ref] for w in options)])
     protected.sketches.extend(q.strip() for q in (review.extrait_a, review.extrait_b) if len(q.strip()) >= MIN_QUOTE)
-    if any(protected.copied(t) for t in (review.impression, review.bilan, review.suite)):
+    if any(protected.copied(t) for t in review.conclusions()):
         return None
     return review, voice, dict(first=None if original else first, second=second, passages=spans,
                                original_ref=original.ref if original else "", keep=review.garder)
@@ -386,10 +403,13 @@ def experience_lines(a: c.AspirationRef, show: Callable[[str], str], options: tu
             lines.append(phrase("self.experiment.explored", text=show(result.question)))
         else:
             lines.append(phrase("self.experiment.reread", text=show(result.question)))
+        lines.extend(bearings(result, show))
         if result.finding:
             lines.append(phrase("self.experiment.past", text=show(result.finding)))
         if result.assessment:
             lines.append(phrase("self.experiment.decision", text=show(result.assessment)))
+    if a.deferral:
+        lines.extend(bearings(a.deferral, show))
     return lines
 
 
@@ -401,6 +421,7 @@ def waiting(a: c.AspirationRef, frame: Frame) -> c.Inquiry | None:
 async def choose(ctx: Any, lines: list[str], books: tuple[Book, ...],
                  topics: tuple[inquiries.Topic, ...], drafts: list[str]) -> tuple[Pair, VoiceProvenance] | None:
     instruction = phrase("self.experiment.choose") if books or topics else phrase("self.experiment.make")
+    instruction += "\n" + phrase("self.experiment.challenge")
     if drafts:
         instruction += "\n" + phrase("self.experiment.revise")
         lines = [*lines, UNTRUSTED_NOTE, *drafts]
@@ -420,6 +441,23 @@ async def choose(ctx: Any, lines: list[str], books: tuple[Book, ...],
         menu.extend(f"[{i}] {t.title}" for i, t in enumerate(topics, 1))
     return await write(ctx, schema, "choose_experiment",
                        phrase("self.experiment.choice"), instruction, [*lines, *menu])
+
+
+def reflections(note: Pair | Outcome, names: list[str], sources: list[str]) -> dict[str, Content]:
+    """Les précisions sont facultatives. Une hésitation, même inexploitable, reste un choix de différer."""
+    values = {"hypothesis": note.hypothese, "limitation": note.limite}
+    if isinstance(note, Outcome):
+        values["observation"] = note.constat
+    protected = Workshop(sketches=sources)
+    result = {}
+    for key, raw in values.items():
+        text = private(raw, names) if raw.strip() else None
+        if not text or not text.text or protected.copied(text.text):
+            continue
+        if any(text.text in s for s in sources) or any(writings.equivalent(text.text, t.text) for t in result.values()):
+            continue
+        result[key] = text
+    return result
 
 
 def vocabulary(sources: list[str]) -> list[str]:
@@ -469,6 +507,12 @@ async def request_inquiry(ctx: Any, a: c.AspirationRef, topics: tuple[inquiries.
         personal = [k.text for k in sources]
         objective = proposal(plan.objectif, names, personal, [*texts.values(), plan.attente])
         if not objective:
+            draft = c.OBJECTIVE_WITHHELD.draft(aspiration=a.id, question_ref=a.question, attempt=a.attempt)
+            try:
+                await ctx.emit(draft, guard=Guard("objectif non transmis", reads=(memory_c.WITHDRAWAL_SEQ,),
+                                                  predicate=current))
+            except Superseded:
+                return False
             # Aucun texte refusé en mémoire de processus. Les indices ne valent que pour cet essai.
             rejected[a.attempt] = collisions(plan.objectif, personal)
             return False
@@ -533,7 +577,8 @@ class Experiment:
         self.retry = {v.id: self.retry[v.id] for v in state.inner.aspirations if v.id in self.retry}
         self.retry[a.id] = frame.now + DAY
         keeper = state.inner.keeper
-        if not personal_sources(a.anchors, a.lineage, keeper, (), store, frame):
+        memories = testimony(a, keeper, store, frame)
+        if not memories:
             return
         resume = waiting(a, frame)
         refs = a.private_refs()
@@ -567,19 +612,26 @@ class Experiment:
         except Superseded:
             return
         reserved = next((v for v in ctx.frame.get(c.ASPIRATIONS_FOR(keeper)) if v.attempt == commit.seqs[0]), None)
-        if not reserved:
+        if not reserved or testimony(reserved, keeper, store, ctx.frame) != memories:
             return
         self.rejected = {v.attempt: self.rejected[v.attempt] for v in state.inner.aspirations
                          if v.attempt in self.rejected}
         blocked = self.rejected.pop(a.attempt, ())
+        withheld = a.withheld
         retrying = a.attempt and not a.inquiry
         a = reserved
+
+        async def valid() -> bool:
+            view = await ctx.refresh()
+            return (current(view) and store.content(refs) == texts
+                    and testimony(a, keeper, store, view) == memories)
 
         def show(ref: str) -> str:
             return quoted(neutral(texts[ref]))
 
         def context(options: tuple[c.Writing, ...] = ()) -> list[str]:
-            return [phrase("self.experiment.aim", text=show(a.ref)), *experience_lines(a, show, options), *lines]
+            return [phrase("self.experiment.aim", text=show(a.ref)), *experience_lines(a, show, options), *lines,
+                    *witnesses(a, texts, memories)]
 
         lines = [phrase("self.experiment.question", text=show(a.test_question))]
         if a.inspiration:
@@ -598,6 +650,8 @@ class Experiment:
             if not funded:
                 topics = inquiries.topics(ctx.frame, ctx.ports)
             if retrying:
+                if withheld:
+                    lines.append(phrase("self.experiment.withheld"))
                 lines.append(phrase("self.experiment.retry"))
                 if blocked and topics and topics[0].local:
                     ids = set(a.lineage.sources)
@@ -609,17 +663,8 @@ class Experiment:
                             lines.extend((UNTRUSTED_NOTE, phrase("self.experiment.avoid",
                                                                 terms=quoted(", ".join(avoid)))))
             options, drafts = writings.menu(a, texts)
-            menu = context(options)
-            memories = None
-            if a.earlier or a.recall_budget:
-                memories = testimony(a, keeper, store, ctx.frame)
-                if not memories:
-                    return
-                menu.extend(witnesses(memories))
-            made = await choose(ctx, menu, books, topics, drafts)
-            if not made or not current(view := await ctx.refresh()) or store.content(refs) != texts:
-                return
-            if memories and testimony(a, keeper, store, view) != memories:
+            made = await choose(ctx, context(options), books, topics, drafts)
+            if not made or not await valid():
                 return
             plan, author = made
             if isinstance(plan, ProjectChoice) and plan.objectif.strip() and not plan.projet:
@@ -628,10 +673,11 @@ class Experiment:
             if ({"a", "b"} <= plan.model_fields_set and not plan.reprendre and not plan.a.strip() and not plan.b.strip()
                     and not (isinstance(plan, Choice) and (plan.lecture or plan.attente.strip()))
                     and not (isinstance(plan, InquiryChoice) and plan.topic)):
+                reasons = reflections(plan, names, [*texts.values(), *memories])
+                draft = c.EXPERIMENT_DEFERRED.draft(aspiration=a.id, attempt=a.attempt, question_ref=a.question,
+                                                     voice=author, about=a.about, **reasons)
                 try:
-                    await ctx.emit(c.EXPERIMENT_DEFERRED.draft(aspiration=a.id, attempt=a.attempt,
-                                                               question_ref=a.question, voice=author),
-                                   guard=Guard("essai différé", reads=(memory_c.WITHDRAWAL_SEQ,), predicate=current))
+                    await ctx.emit(draft, guard=Guard("essai différé", reads=(memory_c.WITHDRAWAL_SEQ,), predicate=current))
                 except Superseded:
                     return
                 self.retry.pop(a.id, None)
@@ -645,7 +691,7 @@ class Experiment:
 
         if resume and resume.outcome:
             author = resume.voice
-            checked = await review_project(ctx, context(), a, resume, texts, current)
+            checked = await review_project(ctx, context(), a, resume, texts, valid)
             result = c.PROJECT_REVIEWED
         elif resume:
             author = resume.voice
@@ -674,17 +720,26 @@ class Experiment:
             checked = await compare(ctx, context(), plan, names, texts, options, a.kept)
             result = c.COMPARED
 
-        if not checked or not current(await ctx.refresh()) or store.content(refs) != texts:
+        if not checked or not await valid():
             return
         review, voice, evidence = checked
+        # Le témoignage oriente l’essai. Il ne peut pas en tenir lieu, même cité dans une variante.
+        quotes = (review.extrait_a, review.extrait_b) if isinstance(review, Review) else (review.extrait,)
+        if any(q.strip() in text for q in quotes if len(q.strip()) >= MIN_QUOTE for text in memories):
+            return
+        protected = Workshop(sketches=memories)
+        if any(protected.copied(t) or (t.strip() and any(t.strip() in raw for raw in memories))
+               for t in review.conclusions()):
+            return
         finding, question = private(review.impression, names), private(review.suite, names)
         assessment = private(review.bilan, names)
         if (not assessment or (review.impression.strip() and not finding)
                 or (review.suite.strip() and (review.abandonner or not question))):
             return
+        detail = reflections(review, names, [*texts.values(), review.impression, review.bilan, review.suite])
         draft = result.draft(aspiration=a.id, question_ref=a.test_question, attempt=a.attempt,
                              author=author, voice=voice, finding=finding, assessment=assessment, question=question,
-                             delay=review.delai, drop=review.abandonner, about=a.about, **evidence)
+                             delay=review.delai, drop=review.abandonner, about=a.about, **detail, **evidence)
         try:
             await ctx.emit(draft, guard=Guard("essai privé", reads=(memory_c.WITHDRAWAL_SEQ,), predicate=current))
         except Superseded:

@@ -381,6 +381,25 @@ self:
   # pour elle (self/inner.py), au plus une fois par jour ; il ne lui revient que devant qui sait déjà ce qu'il reprend.
   # Dans le même appel, elle relit ses notes sur elle et dit celle qu'elle ne dirait plus pareil.
   experiment:
+    challenge: |-
+      Si tu entrevois une réponse, comment pourrais-tu la mettre en défaut ? Deux écrits peuvent aussi
+      être deux raisonnements autonomes sur la même question, un exemple et une objection ou deux
+      vérifications à la main. Montre les étapes qui te permettent de les confronter. Une ébauche peut
+      te servir de point de départ. Une comparaison écrite ne remplace ni une mesure ni une exécution.
+      Si rien ne te convient, tu peux préciser dans hypothese et limite où tu en es, ou les laisser vides.
+      Garde ces deux champs vides lorsque tu choisis un essai.
+    if_deferred: "Seulement si tu passes ton tour, ton intuition encore incertaine, si tu en as une."
+    why_deferred: "Seulement si tu passes ton tour, ce qui te retient ou ce qui te manque, si tu le sais."
+    conjecture: "Ce que tu supposes encore sans pouvoir le conclure. Vide si rien."
+    observed: "Ce que tes passages cités permettent à eux seuls de constater, dans tes mots. Vide en cas de doute."
+    limit: "La limite de ta démarche ou ce qui te manque encore. Vide si rien."
+    on_pair: "Ce que j’ai relevé dans mes deux écrits — {text}"
+    on_file: "Ce que j’ai relevé dans le fichier nº {number} du projet — {text}"
+    on_report: "Ce que j’ai relevé dans le compte rendu du projet — {text}"
+    on_reading: "Ce que j’ai relevé dans le passage lu — {text}"
+    supposed: "Ce que je supposais encore — {text}"
+    missing: "Ce qui me limitait alors — {text}"
+    deferred: "J’ai laissé cette question de côté sans faire l’essai — {text}"
     choose: |-
       Tu as un moment pour toi. Qu’as-tu déjà essayé et quelle approche t’éclairerait maintenant ?
       Pars de ta question précise. Un texte peut évoquer ton aspiration
@@ -409,6 +428,7 @@ self:
       Si le sujet seul suffit, laisse objectif vide. La séance décidera si elle le lance. Garde ici ce que
       tu espères apprendre dans attente et le nombre de jours à attendre dans patience. Laisse a et b vides.
       Choisis une seule voie. Si tu écris deux variantes, laisse attente et objectif vides.
+    withheld: "Le contrôle de transmission a arrêté ta proposition d’objectif. Aucun projet n’a été lancé pour cet essai."
     retry: >-
       Ton dernier essai n’a pas donné de bilan. Tu peux changer de méthode. Si tu proposes un projet,
       reformule entièrement l’objectif en une phrase courte. Même un mot distinctif du souvenir peut
@@ -485,6 +505,10 @@ self:
       Tu peux rester dans le doute, contredire une impression passée ou ne rien conclure. Aucune action
       extérieure n’a eu lieu. Aucun nom ni confidence. Utilise uniquement compare_pair.
     weigh: |-
+      Jusqu’où vont exactement les passages que tu cites ? Sépare ce qu’ils montrent (constat), ce que
+      tu en déduis encore avec incertitude (hypothese) et ce qui reste hors de portée (limite).
+      Un raisonnement écrit peut se discuter même quand il est convaincant. N’en fais pas une expérience
+      vécue. Chaque précision est facultative. Ne répète ni les extraits ni les autres champs.
       Qu’apporte cet essai à ce que tu cherchais, compte tenu des précédents ? Distingue ton impression
       de ton choix pour la suite. Écris dans bilan ce qui justifie ton choix, avec tes mots, sans citation,
       nom ni confidence. Tu peux reconnaître les limites de cet essai sans inventer de découverte.

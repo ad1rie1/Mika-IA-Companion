@@ -356,6 +356,14 @@ class ExperimentStarted(Payload):
     resume: int = 0  # second appel, après une exploration, dans le budget réservé
 
 
+class ObjectiveWithheld(Payload):
+    """Le contrôle a arrêté la transmission. Aucun texte de la proposition ne quitte l’appel."""
+
+    aspiration: int
+    question_ref: str
+    attempt: int
+
+
 class ExperimentDeferred(Payload):
     """Choix explicite de laisser la question de côté. Aucun résultat n’en découle."""
 
@@ -363,6 +371,9 @@ class ExperimentDeferred(Payload):
     question_ref: str
     attempt: int
     voice: VoiceProvenance
+    hypothesis: Content | None = None
+    limitation: Content | None = None
+    about: tuple[str, ...] = ()  # les anciens reports ne contenaient aucun texte
 
 
 class Inquired(Payload):
@@ -390,6 +401,9 @@ class ExperimentResult(Payload):
     voice: VoiceProvenance
     finding: Content | None = None  # une impasse peut motiver un choix sans découverte
     assessment: Content | None = None  # absent des anciens essais
+    hypothesis: Content | None = None
+    observation: Content | None = None  # constat de Mika sur les pièces citées
+    limitation: Content | None = None
     question: Content | None = None
     delay: int = Field(default=1, ge=1, le=90)
     drop: bool = False
@@ -591,15 +605,18 @@ INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=
                             content=("text", "reflection", "trial", "feeling", "aim", "sketch", "opening", "question", "support"),
                             subjects=("about",), authored=True)
 EXPERIMENT_STARTED = event_type("self.experiment_started", OWNER, ExperimentStarted)
-EXPERIMENT_DEFERRED = event_type("self.experiment_deferred", OWNER, ExperimentDeferred, authored=True)
+OBJECTIVE_WITHHELD = event_type("self.objective_withheld", OWNER, ObjectiveWithheld)
+EXPERIMENT_DEFERRED = event_type("self.experiment_deferred", OWNER, ExperimentDeferred,
+                                 content=("hypothesis", "limitation"), subjects=("about",), authored=True)
+_REVIEW = ("finding", "assessment", "question", "hypothesis", "observation", "limitation")
 COMPARED = event_type("self.compared", OWNER, Compared, public=True,
-                      content=("first", "second", "finding", "assessment", "question"), subjects=("about",), authored=True)
+                      content=("first", "second", *_REVIEW), subjects=("about",), authored=True)
 INQUIRED = event_type("self.inquired", OWNER, Inquired, public=True,
                       content=("expectation", "objective"), subjects=("about",), authored=True)
 STUDIED = event_type("self.studied", OWNER, Studied, public=True,
-                     content=("expectation", "finding", "assessment", "question"), subjects=("about",), authored=True)
+                     content=("expectation", *_REVIEW), subjects=("about",), authored=True)
 PROJECT_REVIEWED = event_type("self.project_reviewed", OWNER, ProjectReviewed, public=True,
-                              content=("finding", "assessment", "question"), subjects=("about",), authored=True)
+                              content=_REVIEW, subjects=("about",), authored=True)
 RECONSIDERED = event_type("self.reconsidered", OWNER, Reconsidered, public=True, content=("text",),
                           subjects=("about", "told_by"), authored=True)
 WOKE_WITH = event_type("self.woke_with", OWNER, WokeWith, public=True)
@@ -658,6 +675,31 @@ class Writing:
 
 
 @dataclass(frozen=True, slots=True)
+class Deferral:
+    """La dernière hésitation de ce fil. Elle ne suspend que la version qui l’a formulée."""
+
+    aspiration: int
+    question: str
+    hypothesis: str
+    limitation: str
+
+    def private_refs(self) -> tuple[str, ...]:
+        return tuple(r for r in (self.question, self.hypothesis, self.limitation) if r)
+
+
+@dataclass(frozen=True, slots=True)
+class Appraisal:
+    """Références privées. Seul un bilan sur des pièces relues peut porter un constat."""
+
+    hypothesis: str = ""
+    observation: str = ""
+    limitation: str = ""
+
+    def private_refs(self) -> tuple[str, ...]:
+        return tuple(r for r in (self.hypothesis, self.observation, self.limitation) if r)
+
+
+@dataclass(frozen=True, slots=True)
 class Comparison:
     id: int
     first: str
@@ -668,13 +710,15 @@ class Comparison:
     pending: bool = True
     version: int = 1  # profondeur de B dans cette branche, 1 pour deux écrits neufs
     matured_at: int = 0  # récit qui a précisé le motif à la lecture de ce bilan
+    appraisal: Appraisal = Appraisal()
 
     @property
     def writings(self) -> tuple[Writing, Writing]:
         return Writing(self.first, max(1, self.version - 1)), Writing(self.second, self.version)
 
     def private_refs(self) -> tuple[str, ...]:
-        return tuple(r for r in (self.first, self.second, self.question, self.finding, self.assessment) if r)
+        return tuple(r for r in (self.first, self.second, self.question, self.finding, self.assessment,
+                                 *self.appraisal.private_refs()) if r)
 
 
 @dataclass(frozen=True, slots=True)
@@ -690,9 +734,11 @@ class Study:
     document: int
     pending: bool = True
     matured_at: int = 0
+    appraisal: Appraisal = Appraisal()
 
     def private_refs(self) -> tuple[str, ...]:
-        return tuple(r for r in (self.expectation, self.question, self.finding, self.assessment) if r)
+        return tuple(r for r in (self.expectation, self.question, self.finding, self.assessment,
+                                 *self.appraisal.private_refs()) if r)
 
 
 @dataclass(frozen=True, slots=True)
@@ -720,9 +766,11 @@ class ProjectExperience:
     pending: bool = True
     matured_at: int = 0
     artifact: int = 0
+    appraisal: Appraisal = Appraisal()
 
     def private_refs(self) -> tuple[str, ...]:
-        return tuple(r for r in (self.expectation, self.question, self.finding, self.assessment) if r)
+        return tuple(r for r in (self.expectation, self.question, self.finding, self.assessment,
+                                 *self.appraisal.private_refs()) if r)
 
 
 @dataclass(frozen=True, slots=True)
@@ -791,7 +839,12 @@ class AspirationRef:
     kept: Writing | None = None  # seul écrit choisi pour survivre à la fenêtre des essais
     earlier: tuple[int, ...] = ()  # souvenirs à l’origine de la question reprise (ADR 0441)
     recall_budget: int = 0  # plafond lors du transfert à une piste arrivée à échéance
-    deferred: bool = False  # aucune des voies proposées ne lui convenait
+    deferral: Deferral | None = None
+    withheld: bool = False  # la dernière tentative a buté sur le contrôle de transmission
+
+    @property
+    def deferred(self) -> bool:
+        return bool(self.deferral and self.deferral.aspiration == self.id)
 
     @property
     def writings(self) -> tuple[Writing, ...]:
@@ -892,6 +945,8 @@ class AspirationRef:
             refs = (*refs, self.inquiry.expectation)
             if self.inquiry.question:
                 refs = (*refs, self.inquiry.question)
+        if self.deferral:
+            refs = (*refs, *self.deferral.private_refs())
         if self.kept:
             refs = (*refs, self.kept.ref)
         return tuple(dict.fromkeys((*refs, *(r for result in self.experiences for r in result.private_refs()))))

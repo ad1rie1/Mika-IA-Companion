@@ -15,6 +15,7 @@ from mika.kernel.inspect import Badge, Block, Column, Fields, InspectContext, Me
 AIM_COLUMNS = tuple(Column(k, detail=k not in {"aspiration", "état", "depuis"}) for k in (
     "fil", "aspiration", "état", "depuis", "échéance", "question", "suite", "date", "tentatives", "budget",
     "solde", "arbitrage", "origine", "lien", "appui", "version gardée", "ouverture", "projet",
+    "question différée", "intuition", "frein",
 ))
 
 
@@ -32,6 +33,10 @@ def _stage(a: c.AspirationRef, frame: Frame, budget: int) -> tuple[Badge, str, W
         if q.readings:
             return Badge("À relire", "info", "reading"), "Une lecture est disponible pour son bilan.", When(q.until)
         return Badge("En recherche", "info", "search"), "Elle attend une lecture jusqu’à", When(q.until)
+    if a.withheld:
+        later = When(a.due) if a.attempts < a.limit(budget) and frame.now < a.due < a.expires_at else None
+        detail = "La proposition a été retenue par le contrôle de transmission. Aucun projet lancé."
+        return Badge("Objectif non transmis", "warn", "paused"), detail, later
     if a.deferred:
         return Badge("Essai différé", "", "paused"), "Elle garde sa question sans programmer de nouvel essai.", None
     if a.attempt and a.due > frame.now:
@@ -80,10 +85,12 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
     refs = {item.ref for item in (*works, *wishes, *trials)}
     for a in works:
         refs.update((a.test_question, a.support, a.investment))
+        if a.deferral:
+            refs.update(a.deferral.private_refs())
         if a.inspiration:
             refs.add(a.inspiration.reason)
         for result in a.experiences:
-            refs.update((result.question, result.finding, result.assessment))
+            refs.update((result.question, result.finding, result.assessment, *result.appraisal.private_refs()))
     ids = {x.id for x in (*works, *trials, *wishes)}
     ids.update(i for a in works for i in a.previous)
     ids.update(r.matured_at for a in works for r in a.experiences if r.matured_at)
@@ -140,10 +147,13 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
         limit = a.limit(budget)
         pending = waiting(a, frame)
         project = link(pending.project) if pending and pending.project_trial else None
+        hold = a.deferral if a.deferral and texts.get(a.deferral.question) else None
         aims.append((str(a.id), texts[a.ref], stage, dates.get(a.id, When(a.at)), When(a.expires_at), texts.get(a.test_question),
                      next_step, due, a.attempts, limit, a.balance, texts.get(a.investment), origin,
                      texts.get(a.inspiration.reason) if a.inspiration else None, texts.get(a.support),
-                     a.kept.version if a.kept else None, "Ouverture disponible" if a.opening else None, project))
+                     a.kept.version if a.kept else None, "Ouverture disponible" if a.opening else None, project,
+                     texts.get(hold.question) if hold else None, texts.get(hold.hypothesis) if hold else None,
+                     texts.get(hold.limitation) if hold else None))
         for result in reversed(a.experiences):
             if not texts.get(result.question):
                 continue
@@ -163,7 +173,9 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
             history.append((str(a.id), str(result.id), dates.get(result.id), method, texts[result.question],
                             texts.get(result.finding), texts.get(result.assessment),
                             Badge("À intégrer", "info", "pending") if result.pending else Badge("Relu", "", "seen"),
-                            "Version actuelle" if result.id > a.id else "Avant la reprise", project))
+                            "Version actuelle" if result.id > a.id else "Avant la reprise", project,
+                            texts.get(result.appraisal.observation), texts.get(result.appraisal.hypothesis),
+                            texts.get(result.appraisal.limitation)))
     motives = []
     for v in wishes:
         if not texts.get(v.ref):
@@ -197,7 +209,8 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
                title="Évolution personnelle"),
         Table(AIM_COLUMNS, tuple(aims),
               title="Aspirations en cours", empty="Aucune aspiration disponible pour le moment."),
-        Table(("fil", "essai", "quand", "méthode", "question", "impression", "bilan", "récit", "période", "projet"),
+        Table(("fil", "essai", "quand", "méthode", "question", "impression", "bilan", "récit", "période", "projet",
+               "constat", "hypothèse", "limite"),
               tuple(sorted(history, key=lambda row: -int(row[1]))), title="Expériences récentes",
               empty="Aucun essai abouti à relire."),
         Table(("besoin", "motivation", "élan", "retenue", "depuis", "échéance", "au départ"), tuple(motives),

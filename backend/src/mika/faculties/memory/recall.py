@@ -1124,7 +1124,7 @@ async def _gathered(frame: Frame, ports: Mapping[str, Any], matches: tuple[Feedb
     # d'un autre, tout proche de la question, ne relève pas le seuil au-dessus de ce qu'elle peut répondre
     sayable = {i: v for i, v in sims.items() if i in verdicts and verdicts[i].ok}
     candidates = {**above_floor({i: v for i, v in sims.items() if i not in sayable}, p), **above_floor(sayable, p)}
-    # Une question qui lui est adressée peut prolonger sa dernière initiative. Le classement reste commun.
+    # Une question qui lui est adressée peut prolonger sa dernière parole. Le classement reste commun.
     for i in sorted(thread_sources):
         if i not in found or found[i].origin in c.OWN or found[i].origin == c.LIED:
             continue
@@ -1253,27 +1253,32 @@ def _last_talk(frame: Frame, person: str) -> str:
 # ── Sa vie à lui, et ce qu'elle a dit d'elle ──────────────────────────────
 
 
+def _topic_words(text: str) -> set[str]:
+    """Pour une simple allusion, préférer le mot entier, au singulier ou au pluriel."""
+    return {w.removesuffix("s") for w in words(text, min_len=4)}
+
+
 def _previous_sources(frame: Frame, store: Any, since: int) -> set[int]:
-    """Du dernier tour privé au suivant, entre réponse et initiative. Les droits restent à vérifier."""
+    """Du dernier tour privé au suivant, sans enchaîner les initiatives. Les droits restent à vérifier."""
     ep, aud = frame.episode, frame.audience
     if (not ep or ep.kind not in (Kind.INITIATIVE, Kind.REPLY) or not ep.target or not aud or not aud.private_ok
             or ep.attrs.get("room") or aud.room or ep.attrs.get("strand") or ep.attrs.get("mode")):
         return set()
     t = transcript_c.thread_table()
-    query = select(t.c.id, t.c.kind, t.c.handed_at, t.c.restricted).where(
+    query = select(t.c.id, t.c.kind, t.c.handed_at, t.c.restricted, t.c.text).where(
         t.c.person == handle_key(ep.target), t.c.room.is_(None), t.c.mode.is_(None), t.c.strand.is_(None),
         t.c.at >= since)
-    expected = Kind.REPLY
+    expected = (Kind.REPLY,)
     if ep.kind == Kind.REPLY:
         if not (reply_to := ep.attrs.get("reply_to")):
             return set()
         query = query.where(t.c.id < reply_to)
-        expected = Kind.INITIATIVE
+        expected = (Kind.REPLY, Kind.INITIATIVE)
     rows = store.query_mind(query.order_by(t.c.id.desc()).limit(1))
     if not rows:
         return set()
-    seq, kind, delivered, restricted = rows[0]
-    if kind != expected or not delivered or delivered > frame.now or restricted is not False:
+    seq, kind, delivered, restricted, said = rows[0]
+    if kind not in expected or not delivered or delivered > frame.now or restricted is not False:
         return set()
     for event in store.get_events([seq]):
         if event.seq != seq or event.type != rt.UTTERANCE.name:
@@ -1282,15 +1287,26 @@ def _previous_sources(frame: Frame, store: Any, since: int) -> set[int]:
             d = rt.Utterance.model_validate_json(event.data)
         except ValidationError:
             return set()
-        if (d.kind == expected and d.visible and d.tracked and d.target == ep.target and not d.room
+        if (d.kind == kind and d.visible and d.tracked and d.target == ep.target and not d.room
                 and not d.mode and not d.strand and not d.unkept and d.floor < Sensitivity.CONFIDENCE):
             # La provenance dit ce qui était visible. Le projecteur des souvenirs distingue ce qu'elle
             # semble avoir utilisé. Une simple présentation ne doit pas entretenir son propre rappel.
             ids = {i for ref in d.provenance if (i := c.cited_item(ref)) and 0 < i < seq}
             if ids:
                 items = tb.items().c
-                return {int(i) for i, in store.query_mind(select(items.id).where(
-                    items.id.in_(sorted(ids)), items.recalled_at == event.at, items.status == c.ACTIVE_STATUS))}
+                # Une allusion peut prolonger un usage attesté dans ce même fil. Sa date reste celle
+                # de cet usage. Ni la présentation ni l’allusion ne déplacent recalled_at (ADR 0442).
+                earlier = select(t.c.id).where(
+                    *transcript_c.thread_where(t, handles=(handle_key(ep.target),)), t.c.mode.is_(None),
+                    t.c.kind.in_((Kind.REPLY, Kind.INITIATIVE)), t.c.id < seq, t.c.at == items.recalled_at,
+                    t.c.tracked.is_(True), t.c.handed_at <= event.at, t.c.restricted.is_(False)).exists()
+                rows = store.query_mind(select(items.id, items.text, items.recalled_at, earlier).where(
+                    items.id.in_(sorted(ids)), items.status == c.ACTIVE_STATUS, items.recalled_at > 0,
+                    items.recalled_at.between(event.at - (frame.now - since), event.at)))
+                names = [*names_of(frame, {ep.target}).values(), self_c.name_of(frame.get(self_c.PERSONA))]
+                mentioned = _topic_words(said or "") - _topic_words(" ".join(names))
+                return {int(i) for i, text, at, same_thread in rows
+                        if at == event.at or same_thread and mentioned.intersection(_topic_words(text or ""))}
     return set()
 
 

@@ -32,6 +32,9 @@ STORY = "Je reconnais les lieux à leurs traces."
 WHY = "Je voudrais en parler ensemble."
 TRIAL = "Je laisse plus de temps après une question."
 FINDING = "La dernière phrase me ramène au seuil."
+OBSERVATION = "Les deux débuts placent la porte à des distances différentes."
+HYPOTHESIS = "Ce détour pourrait rendre le retour plus sensible."
+LIMIT = "Il me manque une écoute à voix haute."
 PAGE = "/admin/vie/devenir"
 
 
@@ -64,6 +67,7 @@ def compare(client, kernel, *, rewrite=False):
         aspiration=a.id, attempt=attempt, question_ref=a.question, author=VOICE, voice=VOICE, about=a.about,
         original_ref=a.kept.ref if rewrite else "", first=None if rewrite else Content.of(ORIGINAL),
         second=Content.of("Autre version confidentielle."), passages=((0, 7), (0, 6)),
+        observation=Content.of(OBSERVATION), hypothesis=Content.of(HYPOTHESIS), limitation=Content.of(LIMIT),
         keep="b" if rewrite else "a", finding=Content.of(FINDING), assessment=Content.of("Je préfère la fin."),
         question=Content.of("Quel effet dans un autre ordre ?"))], "self").seqs
     return result
@@ -84,7 +88,7 @@ def test_only_active_and_sourced_work_reaches_the_dashboard(world, exit_by):  # 
         second = compare(client, kernel, rewrite=True)
         page = drawn(client, PAGE)
         assert all(t in page for t in (AIM, "Budget atteint", "Réécriture · v1 → v2", "Écrit gardé · version 2",
-                                       FINDING, "À relire", "2 à intégrer au récit"))
+                                       FINDING, OBSERVATION, HYPOTHESIS, LIMIT, "À relire", "2 à intégrer au récit"))
         normalized = page.replace("\u202f", " ").replace("\xa0", " ")
         assert "Au départ · 80 % d’élan · 40 % de retenue" in normalized and "20 %" in normalized
         assert all(t not in page for t in (SECRET, ORIGINAL, "Autre version confidentielle."))
@@ -100,7 +104,7 @@ def test_only_active_and_sourced_work_reaches_the_dashboard(world, exit_by):  # 
         else:
             clock.shift(timedelta(days=7))
         after = drawn(client, PAGE)
-        assert not any(t in after for t in (AIM, FINDING, WHY, ORIGINAL, SECRET))
+        assert not any(t in after for t in (AIM, FINDING, WHY, ORIGINAL, SECRET, OBSERVATION, HYPOTHESIS, LIMIT))
 
 
 def test_the_new_reason_links_to_its_assessment_and_disappears_with_the_source(world):  # noqa: F811
@@ -328,3 +332,50 @@ def test_one_trial_links_only_its_own_project_and_verified_outcome(world, case):
         append(client, kernel, [mc.RETRACTED.draft(item=ids[0])], "memory")
         page = drawn(client, PAGE)
         assert FINDING not in page and f"Voir le projet nº {second}" not in page
+
+
+def test_a_deferred_idea_is_visible_without_an_experiment_and_follows_its_owner(world):  # noqa: F811
+    client, live, _ = world
+    kernel = live.kernel
+    with time_machine.travel(as_datetime(kernel.mind.clock.now())) as clock:
+        ids = life(client, kernel)
+        clock.shift(timedelta(days=1, minutes=2))
+        a, = kernel.mind.frame().state("self").inner.aspirations
+        attempt, = append(client, kernel, [c.EXPERIMENT_STARTED.draft(
+            aspiration=a.id, question_ref=a.question)], "self").seqs
+        append(client, kernel, [c.EXPERIMENT_DEFERRED.draft(
+            aspiration=a.id, question_ref=a.question, attempt=attempt, voice=VOICE, about=a.about,
+            hypothesis=Content.of(HYPOTHESIS), limitation=Content.of(LIMIT))], "self")
+        before = kernel.mind.frame().state("self").inner
+        assert before.aspirations[0].deferred and not before.aspirations[0].experiences
+        client.portal.call(kernel.mind.rebuild, ["memory", "self"])
+        assert kernel.mind.frame().state("self").inner == before
+        page = drawn(client, PAGE)
+        assert all(t in page for t in ("Essai différé", "Au moment de différer", HYPOTHESIS, LIMIT))
+        assert SECRET not in page and "Son constat sur les pièces" not in page
+        append(client, kernel, [mc.RETRACTED.draft(item=ids[0])], "memory")
+        page = drawn(client, PAGE)
+        assert HYPOTHESIS not in page and LIMIT not in page
+
+
+def test_a_withheld_proposal_has_no_project_or_assessment_and_cannot_turn_into_a_pass(world):  # noqa: F811
+    client, live, _ = world
+    kernel = live.kernel
+    with time_machine.travel(as_datetime(kernel.mind.clock.now())) as clock:
+        ids = life(client, kernel)
+        clock.shift(timedelta(days=1, minutes=2))
+        a, = kernel.mind.frame().state("self").inner.aspirations
+        attempt, = append(client, kernel, [c.EXPERIMENT_STARTED.draft(
+            aspiration=a.id, question_ref=a.question)], "self").seqs
+        mark = c.OBJECTIVE_WITHHELD.draft(aspiration=a.id, question_ref=a.question, attempt=attempt)
+        append(client, kernel, [mark], "self")
+        append(client, kernel, [c.EXPERIMENT_DEFERRED.draft(
+            aspiration=a.id, question_ref=a.question, attempt=attempt, voice=VOICE, about=a.about)], "self")
+        client.portal.call(kernel.mind.rebuild, ["memory", "self"])
+        work, = kernel.mind.frame().state("self").inner.aspirations
+        assert work.withheld and not work.deferred and not work.inquiry and not work.comparison
+        assert work.attempts == 1 and work.question == a.question
+        page = drawn(client, PAGE)
+        assert "Objectif non transmis" in page and "Essai différé" not in page
+        append(client, kernel, [mc.RETRACTED.draft(item=ids[0])], "memory")
+        assert "Objectif non transmis" not in drawn(client, PAGE)

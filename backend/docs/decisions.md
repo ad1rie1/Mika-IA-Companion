@@ -189,6 +189,7 @@
 - 0439 — Maturation des aspirations
 - 0440 — Relire son propre travail
 - 0441 — Retrouver une question restée ouverte
+- 0442 — La portée d’un essai
 
 ## Buts et projets
 

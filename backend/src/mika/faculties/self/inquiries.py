@@ -126,7 +126,7 @@ def _update(s: SelfState, a: c.AspirationRef, q: c.Inquiry | None) -> SelfState:
 def inquired(s: SelfState, e, cx) -> SelfState:
     d = e.data
     a = next((v for v in s.inner.aspirations if v.id == d.aspiration), None)
-    if not (a and a.active(e.at) and not a.inquiry and a.question and a.question != a.funded_question
+    if not (a and a.active(e.at) and not a.inquiry and not a.withheld and a.question and a.question != a.funded_question
             and a.question == d.question_ref
             and a.attempt and a.attempt == d.attempt and d.about == a.about and d.expectation.ref):
         return s

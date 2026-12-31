@@ -209,6 +209,25 @@ self:
 
   # ── Son récit intime (ADR 0391) ─────────────────────────────────────────────────────────────────────────────
   experiment:
+    challenge: |-
+      If you suspect an answer, how could you challenge it? Two pieces of writing could be independent
+      lines of reasoning on the same question, an example and an objection or two checks by hand.
+      Show enough of the steps to compare them. You can start from a draft. A written comparison
+      cannot take the place of a measurement or running a program. If none of the options suit you,
+      you can say where you stand in hypothese and limite, or leave them blank.
+      Leave both fields blank when you choose a trial.
+    if_deferred: "Only when passing, any hunch you still have doubts about."
+    why_deferred: "Only when passing, what holds you back or what you lack, if you know."
+    conjecture: "What you still suspect but cannot conclude. Empty if none."
+    observed: "What your cited passages alone show, in your own words. Empty if unsure."
+    limit: "The limit of your approach or what you still lack. Empty if none."
+    on_pair: "What I noticed in my two pieces of writing — {text}"
+    on_file: "What I noticed in project file no. {number} — {text}"
+    on_report: "What I noticed in the project report — {text}"
+    on_reading: "What I noticed in the passage I read — {text}"
+    supposed: "What I still suspected — {text}"
+    missing: "What limited me then — {text}"
+    deferred: "I set this question aside without doing the trial — {text}"
     choose: |-
       You have some time to yourself. What have you tried and which approach could help now?
       Start with your specific question. A piece can evoke your
@@ -237,6 +256,7 @@ self:
       The session will decide whether to start. Say what you hope to learn in attente and how many days
       to wait in patience. Leave a and b empty. Choose a single approach. For two pieces leave attente and
       objectif empty.
+    withheld: "The transmission check stopped your proposed objective. No project started for this attempt."
     retry: >-
       Your last attempt yielded no assessment. You can try another approach. If you propose a project,
       rephrase the entire objective as a short sentence. Even a distinctive word from the memory
@@ -312,6 +332,10 @@ self:
       no conclusion. No external action took place.
       No names or confidences. Use only compare_pair.
     weigh: |-
+      How far do your cited passages take you? Separate what they show (constat), what you infer
+      with some doubt (hypothese) and what remains out of reach (limite). Even a persuasive written
+      argument is open to challenge. Never present it as lived experience. Each detail is optional.
+      Avoid repeating quotations or other fields.
       What does this attempt add to what you were looking for, in light of earlier attempts? Separate
       your impression from your choice about what comes next. In bilan say what warrants your choice
       in your own words, without quotes, names or confidences. You can acknowledge the limits of an

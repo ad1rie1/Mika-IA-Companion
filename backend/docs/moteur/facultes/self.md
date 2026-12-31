@@ -162,7 +162,7 @@ La comparaison ne prouve ni leur valeur ni leur réception.
 
 Mika peut choisir une lecture locale parmi les titres proposés à tour de rôle par intérêt, les plus
 récents d’abord. Elle confronte son attente à l’extrait conservé et cite un passage unique vérifiable.
-Seule l’impression rejoint le récit. Cette relecture laisse le goût et le parcours des intérêts intacts.
+Le passage reste privé. Cette relecture laisse ses goûts et ses intérêts intacts.
 
 Pour un projet local (ADR 0437, 0438, 0440), elle relit en privé ses souvenirs à l’origine du fil,
 sa proposition éventuelle, son attente, le compte rendu et des extraits du dépôt à la clôture.
@@ -180,10 +180,10 @@ suspend la question sans nouvel appel. Sur un bilan neuf, Mika peut céder un es
 pause à une autre épuisée, même pendant son dernier horizon. Le transfert motivé reste local (ADR 0435, 0441).
 Mika peut aussi préciser le motif privé de son aspiration et, si elle est en pause, poser une nouvelle
 question sur son budget restant (ADR 0439). Ce motif peut exister dès la naissance du fil.
-Le second appel distingue ce que Mika retire de l’essai et ce qui motive son choix (ADR 0430).
-Une limite observée peut suffire à changer de question ou à s’arrêter sans conclure. Avant le choix de
-l’essai suivant, elle retrouve les questions, méthodes, impressions éventuelles et bilans récents de ce fil.
-La reprise conserve ces éléments.
+Choix et bilan retrouvent les mêmes souvenirs autorisés. Mika peut distinguer son hypothèse, son
+constat sur les pièces citées et les limites de sa démarche. Si elle diffère, elle peut garder
+une intuition et ce qui la retient. Le récit et le prochain essai retrouvent ces nuances avec les
+questions, méthodes et bilans récents. Aucune conclusion n’est certifiée (ADR 0430, 0442).
 
 Les bilans et impressions peuvent alimenter le récit intime sans attendre de nouveau message. Plusieurs
 essais peuvent avoir eu lieu entre deux récits. Seuls ceux présentés comptent comme relus.

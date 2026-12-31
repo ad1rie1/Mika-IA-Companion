@@ -47,6 +47,8 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
     port, atelier = Library(), Atelier()
     content = "Hiver    *\nÉté  *\n" + (QUOTE if case == "duplicate" else FILE_QUOTE) + ".\n"
 
+    observation = "Un seul trajet est décrit en détail."
+
     async def answer(req):
         if req.role in ("step", "project"):
             outside.append(req)
@@ -98,7 +100,7 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             if case == "file":
                 excerpt = FILE_QUOTE
             impression = {"copied": FILE_QUOTE, "memory_copy": "Le matin sentait"}.get(case, "")
-            return response(name, dict(extrait=excerpt, impression=impression, bilan=ASSESSMENT,
+            return response(name, dict(extrait=excerpt, impression=impression, bilan=ASSESSMENT, constat=observation,
                                        suite=NEXT if case in ("done", "offline", "proposed", "retry") else "", abandonner=case == "drop"))
         if ASSESSMENT in prompt:
             if case in ("revise", "wrong"):
@@ -161,6 +163,9 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
                 choices = [p for n, p in inside if n == "choose_experiment"]
                 assert len(choices) == 2 and "brioche" in choices[1] and "brioche" not in repr(outside)
                 assert len([e for e in journal if e.type == c.INQUIRED]) == 1
+                withheld, = [e for e in journal if e.type == c.OBJECTIVE_WITHHELD]
+                assert "brioche" not in repr(withheld.data)
+                assert "contrôle de transmission" in choices[1] and "contrôle de transmission" not in choices[0]
             if case in ("proposed", "retry"):
                 assert len(steps) == 1 and proposal in repr(steps[0].messages)
                 assert proposal not in repr(opened.data)
@@ -210,7 +215,10 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             latest, = saved.aspirations
             assert not latest.inquiry and latest.attempts == (2 if case == "retry" else 1) and not latest.pending_review
             assert isinstance(latest.comparison, c.ProjectExperience) and latest.comparison.project == project.seq
-            assert latest.comparison.artifact == d.artifact
+            assert not latest.withheld and latest.comparison.artifact == d.artifact
+            source = "dans le fichier nº 1" if case == "file" else "dans le compte rendu du projet"
+            assert any(observation in p and source in p for n, p in inside if n == "record_story")
+            assert observation not in repr(outside)
             assert latest.paused == (case in ("blocked", "revise", "wrong", "missing", "file"))
             assert latest.expires_at == a.expires_at and latest.anchors == a.anchors
             if case == "revise":

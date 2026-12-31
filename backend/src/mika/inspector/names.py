@@ -76,6 +76,7 @@ CONTENT_FIELDS: dict[str, str] = {
     "objective": "sa proposition de projet local",
     "finding": "son impression provisoire",
     "assessment": "ce qui motive son choix après l’essai",
+    "observation": "son constat sur les pièces relues", "limitation": "ce qui reste en suspens",
     "support": "ce qui lui permet de reprendre ou de relier des pistes",
     "opening": "ce qu’elle envisagerait de partager",
     "feeling": "ce qui l’attire et la retient",
