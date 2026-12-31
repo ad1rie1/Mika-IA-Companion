@@ -33,7 +33,7 @@ from mika.faculties.goals.tend import (
     inherited,
 )
 from mika.faculties.goals.tools import judge
-from mika.faculties.projects.faculty import DEFAULT_BUNDLES, WEB, run_bundles
+from mika.faculties.projects.faculty import DEFAULT_BUNDLES, WEB, Project, run_bundles
 from mika.faculties.projects.prompt import missing_tools
 from mika.kernel.faculty import proving_tools
 from mika.plugins import mcp as mcp_plugin
@@ -57,15 +57,22 @@ def go(coro):
 def test_her_work_has_the_web_and_a_reflection_does_not():
     assert WEB == mcp_c.WEB_BUNDLE == f"{mcp_plugin.FAMILY}.{web_plugin.SERVER}"  # le lot de son serveur web
     assert WEB in DEFAULT_BUNDLES
-    old = SimpleNamespace(authority=projects_c.SELF, bundles=("projects", "workshop", "memory"))
+    old = Project(1, "t", projects_c.SELF, created_at=0, bundles=("projects", "workshop", "memory"))
     assert WEB in run_bundles(old) and admitted(frozenset(run_bundles(old)), "mcp.web")  # même un projet d'avant
     assert "le web" not in missing_tools(old)
-    confided = SimpleNamespace(authority=projects_c.USER, bundles=("projects", "workshop"))
+    confided = Project(2, "t", projects_c.USER, created_at=0, bundles=("projects", "workshop"))
     assert WEB not in run_bundles(confided)  # un projet confié garde son cadre…
     assert "le web" in missing_tools(confided)  # …et elle sait qu'il lui manque
     for bundles in (EXPLORE_BUNDLES, PROMISE_BUNDLES, REPAIR_BUNDLES, inherited("rss"), inherited("email")):
         assert WEB in bundles
     assert WEB not in REFLECT_BUNDLES  # y repenser se fait avec sa tête et sa mémoire
+
+
+def test_a_local_trial_keeps_only_the_workshop_even_with_the_default_bundles():
+    trial = Project(3, "t", projects_c.SELF, created_at=0, local_trial=True)
+    assert WEB in trial.bundles
+    assert run_bundles(trial) == ("projects", "workshop")
+    assert "objectif local" in missing_tools(trial)
 
 
 def test_searching_the_web_does_not_prove_a_repair():
