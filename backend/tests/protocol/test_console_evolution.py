@@ -21,7 +21,7 @@ from mika.vocab.lineage import merged
 from tests.protocol.test_console_diagnostics import stop
 from tests.protocol.test_console_workflows import append
 from tests.protocol.test_drawn_pages import drawn
-from tests.protocol.test_web import bootstrap, world  # noqa: F401
+from tests.protocol.test_web import bootstrap, csrf, world  # noqa: F401
 
 VOICE = VoiceProvenance(call_id="atelier", persona_hash="v", role="narrative", model="essai")
 AIM = "Décrire le trajet de mon regard"
@@ -34,7 +34,7 @@ FINDING = "La dernière phrase me ramène au seuil."
 PAGE = "/admin/vie/devenir"
 
 
-def life(client, kernel):
+def life(client, kernel, *, days=8):
     bootstrap(client)
     stop(client, kernel)
     client.portal.call(kernel.set_params, "identity", IdentityParams(owners=("alice",)))
@@ -47,7 +47,7 @@ def life(client, kernel):
     lineage = merged(*(lineage_of(i, about, 2, heard_by=about, told_by=about) for i in ids))
     append(client, kernel, [c.INNER_NARRATED.draft(
         text=Content.of(STORY), keeper=who, about=about, sources=ids, lineage=lineage, voice=VOICE,
-        aspiration=c.Aspiration(day=1, days=8, sources=ids, revisits=0), aim=Content.of(AIM),
+        aspiration=c.Aspiration(day=1, days=days, sources=ids, revisits=0), aim=Content.of(AIM),
         question=Content.of("Le trajet change-t-il ?"), sketch=Content.of(SECRET),
         trial=Content.of(TRIAL), observations=tuple((i, frame.now) for i in ids), trial_reactions=ids, trial_shift=-0.3,
         motivation=c.Motivation(need="social", pull=0.8, restraint=0.4, days=4, sources=ids),
@@ -135,3 +135,89 @@ def test_personal_projects_follow_authority_not_mode_and_only_finite_goals_are_c
     other = drawn(client, "/admin/projets/tous?pour=confies")
     assert "Mon atlas" not in other and "Projet confié" in other and "Étape 2" not in other
     assert "Aucun objectif ponctuel" in other
+
+
+def frise(client, query=""):
+    return drawn(client, PAGE + query).split('id="devenir-frise"', 1)[1].split('id="devenir-sait"', 1)[0]
+
+
+def monday(kernel):
+    day = kernel.mind.frame().local().date()
+    return (day - timedelta(days=day.weekday())).isoformat()
+
+
+@pytest.mark.parametrize("seen", [False, True])
+def test_three_weeks_of_one_aspiration_only_credit_the_assessments_she_saw(world, seen):  # noqa: F811
+    client, live, _ = world
+    kernel = live.kernel
+    with time_machine.travel(as_datetime(kernel.mind.clock.now())) as clock:
+        ids = life(client, kernel, days=60)
+        first = monday(kernel)
+        clock.shift(timedelta(days=8))
+        result = compare(client, kernel)
+        middle = monday(kernel)
+        clock.shift(timedelta(days=8))
+        previous, = kernel.mind.frame().state("self").inner.aspirations
+        new = "Revenir sur les lieux à l’heure où ils se vident"
+        current, = append(client, kernel, [c.INNER_NARRATED.draft(
+            text=Content.of(STORY), keeper="alice", about=previous.about, sources=ids, lineage=previous.lineage,
+            voice=VOICE, aspiration=c.Aspiration(day=17, days=45, sources=ids, revisits=previous.id),
+            aim=Content.of(new), comparisons_seen=(result,) if seen else ())], "self").seqs
+        # Le scénario traverse la fin de la session de l’opérateur.
+        login = client.post("/auth/login", json={"username": "adrien", "password": "un-mot-de-passe-long"},
+                            headers=csrf(client))
+        assert login.status_code == 200
+        page = frise(client)
+        assert page.count('class="ev-week"') == 8
+        assert page.index("Aspiration reprise") < page.index("Deux écrits") < page.index("Nouvelle aspiration")
+        assert new in page and AIM in page and f'href="#aspiration-{current}"' in page
+        assert (f'href="#essai-{result}">Bilan relu' in page) is seen
+        assert not any(t in page for t in (ORIGINAL, SECRET, STORY, WHY))
+        week = frise(client, f"?semaine={middle}&axe=atelier")
+        assert 'aria-current="date"' in week and "Deux écrits" in week and "Aspiration reprise" not in week
+        assert f'href="?axe=atelier&semaine={first}#devenir-frise"' in week
+        assert f'href="#essai-{result}"' in week and 'href="?axe=atelier#devenir-frise"' in week
+        assert "Nouvelle aspiration" in frise(client, f"?semaine={first}&axe=atelier")
+        assert "Aucun repère" in frise(client, "?axe=projets")
+        append(client, kernel, [mc.RETRACTED.draft(item=ids[0])], "memory")
+        assert all(t not in drawn(client, PAGE) for t in (AIM, new, "Bilan relu", ORIGINAL, SECRET))
+
+
+def test_timeline_counts_before_pagination_and_keeps_only_live_personal_projects(world):  # noqa: F811
+    client, live, _ = world
+    bootstrap(client)
+    kernel = live.kernel
+    stop(client, kernel)
+    projects = append(client, kernel, [
+        pc.PROJECT_CREATED.draft(title=Content.of(f"Carnet {i:02}"), authority=pc.SELF, mode=pc.PLAIN)
+        for i in range(12)], "projects").seqs
+    append(client, kernel, [pc.PROJECT_CREATED.draft(title=Content.of("Sur commande"), authority=pc.USER,
+                                                      mode=pc.PERSONA),
+                            pc.PROJECT_ARCHIVED.draft(project=projects[0])], "projects")
+    query = f"?axe=projets&semaine={monday(kernel)}"
+    page = frise(client, query)
+    assert "11 repères" in page and page.count('class="ev-event"') == 10
+    assert "Carnet 11" in page and "Sur commande" not in page
+    assert "page_frise=2#devenir-frise" in page and f'/fiche/project/{projects[-1]}' in page
+    end = frise(client, query + "&page_frise=2")
+    assert "11 repères" in end and end.count('class="ev-event"') == 1
+    assert "Carnet 01" in end and "Carnet 00" not in end
+    assert "11 repères" in frise(client, "?axe=inconnu&semaine=jamais&page_frise=-9")
+
+
+def test_a_secret_replacement_hides_the_former_words_in_both_views(world):  # noqa: F811
+    client, live, _ = world
+    kernel = live.kernel
+    life(client, kernel)
+    args = dict(about_self=True, durable=True, knowledge_kind="opinion", sensitivity=0)
+    old, private = append(client, kernel, [
+        mc.BELIEVED.draft(text=Content.of("Je préfère le silence."), **args),
+        mc.BELIEVED.draft(text=Content.of("Mes mots confidentiels."), secret=True, **args)], "memory").seqs
+    append(client, kernel, [
+        mc.BELIEVED.draft(text=Content.of("Je préfère chanter."), replaces=old, **args),
+        mc.BELIEVED.draft(text=Content.of("Mon autre secret."), secret=True, replaces=private, **args)], "memory")
+    page = frise(client, "?axe=interieur")
+    assert "Je préfère chanter." in page and "Je préfère le silence." in page
+    assert "Avis révisé" in page and 'href="#devenir-avis"' in page
+    whole = drawn(client, PAGE)
+    assert "Mes mots confidentiels." not in whole and "Mon autre secret." not in whole

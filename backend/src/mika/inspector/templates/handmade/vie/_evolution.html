@@ -50,7 +50,8 @@
         {% else %}{{ tab.empty("Aucune aspiration active à afficher. Les premières pistes viendront de son récit personnel.") }}{% endfor %}
       </section>
       <section class="now-card ev-recent">
-        <header class="now-card-head"><h2>Dernières expériences</h2><span class="ev-meta">{{ pending }} à intégrer au récit</span></header>
+        <header class="now-card-head"><h2>Dernières expériences</h2><a href="#devenir-frise">Voir la frise {{ glyph('arrow') }}</a></header>
+        {% if pending %}<p class="ev-meta">{{ pending }} à intégrer au récit</p>{% endif %}
         {% for step in steps[:3] %}
           <a href="#essai-{{ step.text('essai') }}" class="ev-step">
             <span class="ev-node">{{ glyph(step['méthode'].key) }}</span>

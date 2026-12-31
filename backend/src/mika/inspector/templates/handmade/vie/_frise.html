@@ -1,0 +1,63 @@
+{# Chaque graduation est une semaine civile, y compris les semaines sans repère. #}
+<section id="devenir-frise" data-pane class="ev-page ev-time" aria-label="Frise d’évolution">
+  <section class="now-card ev-plot">
+    <header class="now-card-head">
+      <div><h2>Huit semaines d’évolution</h2><p class="ev-meta">Depuis le {{ frise.weeks[0].date }} · {{ frise.total }} repère{{ 's' if frise.total > 1 }}</p></div>
+      <nav class="seg" aria-label="Filtrer la frise">
+      {% for f in frise.filters %}
+        <a href="{{ f.href }}"{% if f.key == frise.axis %} aria-current="true"{% endif %}>{{ f.label }}</a>
+      {% endfor %}
+      </nav>
+    </header>
+    <div class="ev-weeks" role="group" aria-label="Choisir une semaine">
+    {% for w in frise.weeks %}
+      <a class="ev-week" href="{{ w.href }}"{% if w.active %} aria-current="date"{% endif %}
+         aria-label="{{ w.span }} · {{ w.count }} repère{{ 's' if w.count > 1 }}{% for f in frise.filters if f.key and w.counts[f.key] %} · {{ f.label }} {{ w.counts[f.key] }}{% endfor %}{% if w.active %} · Afficher les huit semaines{% endif %}"
+         title="{{ w.span }}{% for f in frise.filters if f.key %} · {{ f.label }} {{ w.counts[f.key] }}{% endfor %}">
+        <strong>{{ w.count }}</strong>
+        <svg viewBox="0 0 100 60" aria-hidden="true" preserveAspectRatio="none">
+          {% set stack = namespace(y=60) %}
+          {% for key, n in w.counts.items() if n %}
+            {% set height = 60 * n / frise.max %}
+            {% set stack.y = stack.y - height %}
+            <rect class="ev-color-{{ key }}" x="22" y="{{ stack.y }}" width="56" height="{{ height }}"/>
+          {% endfor %}
+        </svg>
+        <time datetime="{{ w.key }}">{{ w.date }}</time>
+      </a>
+    {% endfor %}
+    </div>
+    <div class="ev-key ev-meta">
+      {% for f in frise.filters if f.key and (not frise.axis or f.key == frise.axis) %}
+        <span><i class="ev-color-{{ f.key }}"></i>{{ f.label }}</span>
+      {% endfor %}
+      <span>{{ 'Reclique sur la semaine pour tout voir.' if frise.selected else 'Choisis une semaine pour voir ses étapes.' }}</span>
+    </div>
+  </section>
+  <section class="now-card ev-stream">
+    <header class="now-card-head">
+      <h2>{{ frise.selected or 'Les étapes les plus récentes' }} <span class="hm-count">{{ frise.table.count }}</span></h2>
+      {% if frise.selected %}<a href="{{ frise.reset }}">Les huit semaines</a>{% else %}<span class="ev-meta">Du plus récent au plus ancien</span>{% endif %}
+    </header>
+    {% for item in frise["items"] %}
+      {% set line = item.line %}
+      <article class="ev-event">
+        <time datetime="{{ line.text('jour') }}T{{ item.hour }}" title="{{ line['quand'].exact }}">{{ item.day }}<small>{{ item.hour }}</small></time>
+        <i class="ev-dot ev-color-{{ item.kind }}" aria-hidden="true"></i>
+        <div>
+          <div class="ev-label">{{ tab.cell(line['étape']) }}{% if item.href %}<a href="{{ item.href }}">{{ item.label }} →</a>{% endif %}</div>
+          {% if item.before %}<p class="ev-before"><b>Avant</b> · {{ item.before.text }}</p>{% endif %}
+          <h3>{% if item.before %}<b>Ensuite</b> · {% endif %}{{ line.text('sujet') }}</h3>
+          {% if item.detail %}<p>{{ item.detail.text }}</p>{% endif %}
+          {% for step in item.reviewed %}
+            <p class="ev-impression"><a href="#essai-{{ step.text('essai') }}">Bilan relu dans ce récit</a> · {{ step.text('bilan') if step.text('bilan') != '—' else step.text('impression') }}</p>
+          {% endfor %}
+        </div>
+      </article>
+    {% else %}
+      {{ tab.empty(frise.table.empty) }}
+    {% endfor %}
+    {{ tab.pager(frise.table) }}
+  </section>
+  <p class="ev-meta ev-scope">La frise suit les fils encore accessibles, leurs essais récents, ses idées et ses projets personnels actifs ou en pause. Un bilan relu indique ce que Mika a consulté, sans établir la cause de son choix.{% if frise.limited %} Le volume d’activité limite les changements d’avis ou les objectifs affichés.{% endif %}</p>
+</section>

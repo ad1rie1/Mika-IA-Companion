@@ -34,11 +34,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from datetime import date, timedelta
 from typing import Any
+from urllib.parse import urlencode
 
 from markupsafe import Markup
 
-from mika.app.handmade import Look, date_fr, love_of, loved, unit
+from mika.app.handmade import MONTHS, Look, date_fr, love_of, loved, unit
 from mika.app.handmade.now import mood as mood_of
 from mika.app.handmade.now import needs as needs_of
 from mika.app.handmade.tabs import Got, Line, Tab, anchored, blank, key_of, number, pairs, rest, text, tiles
@@ -434,6 +436,57 @@ def _passion(line: Line) -> dict[str, Any]:
             "glow": _meter(line.get("vivacité")), "fed": line.text("nourri"), "times": line.text("fois")}
 
 
+def _timeline(got: Got) -> dict[str, Any]:
+    table = anchored(got.table("Frise d’évolution"), "devenir-frise")
+    scope = pairs(got.fields("Période de la frise"))
+    axis, week = (text(scope.get(k)) for k in ("axe", "semaine"))
+    choices = {"": "Tout", "atelier": "Atelier", "interieur": "Vie intérieure", "projets": "Projets"}
+
+    def url(key: str, monday: str) -> str:
+        # Changer de sélection revient toujours à la première page, dans la frise.
+        query = urlencode({k: v for k, v in (("axe", key), ("semaine", monday)) if v})
+        return f"?{query}#devenir-frise"
+
+    def short(day: date) -> str:
+        return f"{day.day} {MONTHS[day.month - 1]}"
+
+    today = date.fromisoformat(text(scope["fin"]))
+    weeks = []
+    selected = ""
+    for line in got.lines("Repères par semaine"):
+        key = line.text("lundi")
+        day = date.fromisoformat(key)
+        end = min(day + timedelta(days=6), today)
+        counts = {k: int(number(line[k]) or 0) for k in choices if k}
+        start = short(day) if day.year == end.year else f"{short(day)} {day.year}"
+        span = f"{start} – {short(end)} {end.year}" if day != end else f"{start} {day.year}"
+        if key == week:
+            selected = span
+        weeks.append({"date": short(day), "span": span, "active": key == week, "key": key, "counts": counts,
+                      "count": sum(counts.values()), "href": url(axis, "" if week == key else key)})
+    items = []
+    reviews = {step.text("essai"): step for step in got.lines("Expériences récentes")}
+    for line in got.lines("Frise d’évolution"):
+        kind = key_of(line["étape"])
+        href = line["fiche"].get("href")
+        label = "Voir le projet"
+        if not blank(line.get("essai")):
+            href, label = f"#essai-{line.text('essai')}", "Voir l’essai"
+        elif not blank(line.get("fil")):
+            href, label = f"#aspiration-{line.text('fil')}", "Voir le fil"
+        elif kind == "interieur":
+            section = line.text("section") or "elans"
+            href, label = f"#devenir-{section}", "Voir le détail"
+        day = date.fromisoformat(line.text("jour"))
+        items.append({"line": line, "kind": kind, "day": date_fr(day), "hour": line.text("heure"),
+                      "href": href, "label": label, "before": _cell(line, "avant"), "detail": _cell(line, "détail"),
+                      "reviewed": [reviews[i] for i in line.text("bilans relus").split() if i in reviews]})
+    return {"table": table, "items": items, "weeks": weeks, "selected": selected, "axis": axis,
+            "limited": text(scope.get("limite")) == "oui", "reset": url(axis, ""),
+            "max": max([1, *(w["count"] for w in weeks)]), "total": sum(w["count"] for w in weeks),
+            "filters": [{"key": k, "label": label, "href": url(k, week)} for k, label in choices.items()]}
+
+
 def _evolution(got: Got) -> dict[str, Any]:
     """Les compteurs et les renvois viennent des mêmes lignes que le détail, même en cas d’oubli."""
     experience = got.lines("Expériences récentes")
@@ -456,10 +509,11 @@ def devenir(got: Got) -> Markup | None:
     """Ses aspirations et leur mise à l’épreuve, ses connaissances, ses passions et ses changements d’avis."""
     knowing, passions = got.table("Tenir parole"), got.table("Ce qui la passionne")
     changes, defining = got.table("Ses changements d'avis"), got.table("Ses goûts")
-    if knowing is None or passions is None or changes is None or defining is None:
+    if (knowing is None or passions is None or changes is None or defining is None
+            or got.table("Frise d’évolution") is None or got.fields("Période de la frise") is None):
         return None
     return got.draw(
-        "handmade/vie/devenir.html", **_evolution(got),
+        "handmade/vie/devenir.html", **_evolution(got), frise=_timeline(got),
         t_knowing=anchored(knowing, "devenir-sait"), knowing=[_knowing(x) for x in got.lines("Tenir parole")],
         t_passions=anchored(passions, "devenir-passions"),
         passions=[_passion(x) for x in got.lines("Ce qui la passionne")],

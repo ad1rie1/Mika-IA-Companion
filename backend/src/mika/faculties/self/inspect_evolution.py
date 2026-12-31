@@ -6,6 +6,7 @@ from mika.contracts import self_ as c
 from mika.faculties.self.experiments import waiting
 from mika.faculties.self.faculty import SelfState
 from mika.faculties.self.inner import keeper_of, personal_sources
+from mika.faculties.self.inspect_timeline import Milestone, timeline, versions
 from mika.kernel.clock import DAY
 from mika.kernel.frame import Frame
 from mika.kernel.inspect import Badge, Block, Column, Fields, InspectContext, Meter, Table, When, pct_fr
@@ -45,7 +46,7 @@ def _method(result: c.Comparison | c.Study) -> Badge:
     return Badge("Deux écrits", "", "writing")
 
 
-def evolution(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
+def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Milestone]) -> list[Block]:
     inner, store = s.inner, ctx.store
     keeper = keeper_of(frame)
     visible = bool(keeper and keeper == inner.keeper and not inner.masked)
@@ -67,13 +68,41 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
             refs.add(a.inspiration.reason)
         for result in a.experiences:
             refs.update((result.question, result.finding, result.assessment))
+    ids = {x.id for x in (*works, *trials, *wishes)}
+    ids.update(i for a in works for i in a.previous)
+    ids.update(r.id for a in works for r in a.experiences)
+    events = {e.seq: e for e in store.get_events(sorted(ids))} if ids else {}
+    stories = {i: c.InnerNarrated.model_validate_json(e.data) for i, e in events.items()
+               if e.type == c.INNER_NARRATED.name}
+    previous = versions(works, keeper, stories, ctx, frame)
+    refs.update(previous.values())
     texts = store.content(sorted(refs - {""})) if refs else {}
-    ids = [r.id for a in works for r in a.experiences] + [t.id for t in trials]
-    dates = {e.seq: When(e.at) for e in store.get_events(ids)} if ids else {}
+    dates = {i: When(e.at) for i, e in events.items()}
+    assessed = {r.id for a in works if texts.get(a.ref) for r in a.experiences
+                if not r.pending and texts.get(r.question) and (texts.get(r.assessment) or texts.get(r.finding))}
+
+    def reviewed(seq: int) -> tuple[int, ...]:
+        # Aucun rapprochement par proximité de date. Chaque bilan est encore accessible dans l’atelier.
+        d = stories.get(seq)
+        if not d or d.keeper != keeper:
+            return ()
+        return tuple(i for i in dict.fromkeys(d.comparisons_seen) if i < seq and i in assessed)
+
     aims, history = [], []
     for a in works:
         if not texts.get(a.ref):
             continue
+        for i in (a.id, *a.previous):
+            title = texts.get(a.ref if i == a.id else previous.get(i, ""))
+            if not title or i not in events:
+                continue
+            meta = a.aim if i == a.id else stories[i].aspiration
+            if not meta:
+                continue
+            name = "Aspiration reprise" if meta.revisits else "Pistes réunies" if meta.parents else "Nouvelle aspiration"
+            old = texts.get(previous.get(meta.revisits, ""), "")
+            points.append(Milestone(events[i].at, i, Badge(name, "", "atelier"), title,
+                                    before=old if old != title else "", work=a.id, reviewed=reviewed(i)))
         stage, next_step, due = _stage(a, frame, budget)
         origin = "Rapprochement de deux aspirations" if a.inspiration else "Moment partagé"
         limit = a.limit(budget)
@@ -84,7 +113,12 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
         for result in reversed(a.experiences):
             if not texts.get(result.question):
                 continue
-            history.append((str(a.id), str(result.id), dates.get(result.id), _method(result), texts[result.question],
+            method = _method(result)
+            if result.id in events:
+                points.append(Milestone(events[result.id].at, result.id, Badge(method.text, method.tone, "atelier"),
+                                        texts[result.question], texts.get(result.assessment) or texts.get(result.finding, ""),
+                                        experiment=result.id))
+            history.append((str(a.id), str(result.id), dates.get(result.id), method, texts[result.question],
                             texts.get(result.finding), texts.get(result.assessment),
                             Badge("À intégrer", "info", "pending") if result.pending else Badge("Relu", "", "seen"),
                             "Version actuelle" if result.id > a.id else "Avant la reprise"))
@@ -94,10 +128,18 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
             continue
         remaining = v.remaining(frame.now)
         pull, restraint = v.motive.pull * remaining, v.motive.restraint * remaining
-        motives.append(("Lien social" if v.motive.need == "social" else "Expression", texts[v.ref],
+        need = "Lien social" if v.motive.need == "social" else "Expression"
+        points.append(Milestone(v.at, v.id, Badge("Motivation", "info", "interieur"), texts[v.ref],
+                                f"{need} · {pct_fr(v.motive.pull)} d’élan · {pct_fr(v.motive.restraint)} de retenue",
+                                reviewed=reviewed(v.id)))
+        motives.append((need, texts[v.ref],
                         Meter(pull, pct_fr(pull)), Meter(restraint, pct_fr(restraint)),
                         When(v.at), When(v.at + v.motive.days * DAY),
                         f"{pct_fr(v.motive.pull)} d’élan · {pct_fr(v.motive.restraint)} de retenue"))
+    for t in trials:
+        if texts.get(t.ref) and t.id in events:
+            points.append(Milestone(events[t.id].at, t.id, Badge("Hypothèse", "info", "interieur"),
+                                    texts[t.ref], reviewed=reviewed(t.id)))
     hypotheses = [(texts[t.ref], dates.get(t.id), len(t.observations), len(t.reactions),
                    Badge("Plus d’élan", "info") if t.shift > 0 else
                    Badge("Plus de retenue") if t.shift < 0 else Badge("Sans inflexion"))
@@ -120,4 +162,5 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
               title="Motivations acquises", empty="Aucune motivation acquise active."),
         Table(("hypothèse", "quand", "observations", "réactions", "inflexion"), tuple(hypotheses),
               title="Hypothèses personnelles", empty="Aucune hypothèse en cours."),
+        *timeline(frame, ctx, points, keeper if visible else ""),
     ]

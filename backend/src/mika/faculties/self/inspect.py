@@ -22,6 +22,7 @@ from mika.faculties.self.esteem import ACHIEVED, HEARD, IGNORED, PROMISE, STUCK,
 from mika.faculties.self.faculty import SELF, SelfState, lived_date
 from mika.faculties.self.inner import keeper_of
 from mika.faculties.self.inspect_evolution import evolution
+from mika.faculties.self.inspect_timeline import Milestone
 from mika.faculties.self.interests import fresh_leads, glow, level
 from mika.faculties.self.lines import KNOWN_LINES
 from mika.faculties.self.model import (
@@ -369,7 +370,8 @@ def _changes(frame: Frame, ctx: InspectContext) -> Table:
         select(v.c.was, v.c.was_text, v.c.text, v.c.knowledge_kind, v.c.secret, v.c.changed_at)
         .order_by(v.c.changed_at.desc(), v.c.item.desc(), v.c.was.desc()).limit(SHOWN))
     return Table((Column("avant"), Column("maintenant"), Column("sorte"), Column("quand")), tuple(
-        (Text(clipped(was_text, CLAMP)), Text(clipped(text, CLAMP)) if not secret else Badge("à taire", tone="warn"),
+        (Text(clipped(was_text, CLAMP)) if not secret else Badge("à taire", tone="warn"),
+         Text(clipped(text, CLAMP)) if not secret else Badge("à taire", tone="warn"),
          SELF_KIND_FR.get(kind, kind), When(at)) for _was, was_text, text, kind, secret, at in rows),
         title="Ses changements d'avis sur elle-même", empty="Elle n'a pas encore changé d'avis sur elle-même.")
 
@@ -392,7 +394,7 @@ PATH_FR = {"pursue": "à creuser", "settle": "éclairci", "pause": "en pause", "
 TASTE_FR = {"try": "première impression", "confirm": "confirmé", "revise": "avis révisé", "withdraw": "retiré"}
 
 
-def _passions(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
+def _passions(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Milestone]) -> list[Block]:
     p = _p(frame)
     refs = [i.label_ref for i in s.interests.values() if i.label_ref]
     refs += [r for i in s.interests.values() for step in i.path
@@ -430,6 +432,9 @@ def _passions(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
             elif lesson := texts.get(step.lesson_ref):
                 notes.append("Interprétation · " + lesson)
             read = step.readings[-1][0]
+            if not i.about and label != FORGOTTEN and (observation := texts.get(step.result_ref)):
+                points.append(Milestone(step.at, read, Badge("Découverte", "info", "interieur"), label,
+                                        change if texts.get(step.taste_ref) else observation, section="gouts"))
             path.append((Text(label), When(step.at), Ref("event", str(read), f"#{read}"),
                          Text(clipped(texts.get(step.result_ref) or FORGOTTEN, CLAMP)),
                          disposition, Text(texts.get(step.question_ref) or "—"), Text(texts.get(step.hypothesis_ref) or "—"),
@@ -454,8 +459,10 @@ def _passions(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
 @SELF.inspect("devenir", title="Qui elle devient", section="vie", order=55,
               description="Ses aspirations, ses expériences et ce qui la fait changer d’avis sur elle-même.")
 def _inspect_becoming(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
-    return [_knowing(s, frame), *_passions(s, frame, ctx), _changes(frame, ctx), _defining(frame, ctx),
-            *evolution(s, frame, ctx)]
+    points: list[Milestone] = []
+    passions = _passions(s, frame, ctx, points)
+    return [_knowing(s, frame), *passions, _changes(frame, ctx), _defining(frame, ctx),
+            *evolution(s, frame, ctx, points)]
 
 
 # ── Nuits ─────────────────────────────────────────────────────────────────

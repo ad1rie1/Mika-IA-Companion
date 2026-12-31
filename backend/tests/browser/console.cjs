@@ -217,6 +217,22 @@ test('évolution personnelle : les compteurs ouvrent le détail et le filtre des
   assert.equal(await page.locator('main a[href="/admin/vie/devenir"]').count() > 0, true);
 });
 
+test('frise : huit semaines, filtres au clavier et retour à la synthèse', async t => {
+  const page = await open(t, { file: 'vie_devenir.html' });
+  await page.locator('.hm-subnav a[href="#devenir-frise"]').click();
+  const timeline = page.locator('#devenir-frise');
+  assert.equal(await timeline.locator('.ev-week').count(), 8);
+  await timeline.locator('.seg a').nth(1).focus();
+  await page.keyboard.press('Enter');
+  await timeline.locator('.seg a[href="?axe=atelier#devenir-frise"][aria-current]').waitFor({ state: 'visible' });
+  assert.match(page.url(), /axe=atelier#devenir-frise$/);
+  await page.goBack();
+  await timeline.locator('.seg a[aria-current]').first().waitFor({ state: 'visible' });
+  assert.equal(await timeline.locator('.seg a[aria-current]').innerText(), 'Tout');
+  await page.locator('.hm-subnav a[href="#devenir-suivi"]').click();
+  assert.equal(await page.locator('#devenir-suivi').isVisible(), true);
+});
+
 test('projets : fiches et tableau montrent les mêmes projets, sans JavaScript', async t => {
   const page = await open(t, { file: 'projets.html', javaScriptEnabled: false });
   // dans sa forme (ADR 0177) : une entrée par projet ; en tableau, la liste de la console

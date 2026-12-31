@@ -77,3 +77,39 @@
   .ev-split, .ev-work-body { grid-template-columns:minmax(0,1fr); }
   .ev-stat { padding:12px; gap:8px; }
 }
+
+/* Frise hebdomadaire. Les colonnes et la liste partagent les mêmes repères. */
+.ev-time { scroll-margin-top:210px; }
+.ev-time .seg { flex-wrap:wrap; height:auto; }
+.ev-time .now-card-head { flex-wrap:wrap; gap:8px; }
+.ev-time .ev-plot p { margin:3px 0 0; }
+.ev-weeks { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:4px; }
+.ev-week { display:grid; justify-items:center; gap:6px; padding:6px 0; border-radius:var(--radius);
+  font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.ev-week:hover { text-decoration:none; background:var(--hover); }
+.ev-week strong { font:600 14px var(--display); color:var(--text); }
+.ev-week svg { height:58px; width:100%; border-bottom:1px solid var(--border-strong); }
+.ev-week[aria-current] { color:var(--accent); background:var(--accent-soft); font-weight:600; }
+.ev-week[aria-current] strong { color:var(--accent); }
+.ev-key { padding-top:12px; }
+.ev-key span { display:inline-flex; align-items:center; gap:6px; margin-right:12px; }
+.ev-key span:last-child { margin-left:auto; margin-right:0; }
+.ev-color-atelier { --ev-ink:var(--accent); }
+.ev-color-interieur { --ev-ink:var(--info); }
+.ev-color-projets { --ev-ink:var(--ok); }
+.ev-week rect { fill:var(--ev-ink); }
+.ev-key i,.ev-dot { display:block; width:9px; height:9px; border-radius:3px; background:var(--ev-ink); }
+.ev-event { display:grid; grid-template-columns:105px 10px minmax(0,1fr); gap:18px; position:relative; }
+.ev-event:not(:last-of-type)::after { content:""; position:absolute; top:20px; bottom:-20px; left:127px;
+  border-left:1px solid var(--border-strong); }
+.ev-event + .ev-event > div { border-top:1px solid var(--border); }
+.ev-event > div { padding:14px 0; }
+.ev-event time { padding-top:16px; text-align:right; font-size:12px; font-weight:550; }
+.ev-event small { display:block; font-size:12px; font-weight:400; margin-top:3px; color:var(--muted); }
+.ev-dot { margin-top:20px; z-index:1; outline:4px solid var(--surface); }
+.ev-event .ev-label { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px;
+  margin-bottom:6px; font-size:12px; font-weight:550; }
+.ev-event p { font-size:13px; max-width:90ch; }
+.ev-event p.ev-before { color:var(--muted); }
+.ev-event p:last-child { margin-bottom:0; }
+.ev-time p.ev-scope { max-width:105ch; }

@@ -39,6 +39,18 @@ quoi pense-t-elle, que retient-elle. Deux pages seules et trois destinations.
   initial de son envie de poursuivre, quand ils sont connus. Le numéro de la dernière lecture mène à son événement.
 - « Vue d’ensemble » relie les aspirations actives, les expériences récentes et les bilans à intégrer au récit.
   Les compteurs mènent à leur détail. Le lien vers les projets personnels applique le filtre d’origine.
+- « Frise d’évolution » (`/admin/vie/devenir#devenir-frise`) couvre la semaine locale en cours et les sept
+  précédentes. Choisir une colonne isole une semaine. Un second clic rétablit la période entière.
+  Le filtre Atelier, Vie intérieure ou Projets s’applique à la fois au graphique et au fil paginé.
+  Les compteurs portent sur toute la sélection, y compris les pages suivantes.
+- Les reprises affichent les formulations successives encore accessibles. Un lien « Bilan relu dans ce récit »
+  indique que le récit a consulté cet essai. La proximité de deux événements ne suffit pas à établir un lien.
+  Les motivations et hypothèses restent visibles tant que le moteur les garde. Les avis secrets sont masqués
+  dans les deux versions. Les découvertes liées à une autre personne restent hors de la frise.
+- Pour chaque projet personnel actif ou en pause, la frise peut montrer la création, la dernière exécution et
+  les objectifs terminés ou bloqués. Le titre actuel mène à la fiche. Les recherches sont limitées aux 200
+  dernières clôtures d’objectif et aux 80 dernières révisions d’avis. Une mention signale une coupe sur la période.
+  La frise ne crée aucune archive de son côté.
 - « Atelier personnel » présente la question, l’échéance, le budget de la version actuelle et ses transferts,
   les trois derniers essais aboutis du fil, les impressions et les bilans. Une tentative réservée peut rester
   sans résultat. La version gardée peut être antérieure à la dernière réécriture (ADR 0436).
