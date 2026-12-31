@@ -258,6 +258,7 @@ class ProjectCreated(Payload):
     asked_by: str | None = None
     #: il naît à cadrer : une séance écrit son plan avant toute exécution sur un objectif (ADR 0145)
     framing: bool = False
+    local_trial: bool = False  # un objectif personnel, limité à son atelier (ADR 0437)
 
 
 class ObjectiveClosed(Payload):
@@ -394,6 +395,10 @@ OUTGOING = FactFamily("projects.outgoing", arg=int, type=bool, time_varying=True
 #: Le statut d'un objectif, par ``(projet, objectif)`` (``""`` : inconnu) — une clôture n'en vaut que pour
 #: un objectif encore ouvert.
 OBJECTIVE_STATUS = FactFamily("projects.objective_status", arg=tuple, type=str)
+#: Le plafond des projets ouverts à son initiative permet-il d'en envisager un nouveau ?
+CAN_UNDERTAKE = FactKey("projects.can_undertake", type=bool)
+#: Objectif personnel encore vérifiable, par (projet, objectif). Origine, verdict et référence du résultat.
+TRIAL_RESULT = FactFamily("projects.trial_result", arg=tuple, type=tuple)
 #: Une fusion demandée est-elle en route pour la pull request d'un objectif, par ``(projet, objectif)`` (ADR 0292) ?
 #: Une seule demande à la fois : celle qui arrive pendant qu'une autre attend l'hôte ne s'écrit pas.
 MERGING = FactFamily("projects.merging", arg=tuple, type=bool)

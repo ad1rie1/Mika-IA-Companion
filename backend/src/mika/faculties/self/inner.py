@@ -785,7 +785,8 @@ def _retained(inner: Inner, keeper: str, frame: Frame, prior: c.TrialRef | None,
 # ── Quand elle l'écrit ────────────────────────────────────────────────────
 
 
-@SELF.process("self.confide", wake_on=[*STIRRING, memory_c.REINFORCED, c.COMPARED, c.STUDIED, goals_c.GOAL_CLOSED],
+@SELF.process("self.confide", wake_on=[*STIRRING, memory_c.REINFORCED, c.COMPARED, c.STUDIED,
+                                       c.PROJECT_REVIEWED, goals_c.GOAL_CLOSED],
               catch_up=CatchUp.ONCE,
               max_quantum_s=6 * 3600)
 class Confide:
@@ -848,7 +849,9 @@ class Confide:
         note = story.aspiration
         if note and note.appui and (m.workshop.copied(note.appui) or copied(note.appui)):
             note = None  # le prochain essai reçoit son interprétation, pas la copie du souvenir
-        if note and note.ceder:
+        if note and note.bilan_projet:
+            chosen = m.workshop.revise(note, names)
+        elif note and note.ceder:
             chosen = m.workshop.invest(note, names)
         elif note and note.relier:
             chosen = m.workshop.connect(note, m.recent_personal, names, frame.local(frame.now).date().toordinal())

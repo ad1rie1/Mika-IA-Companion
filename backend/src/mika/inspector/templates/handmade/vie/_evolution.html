@@ -90,6 +90,7 @@
         <h3>{{ 'Question actuelle' if a.text('question') != '—' else 'Prochaine étape' }}</h3>
         {% if a.text('question') != '—' %}<p class="ev-question">{{ a.text('question') }}</p>{% endif %}
         <p>{{ a.text('suite') }} {% if a.text('date') != '—' %}{{ tab.cell(a['date']) }}{% endif %}</p>
+        {% if a['projet'].get('href') %}<p class="ev-saved">{{ glyph('project') }} {{ tab.cell(a['projet']) }}</p>{% endif %}
         <div class="ev-budget"><strong>Essais utilisés</strong><span>{{ work.used }} / {{ work.limit }}</span></div>
         {% if work.limit %}<div class="ev-slots" aria-hidden="true">{% for i in range(work.limit) %}<i{% if i < work.used %} class="used"{% endif %}></i>{% endfor %}</div>{% endif %}
         {% if work.balance %}<p>Solde des transferts {{ '%+d'|format(work.balance) }}</p>{% endif %}
@@ -105,6 +106,7 @@
           <span class="ev-node">{{ glyph(step['méthode'].key) }}</span>
           <div class="ev-meta"><strong>{{ step.text('méthode') }}</strong>{{ tab.cell(step['quand']) }} · {{ step.text('période') }} {{ tab.cell(step['récit']) }}</div>
           <p>{{ step.text('question') }}</p>
+          {% if step['projet'].get('href') %}<p>{{ tab.cell(step['projet']) }}</p>{% endif %}
           {% if step.text("impression") != '—' %}<p class="ev-impression">{{ step.text('impression') }}</p>{% endif %}
           {% if step.text("bilan") != '—' %}<p><b>Bilan</b> · {{ step.text('bilan') }}</p>{% endif %}
         </div>

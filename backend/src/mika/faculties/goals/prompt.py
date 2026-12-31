@@ -131,7 +131,7 @@ async def _texts(s: GoalsState, frame: Frame, ports: Mapping[str, Any]) -> dict[
     refs = [r for gid in sorted(ids) if gid in s.goals for r in _refs(s.goals[gid])]
     refs.extend(g.title_ref for _, g in _attempts(s, frame))
     g = s.goals.get(subject) if subject is not None and ep is not None and ep.kind == Kind.STEP else None
-    view = evolution.interest(g, frame) if g is not None else None
+    view = evolution.interest(g, frame) if g is not None and not g.project_trial else None
     if view and view.previous and not g.reading_only:
         refs.append(view.previous[1])
         if last := view.latest:
@@ -259,7 +259,9 @@ def _what(g: Goal, frame: Frame, texts: Mapping[str, str]) -> list[str]:
     below = phrase("goals.step.quoted") if _origin(g, texts) else ""
     if g.kind != c.EXPLORATION:
         return lines
-    if musing(g) and g.origin == c.FROM_TALK:
+    if g.project_trial:
+        lines.append(phrase("goals.step.project_trial"))
+    elif musing(g) and g.origin == c.FROM_TALK:
         who = quoted(name) if name else phrase("goals.step.someone")
         lines.append(phrase("goals.step.talk_musing", who=who, when=when, quoted=below))
         lines.append(phrase("goals.step.daydream_rule"))

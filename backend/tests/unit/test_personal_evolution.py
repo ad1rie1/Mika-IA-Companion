@@ -641,7 +641,9 @@ def test_a_proven_reading_survives_the_journal_and_guides_the_next_exploration(t
         assert QUESTION in prompt and GUESS in prompt and TASTE in prompt
         assert first.taste_day in prompt and HOPE in prompt
         assert f"previous_goal={first.goal}" in prompt
-        table = _passions(frame.state("self"), frame, NS(store=kernel.mind.store))[1]
+        points = []
+        table = _passions(frame.state("self"), frame, NS(store=kernel.mind.store), points)[1]
+        assert any(p.seq == first.readings[-1][0] and TASTE in p.detail for p in points)
         assert table.rows[0][5].text == QUESTION and TASTE in table.rows[0][-1].text
         following.calls = (("rss_read", True),)
         duplicate = args.evolution.model_copy(update={"taste_change": "confirm", "previous_goal": first.goal})

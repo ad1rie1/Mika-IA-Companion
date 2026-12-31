@@ -755,6 +755,7 @@ class Project:
     about: tuple[str, ...] = ()
     sensitivity: int = 1
     source: str = ""
+    local_trial: bool = False
     bundles: tuple[str, ...] = DEFAULT_BUNDLES
     schedule: str = ""
     days: str = c.EVERY_DAY
@@ -1049,8 +1050,9 @@ STEERS_KEPT = 50
 #: v29 : ce qu'un lien garde (ADR 0293) — depuis quand il est posé et le mot de son propriétaire (``Project.ties``).
 #: v30 : le fil pro (ADR 0336) — qui tient l'atelier (``holders``), les fils de travail où elle travaille sur un
 #:     projet (``strands``), et ce qu'est devenue chacune de ses dernières propositions (``outcomes``).
+#: v31 : distinguer un projet local volontaire des projets ordinaires (ADR 0437).
 PROJECTS = Faculty("projects", state=ProjectsState, init=lambda p: ProjectsState(), params=ProjectsParams,
-                   state_version=30, retired_params=("wrap_up_after",))
+                   state_version=31, retired_params=("wrap_up_after",))
 PROJECTS.declare(*c.ALL)
 
 
@@ -1377,7 +1379,7 @@ def opened(*, title: str, description: str, authority: str, mode: str, owner: st
            start_min: int = 0, end_min: int = 24 * 60, runs_per_day: int = 0, remote: str = "",
            branch: str = "main", auto_push: bool = False, request: str = "", asked_by: str | None = None,
            flow: str = c.FLOW_DIRECT, reread: str = c.REREAD_OUT,
-           framing: bool = False) -> Draft[Any]:
+           framing: bool = False, local_trial: bool = False) -> Draft[Any]:
     """L'ouverture d'un projet (par une propriétaire, un opérateur, ou elle) ; né en conversation, il garde les mots
     de qui l'a demandé et naît à cadrer (ADR 0145)."""
     return c.PROJECT_CREATED.draft(
@@ -1388,7 +1390,8 @@ def opened(*, title: str, description: str, authority: str, mode: str, owner: st
         approval=approval, priority=priority, remote=remote.strip(), branch=branch.strip() or "main",
         auto_push=auto_push, flow=flow if flow in c.FLOWS and remote.strip() else c.FLOW_DIRECT,
         reread=reread if reread in c.REREADS else c.REREAD_OUT, source=source, sensitivity=level,
-        request=Content.of(request, level=level) if request.strip() else None, asked_by=asked_by, framing=framing)
+        request=Content.of(request, level=level) if request.strip() else None, asked_by=asked_by, framing=framing,
+        local_trial=local_trial)
 
 
 class Constant(NamedTuple):
@@ -1484,8 +1487,9 @@ def live(p: Project) -> bool:
 
 
 def run_bundles(p: Project) -> tuple[str, ...]:
-    """Ce qu'une exécution a en main : les lots du projet — et, sur un projet à elle, toujours le web, comme ses
-    autres outils (un projet ouvert avant l'ADR 0105 ne l'avait pas) ; un projet confié garde son cadre."""
+    """Les anciens projets personnels héritent du Web. Un essai local garde les seuls lots de l’atelier."""
+    if p.local_trial:
+        return BASE_BUNDLES
     return tuple(dict.fromkeys((*p.bundles, WEB))) if p.authority == c.SELF else p.bundles
 
 
@@ -1763,7 +1767,7 @@ def _created(s: ProjectsState, e, cx) -> ProjectsState:
         id=e.seq, title_ref=d.title.ref or "", authority=d.authority, created_at=e.at,
         description_ref=d.description.ref or "" if d.description is not None else "",
         mode=d.mode if d.mode in c.MODES else c.PERSONA, owner=d.owner, address=d.address, about=tuple(d.about),
-        sensitivity=d.sensitivity, source=d.source, bundles=bundles, schedule=d.schedule,
+        sensitivity=d.sensitivity, source=d.source, bundles=bundles, schedule=d.schedule, local_trial=d.local_trial,
         days=d.days if d.days in c.DAYS else c.EVERY_DAY, start_min=max(0, min(24 * 60, d.start_min)),
         end_min=max(0, min(24 * 60, d.end_min)), runs_per_day=max(0, d.runs_per_day), approval=d.approval,
         priority=d.priority if d.priority in c.PRIORITIES else c.NORMAL, remote=d.remote, branch=d.branch or "main",
@@ -3117,6 +3121,22 @@ def _objective_status(s: ProjectsState, cx, key: tuple) -> str:
     p = s.projects.get(key[0]) if len(key) == 2 else None
     o = objective_at(p, key[1]) if p is not None else None
     return o.status if o is not None else ""
+
+
+@PROJECTS.fact(c.TRIAL_RESULT)
+def _trial_result(s: ProjectsState, cx, key: tuple) -> tuple[str, ...]:
+    """La clôture reste celle de son propre travail. Une réouverture ou un changement de cadre l’invalide."""
+    p = s.projects.get(key[0]) if len(key) == 2 else None
+    if (not p or not p.local_trial or p.authority != c.SELF or p.mode != c.PERSONA or p.status != c.ACTIVE
+            or p.owner or p.asked_by or p.about or p.read_about or p.reads or p.read_level or p.instructions
+            or p.address or p.sensitivity or p.remote or p.bundles != BASE_BUNDLES or len(p.objectives) != 1):
+        return ()
+    o = objective_at(p, key[1])
+    if (not o or o.kind != c.ONCE or o.author != "self" or o.ticket or o.status not in (c.DONE, c.BLOCKED)
+            or not o.result_ref or not o.reports or o.reports[-1][:2] != (o.closed_at, o.status)
+            or (o.status == c.DONE and not o.evidence)):
+        return ()
+    return p.source, o.status, o.result_ref
 
 
 @PROJECTS.fact(c.WAKE_AIM)

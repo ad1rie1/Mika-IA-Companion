@@ -72,6 +72,7 @@ from mika.faculties.projects.decisions import DECIDED
 from mika.faculties.projects.faculty import (
     ARCHIVED,
     ASAP,
+    BASE_BUNDLES,
     DECISIONS_KEPT,
     DEFAULT_BUNDLES,
     LINKS_MAX,
@@ -541,6 +542,8 @@ async def project_objective_add(args: ObjectiveArgs, ctx: Any) -> Any:
     if got is None:
         return gone_reply(ctx)
     p, _ = got
+    if p.local_trial:
+        return ToolResult(ok=False, content=phrase("projects.tools.start.local_only"))
     if living(p) >= OBJECTIVES_KEPT:
         return ToolResult(ok=False, content=phrase("projects.tools.objective_add.full", count=OBJECTIVES_KEPT))
     try:  # ce qui le déclenche : un constant seulement, et un projet qu'il lit (ADR 0265)
@@ -575,6 +578,8 @@ async def project_equip(args: EquipArgs, ctx: Any) -> Any:
     if got is None:
         return gone_reply(ctx)
     p, _ = got
+    if p.local_trial:
+        return ToolResult(ok=False, content=phrase("projects.tools.start.local_only"))
     if p.authority != c.SELF:
         return ToolResult(ok=False, content=phrase("projects.tools.equip.confided"))
     words = family("projects.bundle_words")[args.tool]
@@ -749,6 +754,11 @@ def _own_live(s: ProjectsState) -> int:
                and any(o.status == c.OPEN for o in p.objectives))
 
 
+@PROJECTS.fact(c.CAN_UNDERTAKE)
+def _can_undertake(s: ProjectsState, cx) -> bool:
+    return _own_live(s) < params(cx.params).live_self_max
+
+
 def owner_speaks(frame: Frame) -> bool:
     """Celle qui lui parle s'occupe-t-elle d'elle ? Jugé sur l'adresse qui parle et là où elle parle
     (``audience.owner`` : jamais dans un groupe public ni un salon) — l'offre des outils le filtre déjà, le
@@ -787,6 +797,7 @@ async def start_project(args: StartArgs, ctx: Any) -> Any:
     asked_by = _requester(frame)
     asking = asked_by is not None
     inherited: tuple[str, ...] = ()
+    local_trial = False
     guard = None
     if asked_by is not None:
         # La demande de la propriétaire reste attachée au cadrage (ADR 0145, 0161).
@@ -801,6 +812,10 @@ async def start_project(args: StartArgs, ctx: Any) -> Any:
         if (step := _project_step(frame)) is None:
             return ToolResult(ok=False, content=phrase("projects.tools.start.failed"))
         goal, guard = step
+        local_trial = goal.project_trial
+        if local_trial and (args.constants or args.tools or len(args.objectives) > 1 or goal.about or goal.owner
+                            or goal.sensitivity or goal.origin != goals_c.FROM_INTEREST):
+            return ToolResult(ok=False, content=phrase("projects.tools.start.local_only"))
         source, request = goal_target(goal.id), ""
         about = goal.about
         if goal.owner and goal.owner not in about:
@@ -818,13 +833,16 @@ async def start_project(args: StartArgs, ctx: Any) -> Any:
     if asked_by is None and _own_live(s) >= pm.live_self_max:
         return ToolResult(ok=False, content=phrase("projects.tools.start.too_many", count=_own_live(s),
                                                    max=pm.live_self_max))
+    if local_trial:
+        guard = guard & Guard("place pour un projet", predicate=lambda v: v.get(c.CAN_UNDERTAKE))
     try:  # ce qui déclenche ses constants (ADR 0265) : il ne lit encore aucun projet
         constants = _constants(args.constants)
     except triggers.BadTrigger as exc:
         return ToolResult(ok=False, content=bad_trigger(exc))
     commit = await ctx.emit(opened(
         title=args.title, description=args.description, authority=c.SELF, mode=c.PERSONA, owner=None, address=None,
-        about=about, level=level, source=source, bundles=own_bundles(args.tools, inherited), request=request,
+        about=about, level=level, source=source, bundles=BASE_BUNDLES if local_trial else own_bundles(args.tools, inherited),
+        request=request, local_trial=local_trial,
         asked_by=asked_by, framing=asked_by is not None and not here,
         schedule_rule=ON_DEMAND if here else ""), guard=guard)
     pid = commit.seqs[-1] if commit.seqs else None
@@ -868,6 +886,8 @@ async def project_close(args: CloseArgs, ctx: Any) -> Any:
             if frame.episode and frame.episode.kind == Kind.STEP:
                 return ToolResult(ok=False, content=phrase("goals.tools.gone"))
             return ToolResult(ok=False, content=phrase("projects.tools.close.stranger"))
+        if step[0].project_trial:
+            return ToolResult(ok=False, content=phrase("projects.tools.start.local_only"))
         guard = guard & step[1]
     level = written(p)
     # sa raison va dans son carnet (un contenu, que l'oubli atteint) ; l'archivage n'en garde qu'une étiquette

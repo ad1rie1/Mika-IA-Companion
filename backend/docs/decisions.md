@@ -63,7 +63,7 @@
 - 0264 — Sa mémoire et son récit ne recopient pas son portrait
 - 0315 — Où va un sous-sujet de sa mémoire : ses événements au contrat, leur réduction dans `faculty.py`
 - 0327 — Une détresse se dit le lendemain, comme un fait
-- 0360 — Le moment d'un proche est aussi un moment de la vie de qui le raconte ; pas celui de quelqu'un de plus loin
+- 0360 — Les moments vécus à travers un proche
 - 0361 — Ce qu'elle pense des gens est à elle, et lui revient quand on les nomme
 - 0362 — Ce qu'un tiers lui apprend de dur sur quelqu'un lui donne envie de prendre de ses nouvelles
 - 0364 — Une situation se suit tant qu'on en parle ; un souvenir qui revient dit de quand il date
@@ -184,6 +184,7 @@
 - 0434 — Première lecture
 - 0435 — Arbitrage des essais
 - 0436 — Réécriture
+- 0437 — Du projet personnel à la révision du cap
 
 ## Buts et projets
 

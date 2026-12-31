@@ -257,10 +257,14 @@ class Aspiration(Payload):
     sources: tuple[int, ...] = Field(max_length=6)
     drop: bool = False
     parents: tuple[int, ...] = ()  # deux versions distinctes, sans les confondre avec une reprise
+    project_review: int = Field(default=0, ge=0)
 
     @model_validator(mode="after")
     def _grounded(self):
-        if self.parents:
+        if self.project_review:
+            if not self.revisits or self.parents or self.drop:
+                raise ValueError("un bilan de projet ne peut que nuancer son propre fil")
+        elif self.parents:
             if (len(self.parents) != 2 or len(set(self.parents)) != 2 or min(self.parents) <= 0
                     or self.revisits or self.drop):
                 raise ValueError("un rapprochement crée un fil à partir de deux autres")
@@ -349,6 +353,7 @@ class Inquired(Payload):
     voice: VoiceProvenance
     about: tuple[str, ...]
     days: int = Field(ge=1, le=90)
+    project_trial: bool = False
 
 
 class ExperimentResult(Payload):
@@ -388,6 +393,18 @@ class Studied(ExperimentResult):
     inquiry: int = 0
     reading: int
     document: int
+    passage: tuple[int, int]
+
+
+class ProjectReviewed(ExperimentResult):
+    """Le bilan personnel d'un seul objectif ponctuel, sans recopier son compte rendu."""
+
+    inquiry: int
+    goal: int
+    project: int
+    objective: int
+    closing: int
+    status: str
     passage: tuple[int, int]
 
 
@@ -550,6 +567,8 @@ INQUIRED = event_type("self.inquired", OWNER, Inquired, public=True,
                       content=("expectation",), subjects=("about",), authored=True)
 STUDIED = event_type("self.studied", OWNER, Studied, public=True,
                      content=("expectation", "finding", "assessment", "question"), subjects=("about",), authored=True)
+PROJECT_REVIEWED = event_type("self.project_reviewed", OWNER, ProjectReviewed, public=True,
+                              content=("finding", "assessment", "question"), subjects=("about",), authored=True)
 RECONSIDERED = event_type("self.reconsidered", OWNER, Reconsidered, public=True, content=("text",),
                           subjects=("about", "told_by"), authored=True)
 WOKE_WITH = event_type("self.woke_with", OWNER, WokeWith, public=True)
@@ -644,6 +663,33 @@ class Study:
 
 
 @dataclass(frozen=True, slots=True)
+class ProjectOutcome:
+    objective: int
+    closing: int
+    status: str
+    result: str
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectExperience:
+    id: int
+    expectation: str
+    question: str
+    finding: str
+    assessment: str
+    aspiration: int
+    goal: int
+    project: int
+    objective: int
+    closing: int
+    status: str
+    pending: bool = True
+
+    def private_refs(self) -> tuple[str, ...]:
+        return tuple(r for r in (self.expectation, self.question, self.finding, self.assessment) if r)
+
+
+@dataclass(frozen=True, slots=True)
 class Inquiry:
     id: int
     topic: int
@@ -655,6 +701,13 @@ class Inquiry:
     reviewing: bool = False
     local: bool = False  # lecture déjà acquise, choisie pendant le récit intime
     question: str = ""  # première question d’une intuition, réservée à cette lecture
+    project_trial: bool = False
+    project: int = 0
+    outcome: ProjectOutcome | None = None
+
+    @property
+    def ready(self) -> bool:
+        return bool(self.outcome if self.project_trial else self.readings)
 
 
 @dataclass(frozen=True, slots=True)
@@ -684,7 +737,7 @@ class AspirationRef:
     previous: tuple[int, ...] = ()
     question: str = ""
     due: int = 0
-    experiences: tuple[Comparison | Study, ...] = ()  # du plus ancien au dernier
+    experiences: tuple[Comparison | Study | ProjectExperience, ...] = ()  # du plus ancien au dernier
     attempts: int = 0
     attempt: int = 0
     inquiry: Inquiry | None = None
@@ -728,7 +781,8 @@ class AspirationRef:
     @property
     def paused(self) -> bool:
         last = self.comparison
-        return bool(not self.question and last and last.id > self.id and last.assessment)
+        return bool(not self.question and last and last.assessment
+                    and (last.id > self.id or last.id == self.aim.project_review))
 
     @property
     def reading_after(self) -> int:
@@ -766,7 +820,7 @@ class AspirationRef:
         return now < self.expires_at
 
     @property
-    def comparison(self) -> Comparison | Study | None:
+    def comparison(self) -> Comparison | Study | ProjectExperience | None:
         return self.experiences[-1] if self.experiences else None
 
     @property
@@ -794,6 +848,8 @@ class AspirationRef:
 EXPERIMENT_BUDGET = FactKey("self.experiment_budget", type=int)
 #: Uniquement les clés des intérêts qu’elle veut creuser, sans raison privée ni identifiant d’aspiration.
 REQUESTED_TOPICS = FactKey("self.requested_topics", type=tuple, time_varying=True)
+PROJECT_TOPICS = FactKey("self.project_topics", type=tuple, time_varying=True)
+AWAITED_PROJECTS = FactKey("self.awaited_projects", type=tuple, time_varying=True)
 AWAITED_READINGS = FactKey("self.awaited_readings", type=tuple, time_varying=True)
 ASPIRATIONS_FOR = FactFamily("self.aspirations_for", arg=str, type=tuple, time_varying=True)
 ASPIRATION_PROVENANCE = "aspiration:"

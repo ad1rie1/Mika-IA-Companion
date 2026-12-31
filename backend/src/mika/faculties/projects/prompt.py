@@ -493,6 +493,8 @@ def missing_tools(p: Project) -> str:
     """Ce que ce projet n'a pas en main parmi ce qui fabrique et observe (la Forge, ses apps, ses flux, sa
     mémoire) : à elle, elle peut se le donner (``project_equip``) ; confié, elle le demande (``needs_you``) — une
     exécution ne devine pas les outils qui lui manquent (ADR 0104)."""
+    if p.local_trial:
+        return phrase("projects.tools.start.local_only")
     have = run_bundles(p)
     absent = [b for b in (*SELF_BUNDLES, WEB) if b not in have]
     if not absent:

@@ -52,7 +52,7 @@ from mika.faculties.goals.faculty import (
     rank,
     status,
 )
-from mika.faculties.goals.tend import reading_expected
+from mika.faculties.goals.tend import inquiry_expected
 from mika.kernel.arbitration import Candidate, Modulation, RowView
 from mika.kernel.clock import HOUR
 from mika.kernel.frame import Frame
@@ -87,22 +87,22 @@ def next_step_at(g: Goal, s: GoalsState, frame: Frame) -> int | None:
 
 def _step_guard(g: Goal) -> Guard:
     guard = _still(g.id, STEP_MAY_SEE)
-    if not g.reading_only:
+    if not (g.reading_only or g.project_trial):
         return guard
     # Sa propre clôture est légitime. Une révocation avant ou pendant le travail annule la séance.
-    return guard & Guard("lecture attendue", predicate=lambda view: view.get(c.STATUS(g.id)) in c.CLOSED_STATUSES
-                         or reading_expected(view, g))
+    return guard & Guard("exploration attendue", predicate=lambda view: view.get(c.STATUS(g.id)) in c.CLOSED_STATUSES
+                         or inquiry_expected(view, g))
 
 
 @GOALS.propose(kinds=[Kind.STEP], reasons={c.WORK: (0.0, 12.0)},
-               reads=[c.STATUS, self_c.AWAITED_READINGS, rss_c.HEADLINES, web_c.AVAILABLE])
+               reads=[c.STATUS, self_c.AWAITED_READINGS, self_c.AWAITED_PROJECTS, rss_c.HEADLINES, web_c.AVAILABLE])
 def _work(s: GoalsState, frame: Frame) -> list[Candidate]:
     p = params(frame.env.params_of("goals", frame.root))
     out = []
     for g in sorted(s.goals.values(), key=lambda g: g.id):
         if not live(g, frame.now):
             continue
-        if g.reading_only and not reading_expected(frame, g):
+        if (g.reading_only or g.project_trial) and not inquiry_expected(frame, g):
             continue
         at = next_step_at(g, s, frame)
         if at is None or at > frame.now:

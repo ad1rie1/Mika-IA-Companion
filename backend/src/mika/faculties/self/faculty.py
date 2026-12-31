@@ -132,11 +132,12 @@ class SelfState:
 #: v38 : lectures héritées des bilans et première question réservée à une lecture locale (ADR 0434).
 #: v39 : répartition des essais entre aspirations et motif privé de l’arbitrage (ADR 0435).
 #: v40 : version des écrits et choix de celui à garder dans l’atelier (ADR 0436).
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=40,
+#: v41 : projet local choisi sur un sujet public et bilan de son objectif (ADR 0437).
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=41,
                retired_params=("achieved_knock",))
 SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.COMPARED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN, c.EXPERIMENT_STARTED, c.INQUIRED,
-             c.STUDIED)
+             c.STUDIED, c.PROJECT_REVIEWED)
 
 
 # Le jour vécu, à un seul endroit : ``days`` est le calendrier, ces enveloppes le lisent selon son rythme (lu chez

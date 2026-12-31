@@ -31,6 +31,7 @@ OFFERED = 64
 class Direction(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     reprendre: int = Field(default=0, ge=0, description=phrase("self.inner.fields.revisit"))
+    bilan_projet: int = Field(default=0, ge=0, description=phrase("self.inner.fields.project_review"))
     ceder: int = Field(default=0, ge=0, description=phrase("self.inner.fields.donate"))
     relier: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list, max_length=2,
                                                       description=phrase("self.inner.fields.connect"))
@@ -76,6 +77,15 @@ def private(text: str, names: list[str]) -> Content | None:
 
 def _words(text: str) -> str:
     return " ".join(re.findall(r"\w+", fold(untagged(visible(text)))))
+
+
+def revisable(a: c.AspirationRef) -> c.ProjectExperience | None:
+    """Seul le dernier bilan inédit de cette version peut changer son cap sans nouveau souvenir."""
+    last = a.comparison
+    if (isinstance(last, c.ProjectExperience) and last.aspiration == a.id and last.pending
+            and not a.attempt and not a.inquiry):
+        return last
+    return None
 
 
 def independent(works: tuple[c.AspirationRef, ...]) -> bool:
@@ -193,6 +203,23 @@ class Workshop:
                     self.lines.append(phrase("self.inner.finding", text=finding))
             if result.assessment:
                 self.lines.append(phrase("self.inner.assessment", text=quoted(neutral(texts[result.assessment]))))
+
+        if result := revisable(a):
+            self.lines.append(phrase("self.inner.project_revision", aim=a.id, review=result.id))
+
+    def revise(self, note: Direction, names: list[str]) -> Work:
+        prior = self.shown.get(note.reprendre)
+        if (not prior or not (last := revisable(prior)) or last.id != note.bilan_projet or last.id not in self.seen
+                or note.souvenirs or note.relier or note.ceder or note.abandonner
+                or any(t.strip() for t in (note.ebauche, note.question, note.partage, note.appui))
+                or self.copied(note.cap) or _words(note.cap) in self.aims.values()):
+            return Work()
+        aim = private(note.cap, names)
+        if not aim:
+            return Work()
+        meta = c.Aspiration(revisits=prior.id, project_review=last.id, day=prior.aim.day,
+                            days=prior.aim.days, sources=prior.aim.sources)
+        return Work(meta, aim)
 
     def offer(self, a: c.AspirationRef, books: tuple[Book, ...]) -> None:
         if books and not a.paused:
@@ -410,6 +437,17 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
     if d.transfer:
         return _invested(active, current, d, d.transfer)
     meta = d.aspiration
+    if meta and meta.project_review:
+        # Relire ne doit acheter ni jour, ni essai, ni droit de partage supplémentaire.
+        before = next((a for a in active if a.id == meta.revisits), None)
+        if (not before or not (last := revisable(before)) or last.id != meta.project_review
+                or last.id not in d.comparisons_seen or not _retains(before, d)
+                or not d.aim or not d.aim.ref or d.sketch or d.opening or d.question or d.support or d.selected_reading
+                or (meta.sources, meta.day, meta.days) != (before.aim.sources, before.aim.day, before.aim.days)):
+            return current
+        history = (before.id, *before.previous)[:HISTORY]
+        return tuple(replace(a, id=event.seq, ref=d.aim.ref, aim=meta, previous=history, opening="",
+                             lineage=d.lineage, about=d.about) if a.id == before.id else a for a in current)
     if not meta or not set(meta.sources) <= set(d.sources).intersection(d.lineage.sources):
         return current
     prior = next((a for a in current if a.id == meta.revisits), None)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
 from mika.faculties.self.experiments import waiting
 from mika.faculties.self.faculty import SelfState
@@ -9,11 +10,11 @@ from mika.faculties.self.inner import keeper_of, personal_sources
 from mika.faculties.self.inspect_timeline import Milestone, timeline, versions
 from mika.kernel.clock import DAY
 from mika.kernel.frame import Frame
-from mika.kernel.inspect import Badge, Block, Column, Fields, InspectContext, Meter, Table, When, pct_fr
+from mika.kernel.inspect import Badge, Block, Column, Fields, InspectContext, Meter, Ref, Table, When, pct_fr
 
 AIM_COLUMNS = tuple(Column(k, detail=k not in {"aspiration", "état", "depuis"}) for k in (
     "fil", "aspiration", "état", "depuis", "échéance", "question", "suite", "date", "tentatives", "budget",
-    "solde", "arbitrage", "origine", "lien", "appui", "version gardée", "ouverture",
+    "solde", "arbitrage", "origine", "lien", "appui", "version gardée", "ouverture", "projet",
 ))
 
 
@@ -22,6 +23,12 @@ def _stage(a: c.AspirationRef, frame: Frame, budget: int) -> tuple[Badge, str, W
     if not budget:
         return Badge("Suspendu", "warn", "off"), "L’atelier est désactivé.", None
     if (q := waiting(a, frame)) and a.attempts <= a.limit(budget):
+        if q.project_trial:
+            if q.outcome:
+                return Badge("À relire", "info", "project"), "Le résultat du projet attend son bilan.", When(q.until)
+            if q.project:
+                return Badge("En projet", "info", "project"), "Elle attend le résultat de son objectif jusqu’au", When(q.until)
+            return Badge("Projet envisagé", "info", "project"), "Elle peut encore y renoncer jusqu’au", When(q.until)
         if q.readings:
             return Badge("À relire", "info", "reading"), "Une lecture est disponible pour son bilan.", When(q.until)
         return Badge("En recherche", "info", "search"), "Elle attend une lecture jusqu’à", When(q.until)
@@ -38,7 +45,11 @@ def _stage(a: c.AspirationRef, frame: Frame, budget: int) -> tuple[Badge, str, W
     return Badge("En réflexion", "", "idea"), "Elle n’a pas encore posé de question.", None
 
 
-def _method(result: c.Comparison | c.Study) -> Badge:
+def _method(result: c.Comparison | c.Study | c.ProjectExperience) -> Badge:
+    if isinstance(result, c.ProjectExperience):
+        if result.status == projects_c.BLOCKED:
+            return Badge("Objectif bloqué", "warn", "project")
+        return Badge("Objectif réalisé", "ok", "project")
     if isinstance(result, c.Study):
         return Badge("Exploration" if result.searched else "Relecture", "info", "study")
     if result.version > 1:
@@ -88,6 +99,11 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
             return ()
         return tuple(i for i in dict.fromkeys(d.comparisons_seen) if i < seq and i in assessed)
 
+    def link(project: int) -> Ref | None:
+        if project and frame.get(projects_c.STATUS(project)) in (projects_c.ACTIVE, projects_c.PAUSED):
+            return Ref("subject", f"project/{project}", f"Voir le projet nº {project}")
+        return None
+
     aims, history = [], []
     for a in works:
         if not texts.get(a.ref):
@@ -100,20 +116,25 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
             if not meta:
                 continue
             name = "Aspiration reprise" if meta.revisits else "Pistes réunies" if meta.parents else "Nouvelle aspiration"
+            if meta.project_review:
+                name = "Cap revu après un projet"
             old = texts.get(previous.get(meta.revisits, ""), "")
             points.append(Milestone(events[i].at, i, Badge(name, "", "atelier"), title,
                                     before=old if old != title else "", work=a.id, reviewed=reviewed(i)))
         stage, next_step, due = _stage(a, frame, budget)
         origin = "Rapprochement de deux aspirations" if a.inspiration else "Moment partagé"
         limit = a.limit(budget)
-        aims.append((str(a.id), texts[a.ref], stage, When(a.at), When(a.expires_at), texts.get(a.test_question),
+        pending = waiting(a, frame)
+        project = link(pending.project) if pending and pending.project_trial else None
+        aims.append((str(a.id), texts[a.ref], stage, dates.get(a.id, When(a.at)), When(a.expires_at), texts.get(a.test_question),
                      next_step, due, a.attempts, limit, a.balance, texts.get(a.investment), origin,
                      texts.get(a.inspiration.reason) if a.inspiration else None, texts.get(a.support),
-                     a.kept.version if a.kept else None, "Ouverture disponible" if a.opening else None))
+                     a.kept.version if a.kept else None, "Ouverture disponible" if a.opening else None, project))
         for result in reversed(a.experiences):
             if not texts.get(result.question):
                 continue
             method = _method(result)
+            project = link(result.project) if isinstance(result, c.ProjectExperience) else None
             if result.id in events:
                 points.append(Milestone(events[result.id].at, result.id, Badge(method.text, method.tone, "atelier"),
                                         texts[result.question], texts.get(result.assessment) or texts.get(result.finding, ""),
@@ -121,7 +142,7 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
             history.append((str(a.id), str(result.id), dates.get(result.id), method, texts[result.question],
                             texts.get(result.finding), texts.get(result.assessment),
                             Badge("À intégrer", "info", "pending") if result.pending else Badge("Relu", "", "seen"),
-                            "Version actuelle" if result.id > a.id else "Avant la reprise"))
+                            "Version actuelle" if result.id > a.id else "Avant la reprise", project))
     motives = []
     for v in wishes:
         if not texts.get(v.ref):
@@ -155,7 +176,7 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
                title="Évolution personnelle"),
         Table(AIM_COLUMNS, tuple(aims),
               title="Aspirations en cours", empty="Aucune aspiration disponible pour le moment."),
-        Table(("fil", "essai", "quand", "méthode", "question", "impression", "bilan", "récit", "période"),
+        Table(("fil", "essai", "quand", "méthode", "question", "impression", "bilan", "récit", "période", "projet"),
               tuple(sorted(history, key=lambda row: -int(row[1]))), title="Expériences récentes",
               empty="Aucun essai abouti à relire."),
         Table(("besoin", "motivation", "élan", "retenue", "depuis", "échéance", "au départ"), tuple(motives),

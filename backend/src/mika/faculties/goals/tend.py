@@ -216,8 +216,10 @@ def explored_title(t: attention_c.ThoughtReading, name: str) -> str:
     return phrase("goals.title.thought")
 
 
-def reading_expected(view: Any, goal: Goal) -> bool:
+def inquiry_expected(view: Any, goal: Goal) -> bool:
     """Le sujet reste demandé et aucun des accès prévus à l'ouverture n'a été retiré."""
+    if goal.project_trial:
+        return goal.id in view.get(self_c.AWAITED_PROJECTS) and goal.bundles == ("goals", "projects")
     return (goal.id in view.get(self_c.AWAITED_READINGS)
             and set(goal.bundles) - {"goals"} <= set(_sources(view)))
 
@@ -231,8 +233,13 @@ def _eligible(s: GoalsState, view: Any, now: int, p: Any) -> tuple[InterestView,
 @GOALS.fact(c.RESEARCH_TOPICS, reads=[self_c.INTERESTS, rss_c.HEADLINES, web_c.AVAILABLE])
 def _topics(s: GoalsState, cx) -> tuple[InterestView, ...]:
     """La même offre qu'au tirage. Ni rêverie sans source, ni sujet venu de quelqu'un."""
+    return _local_topics(s, cx) if _sources(cx.facts) else ()
+
+
+@GOALS.fact(c.LOCAL_TOPICS, reads=[self_c.INTERESTS])
+def _local_topics(s: GoalsState, cx) -> tuple[InterestView, ...]:
     p = params(cx.params)
-    if not p.musings_per_day or not p.live_self_max or not p.steps_per_hour or not _sources(cx.facts):
+    if not p.musings_per_day or not p.live_self_max or not p.steps_per_hour:
         return ()
     return tuple(i for i in _eligible(s, cx.facts, cx.now, p) if not i.about and i.born_seq)
 
@@ -433,40 +440,48 @@ class Seed:
             await ctx.emit(_talk_musing(frame, talk, p))
             return
         sources = _sources(frame)
-        if not sources and not p.muse_on_interests:
+        projects = frame.get(self_c.PROJECT_TOPICS)
+        if not sources and not projects and not p.muse_on_interests:
             # sans flux ni web, un centre d'intérêt n'a nulle part où chercher du neuf : elle n'en fait rien plutôt
             # que de rêvasser autour (ADR 0160)
             self.idle_until = frame.now + HOUR
             return
-        requested = frame.get(self_c.REQUESTED_TOPICS) if sources else ()
+        requested = frame.get(self_c.REQUESTED_TOPICS) if sources else projects
         view = self._interest(s, frame, p, requested)
         texts = store.content([r for r in (view.label_ref, view.detail_ref) if r]) \
             if view is not None and view.origin == LIVED and store is not None else {}
         # un intérêt vécu se dit par son sujet (le sien, dit par elle) ; oublié, il n'a plus rien à explorer
         interest = (view.line or texts.get(view.label_ref) or "") if view is not None else ""
-        if not interest:
+        if not interest or not (sources or p.muse_on_interests or view.topic in projects):
             self.idle_until = frame.now + HOUR  # rien à rêvasser : elle ne recherche pas à chaque événement
             return
         source = view.source
         day = frame.local().date().isoformat()
-        # avec ses flux ou le web, elle va voir ce qu'il y a de neuf ; sans, elle rêvasse (et rien ne se raconte comme
-        # une nouvelle : il n'y a rien de nouveau)
-        subject = of_words(lowered(subject_of(interest)))
-        title = phrase("goals.title.interest_search", subject=subject) if sources else \
-            phrase("goals.title.interest_muse", subject=subject)
         # Aucune raison privée, aucune ébauche, aucun identifiant de l’atelier ne passe dans le but.
-        reading = view.topic in requested
-        bundles = tuple(sorted({*EXPLORE_BUNDLES, *sources})) if sources else REFLECT_BUNDLES
+        subject = of_words(lowered(subject_of(interest)))
+        inquiry = view.topic in requested
+        trial = view.topic in projects
+        if trial:
+            title = phrase("goals.title.interest_project", subject=subject)
+            bundles = ("goals", "projects")
+        elif sources:
+            title = phrase("goals.title.interest_search", subject=subject)
+            bundles = ("goals", *sources) if inquiry else tuple(sorted({*EXPLORE_BUNDLES, *sources}))
+        else:
+            title = phrase("goals.title.interest_muse", subject=subject)
+            bundles = REFLECT_BUNDLES
         draft = c.GOAL_OPENED.draft(
             kind=c.EXPLORATION, authority=c.SELF, title=Content.of(title, level=0),
-            details=None if reading else Content.of(texts.get(view.detail_ref) or interest, level=0), about=view.about,
-            bundles=("goals", *sources) if reading else bundles, reading_only=reading,
-            max_steps=p.exploration_steps if sources else p.musing_steps, source=source, sensitivity=0,
-            origin=c.FROM_INTEREST, origin_at=frame.now, musing=not sources,
+            details=None if inquiry else Content.of(texts.get(view.detail_ref) or interest, level=0), about=view.about,
+            bundles=bundles,
+            reading_only=inquiry and not trial, project_trial=trial,
+            max_steps=p.exploration_steps if sources or trial else p.musing_steps, source=source, sensitivity=0,
+            origin=c.FROM_INTEREST, origin_at=frame.now, musing=not sources and not trial,
             desire=round(min(1.0, frame.get(needs_c.NEEDS).curiosity), 4), dedupe_key=f"but:{source}:{day}")
-        if reading:
-            guard = Guard("sujet de lecture", reads=(self_c.REQUESTED_TOPICS, c.RESEARCH_TOPICS),
-                          predicate=lambda v: _sources(v) == sources)
+        if inquiry:
+            options = c.LOCAL_TOPICS if trial else c.RESEARCH_TOPICS
+            guard = Guard("exploration choisie", reads=(self_c.REQUESTED_TOPICS, self_c.PROJECT_TOPICS, options),
+                          predicate=lambda v: view in v.get(options) and (trial or _sources(v) == sources))
             try:
                 await ctx.emit(draft, guard=guard)
             except Superseded:
@@ -622,8 +637,8 @@ def closures(s: GoalsState, frame: Frame) -> list[tuple[Goal, str, str]]:
             continue
         if _busy(s, g):
             continue
-        if g.reading_only and not reading_expected(frame, g):
-            out.append((g, c.CANCELLED, "lecture sans suite"))
+        if (g.reading_only or g.project_trial) and not inquiry_expected(frame, g):
+            out.append((g, c.CANCELLED, "exploration sans suite" if g.project_trial else "lecture sans suite"))
         elif g.failures >= p.failures_before_failed:
             out.append((g, c.FAILED, "le modèle ne répond pas"))
         elif musing(g) and (g.silent >= p.silent_before_blocked or g.steps >= budget(g, p)

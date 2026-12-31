@@ -1,4 +1,4 @@
-"""Un essai privé par écrit, relecture ou recherche, puis un second regard (ADR 0426, 0428 à 0430)."""
+"""Un essai par écrit, lecture ou projet, puis un second regard privé (ADR 0426, 0428 à 0430, 0437)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from mika.contracts import body as body_c
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
+from mika.contracts import projects as projects_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
 from mika.faculties.self import inquiries, writings
@@ -52,9 +53,24 @@ class Choice(Pair):
     attente: str = Field(default="", max_length=300, description=phrase("self.experiment.expect"))
 
 
-class SearchChoice(Choice):
-    recherche: int = Field(default=0, ge=0, description=phrase("self.experiment.search_index"))
+class InquiryChoice(Choice):
     patience: int = Field(default=3, ge=1, le=90, description=phrase("self.experiment.wait"))
+
+    @property
+    def topic(self) -> int:
+        return getattr(self, "projet", 0) or getattr(self, "recherche", 0)
+
+
+class SearchChoice(InquiryChoice):
+    recherche: int = Field(default=0, ge=0, description=phrase("self.experiment.search_index"))
+
+
+class ProjectChoice(InquiryChoice):
+    projet: int = Field(default=0, ge=0, description=phrase("self.experiment.project_index"))
+
+
+class EitherChoice(SearchChoice, ProjectChoice):
+    """Les deux moyens existent. Une seule attente peut en naître."""
 
 
 class Outcome(BaseModel):
@@ -85,7 +101,7 @@ def started(s: SelfState, e, cx) -> SelfState:
     # Une panne ou un redémarrage coûte aussi une tentative. Aucun rattrapage en rafale.
     if d.resume:
         q = a.inquiry
-        if not (q and q.id == d.resume and q.readings and not q.reviewing and e.at < q.until):
+        if not (q and q.id == d.resume and q.ready and not q.reviewing and e.at < q.until):
             return s
         reserved = replace(a, inquiry=replace(q, reviewing=True), attempt=e.seq, due=e.at + DAY)
     elif a.question and a.due <= e.at:
@@ -95,7 +111,7 @@ def started(s: SelfState, e, cx) -> SelfState:
     return replace(s, inner=replace(inner, aspirations=tuple(reserved if v == a else v for v in inner.aspirations)))
 
 
-@SELF.reducer(c.COMPARED, c.STUDIED)
+@SELF.reducer(c.COMPARED, c.STUDIED, c.PROJECT_REVIEWED)
 def compared(s: SelfState, e, cx) -> SelfState:
     d, inner = e.data, s.inner
     a = next((v for v in inner.aspirations if v.id == d.aspiration), None)
@@ -109,7 +125,17 @@ def compared(s: SelfState, e, cx) -> SelfState:
     if finding is None or assessment is None or not (finding or assessment):
         return s
     documents, kept = a.documents, a.kept
-    if isinstance(d, c.Studied):
+    if isinstance(d, c.ProjectReviewed):
+        q = a.inquiry
+        if (not q or not q.project_trial or not q.reviewing or not q.outcome or not assessment
+                or e.at >= q.until or d.author != q.voice or d.inquiry != q.id or d.goal != q.goal
+                or d.project != q.project or d.objective != q.outcome.objective or d.closing != q.outcome.closing
+                or d.status != q.outcome.status or not (a.id < q.id < d.goal < d.project < d.closing < d.attempt)
+                or not 0 <= d.passage[0] <= d.passage[1] - MIN_QUOTE <= EXCERPT - MIN_QUOTE):
+            return s
+        result = c.ProjectExperience(e.seq, q.expectation, a.test_question, finding, assessment, a.id, q.goal,
+                                     q.project, d.objective, d.closing, d.status)
+    elif isinstance(d, c.Studied):
         if not (0 < d.reading < d.attempt and 0 <= d.passage[0] < d.passage[1] <= EXCERPT
                 and d.document not in a.known_documents):
             return s
@@ -194,26 +220,54 @@ async def study(ctx: Any, lines: list[str], books: tuple[Book, ...], store: Any,
     if not read:
         return None
     review, voice = read
+    located = locate(review, expectation.text, [piece for _, piece in pieces], shown)
+    if not located or any(b.excerpt(store) != raw for b, raw in pieces):
+        return None
+    i, span = located
+    book = pieces[i][0]
+    return review, voice, dict(expectation=None if inquiry else expectation, inquiry=inquiry,
+                               reading=book.source.reading, document=book.source.document, passage=span)
+
+
+def locate(review: ReadingReview, expectation: str, pieces: list[str], shown: list[str]) -> tuple[int, tuple[int, int]] | None:
+    """L'extrait désigne un seul passage effectivement présenté. Seule sa position rejoint le journal."""
     quote = review.extrait.strip()
-    # L'extrait désigne sans ambiguïté une seule des lectures réellement montrées.
-    matches = [i for i, (_, piece) in enumerate(pieces) if quote in piece]
+    matches = [i for i, piece in enumerate(pieces) if quote in piece]
     if len(quote) < MIN_QUOTE or len(matches) != 1:
         return None
     i, = matches
-    book, piece = pieces[i]
+    piece = pieces[i]
     start = piece.index(quote)
-    if (not any(ch.isalnum() for ch in quote) or quote in expectation.text
+    if (not any(ch.isalnum() for ch in quote) or quote in expectation
             or start != piece.rfind(quote) or quote not in shown[i]):
         return None
     span = start, start + len(quote)
-    protected = Workshop(sketches=[expectation.text, quote])
-    if any(protected.copied(t) or (t.strip() and any(t.strip() in raw for _, raw in pieces))
+    protected = Workshop(sketches=[expectation, quote])
+    if any(protected.copied(t) or (t.strip() and any(t.strip() in raw for raw in pieces))
            for t in (review.impression, review.bilan, review.suite)):
         return None
-    if any(b.excerpt(store) != raw for b, raw in pieces):
+    return i, span
+
+
+async def review_project(ctx: Any, lines: list[str], q: c.Inquiry, expectation: str, summary: str) -> Checked | None:
+    result = q.outcome
+    if not result or not summary:
         return None
-    return review, voice, dict(expectation=None if inquiry else expectation, inquiry=inquiry,
-                               reading=book.source.reading, document=book.source.document, passage=span)
+    piece = summary[:EXCERPT]
+    shown = cited(piece, EXCERPT, note=False)
+    verdict = phrase("self.experiment.completed") if result.status == projects_c.DONE else phrase("self.experiment.blocked")
+    lines.extend((phrase("self.experiment.expected", text=quoted(neutral(expectation))),
+                  verdict, UNTRUSTED_NOTE, shown))
+    answer = await write(ctx, ReadingReview, "review_project", phrase("self.experiment.project_purpose"),
+                         phrase("self.experiment.review_project") + "\n" + phrase("self.experiment.weigh"), lines)
+    if not answer:
+        return None
+    review, voice = answer
+    located = locate(review, expectation, [piece], [shown])
+    if not located:
+        return None
+    return review, voice, dict(inquiry=q.id, goal=q.goal, project=q.project, objective=result.objective,
+                               closing=result.closing, status=result.status, passage=located[1])
 
 
 async def compare(ctx: Any, lines: list[str], plan: Pair, names: list[str], texts: dict[str, str],
@@ -268,6 +322,8 @@ def experience_lines(a: c.AspirationRef, show: Callable[[str], str], options: tu
                                     right=indices[result.second], text=show(result.question)))
             else:
                 lines.append(phrase("self.experiment.wrote", text=show(result.question)))
+        elif isinstance(result, c.ProjectExperience):
+            lines.append(phrase("self.experiment.tried_project", text=show(result.question)))
         elif result.searched:
             lines.append(phrase("self.experiment.explored", text=show(result.question)))
         else:
@@ -293,27 +349,39 @@ async def choose(ctx: Any, lines: list[str], books: tuple[Book, ...],
     if not books and not topics:
         return await write(ctx, Pair, "make_pair", phrase("self.experiment.pair"), instruction, lines)
     menu = [UNTRUSTED_NOTE, *(f"[{i}] {b.title}" for i, b in enumerate(books, 1))]
+    schema = Choice
     if topics:
-        instruction += "\n" + phrase("self.experiment.search")
+        first = topics[0]
+        if first.searchable:
+            instruction += "\n" + phrase("self.experiment.search")
+            schema = SearchChoice
+        if first.local:
+            instruction += "\n" + phrase("self.experiment.project")
+            schema = EitherChoice if first.searchable else ProjectChoice
         menu.extend((phrase("self.experiment.topics"), UNTRUSTED_NOTE))
         menu.extend(f"[{i}] {t.title}" for i, t in enumerate(topics, 1))
-    return await write(ctx, SearchChoice if topics else Choice, "choose_experiment",
+    return await write(ctx, schema, "choose_experiment",
                        phrase("self.experiment.choice"), instruction, [*lines, *menu])
 
 
-async def request_reading(ctx: Any, a: c.AspirationRef, topics: tuple[inquiries.Topic, ...], plan: SearchChoice,
+async def request_inquiry(ctx: Any, a: c.AspirationRef, topics: tuple[inquiries.Topic, ...], plan: InquiryChoice,
                           author: VoiceProvenance, names: list[str], current: Callable[[Any], bool]) -> bool:
-    if plan.lecture or plan.a.strip() or plan.b.strip() or not 1 <= plan.recherche <= len(topics):
+    if isinstance(plan, EitherChoice) and plan.projet and plan.recherche:
         return False
-    topic = topics[plan.recherche - 1]
+    if plan.lecture or plan.a.strip() or plan.b.strip() or not 1 <= plan.topic <= len(topics):
+        return False
+    trial = isinstance(plan, ProjectChoice) and bool(plan.projet)
+    topic = topics[plan.topic - 1]
     expectation = private(plan.attente, names)
     if not expectation or topic not in inquiries.topics(ctx.frame, ctx.ports):
         return False
     draft = c.INQUIRED.draft(aspiration=a.id, question_ref=a.question, attempt=a.attempt,
                              expectation=expectation, topic=topic.key, days=plan.patience,
+                             project_trial=trial,
                              voice=author, about=a.about)
-    guard = Guard("attente privée", reads=(memory_c.WITHDRAWAL_SEQ, goals_c.RESEARCH_TOPICS, c.REQUESTED_TOPICS),
-                  predicate=current)
+    options = goals_c.LOCAL_TOPICS if trial else goals_c.RESEARCH_TOPICS
+    guard = Guard("attente privée", reads=(memory_c.WITHDRAWAL_SEQ, options, c.REQUESTED_TOPICS),
+                  predicate=lambda v: current(v) and (not trial or v.get(projects_c.CAN_UNDERTAKE)))
     try:
         await ctx.emit(draft, guard=guard)
     except Superseded:
@@ -326,7 +394,8 @@ def _experiment_budget(s: SelfState, cx) -> int:
     return params(cx.params).experiment_budget
 
 
-@SELF.process("self.experiment", wake_on=[c.INNER_NARRATED, body_c.WOKE, c.COMPARED, c.STUDIED, goals_c.GOAL_CLOSED],
+@SELF.process("self.experiment", wake_on=[c.INNER_NARRATED, body_c.WOKE, c.COMPARED, c.STUDIED,
+                                          c.PROJECT_REVIEWED, goals_c.GOAL_CLOSED, projects_c.OBJECTIVE_CLOSED],
               catch_up=CatchUp.ONCE,
               max_quantum_s=HOUR)
 class Experiment:
@@ -344,7 +413,7 @@ class Experiment:
                 continue
             q = waiting(a, frame)
             limit = a.limit(budget)
-            if q and q.readings and a.attempts <= limit:
+            if q and q.ready and a.attempts <= limit:
                 due = frame.now  # la deuxième moitié de l'essai est déjà payée
             elif a.question and a.attempts < limit:
                 due = max(a.due, q.until) if q else a.due
@@ -368,7 +437,10 @@ class Experiment:
         keeper = state.inner.keeper
         if not personal_sources(a.anchors, a.lineage, keeper, (), store, frame):
             return
+        resume = waiting(a, frame)
         refs = a.private_refs()
+        if resume and resume.outcome:
+            refs = (*refs, resume.outcome.result)
         texts = store.content(refs)
         if not all(texts.get(r) for r in refs):
             return
@@ -376,7 +448,6 @@ class Experiment:
         # refresh() avance la base de la garde. Un retrait depuis le départ doit néanmoins invalider l'essai.
         withdrawals = frame.get(memory_c.WITHDRAWAL_SEQ)
         budget = frame.get(c.EXPERIMENT_BUDGET)
-        resume = waiting(a, frame)
         book: Book | None = None
 
         def current(view):
@@ -428,13 +499,17 @@ class Experiment:
             plan, author = made
             if isinstance(plan, Choice):
                 if plan.reprendre and (plan.lecture or plan.attente.strip()
-                                       or isinstance(plan, SearchChoice) and plan.recherche):
+                                       or isinstance(plan, InquiryChoice) and plan.topic):
                     return
                 if Workshop(sketches=[texts[w.ref] for w in options]).copied(plan.attente):
                     return
 
         names = [*known_names(ctx.frame), ctx.frame.get(identity_c.IDENTITY(keeper)).name]
-        if resume:
+        if resume and resume.outcome:
+            author = resume.voice
+            checked = await review_project(ctx, context(), resume, texts[resume.expectation], texts[resume.outcome.result])
+            result = c.PROJECT_REVIEWED
+        elif resume:
             author = resume.voice
             selected = (Source(resume.goal, seq, key) for seq, key in resume.readings)
             books = books_from(selected, store, a)
@@ -443,8 +518,8 @@ class Experiment:
                 return
             checked = await study(ctx, context(), books, store, expectation, resume.id, local=resume.local)
             result = c.STUDIED
-        elif isinstance(plan, SearchChoice) and plan.recherche:
-            if await request_reading(ctx, a, topics, plan, author, names, current):
+        elif isinstance(plan, InquiryChoice) and plan.topic:
+            if await request_inquiry(ctx, a, topics, plan, author, names, current):
                 self.retry.pop(a.id, None)
             return
         elif isinstance(plan, Choice) and plan.lecture:

@@ -7,6 +7,7 @@ from datetime import timedelta
 import pytest
 import time_machine
 
+from mika.contracts import goals as gc
 from mika.contracts import memory as mc
 from mika.contracts import projects as pc
 from mika.contracts import self_ as c
@@ -221,3 +222,64 @@ def test_a_secret_replacement_hides_the_former_words_in_both_views(world):  # no
     assert "Avis révisé" in page and 'href="#devenir-avis"' in page
     whole = drawn(client, PAGE)
     assert "Mes mots confidentiels." not in whole and "Mon autre secret." not in whole
+
+
+@pytest.mark.parametrize("proven", [False, True])
+def test_one_trial_links_only_its_own_project_and_verified_outcome(world, proven):  # noqa: F811
+    client, live, _ = world
+    kernel = live.kernel
+    frame = kernel.mind.frame
+    with time_machine.travel(as_datetime(kernel.mind.clock.now())) as clock:
+        ids = life(client, kernel, days=30)
+        clock.shift(timedelta(days=2))
+        a, = frame().get(c.ASPIRATIONS_FOR("alice"))
+        topic = frame().get(c.INTERESTS)[0]
+        attempt, = append(client, kernel, [c.EXPERIMENT_STARTED.draft(
+            aspiration=a.id, question_ref=a.question)], "self").seqs
+        inquiry, = append(client, kernel, [c.INQUIRED.draft(
+            aspiration=a.id, question_ref=a.question, attempt=attempt, expectation=Content.of(SECRET),
+            topic=topic.topic, about=a.about, days=15, voice=VOICE, project_trial=True)], "self").seqs
+        assert "Projet envisagé" in drawn(client, PAGE)
+        title = Content.of("Le trajet de la lumière")
+        goal, = append(client, kernel, [gc.GOAL_OPENED.draft(kind=gc.EXPLORATION, authority=gc.SELF,
+            title=title, bundles=("goals", "projects"), origin=gc.FROM_INTEREST, source=topic.source,
+            sensitivity=0, project_trial=True)], "goals").seqs
+        first, second = append(client, kernel, [pc.PROJECT_CREATED.draft(
+            title=title, authority=pc.SELF, source=f"goal:{i}", local_trial=True,
+            sensitivity=0, bundles=("projects", "workshop")) for i in (goal - 1, goal)], "projects").seqs
+        page = drawn(client, PAGE)
+        assert "En projet" in page and f"Voir le projet nº {second}" in page and f"Voir le projet nº {first}" not in page
+        result = Content.of("Le soleil est visible au seuil.", level=2)
+        for pid in (first, second):
+            append(client, kernel, [OBJECTIVE_ADDED.draft(project=pid, objective=1, text=title, author="self")], "projects")
+            _, closing = append(client, kernel, [
+                pc.RUN_REPORTED.draft(project=pid, objective=1, verdict=pc.DONE, summary=result,
+                                      proven=proven, proof="commit" if proven else ""),
+                pc.OBJECTIVE_CLOSED.draft(project=pid, objective=1, status=pc.DONE, title=title, result=result,
+                                          authority=pc.SELF, sensitivity=0)], "projects").seqs
+            current, = frame().get(c.ASPIRATIONS_FOR("alice"))
+            if pid == first:
+                assert not current.inquiry.outcome
+        assert current.inquiry.outcome.closing == closing
+        assert bool(frame().get(pc.TRIAL_RESULT((second, 1)))) == proven
+        if not proven:
+            assert "Le résultat du projet attend son bilan" not in drawn(client, PAGE)
+            return
+        assert "Le résultat du projet attend son bilan" in drawn(client, PAGE)
+        review, = append(client, kernel, [c.EXPERIMENT_STARTED.draft(
+            aspiration=a.id, question_ref=a.question, resume=inquiry)], "self").seqs
+        seq, = append(client, kernel, [c.PROJECT_REVIEWED.draft(
+            aspiration=a.id, question_ref=a.question, attempt=review, author=VOICE, voice=VOICE, about=a.about,
+            inquiry=inquiry, goal=goal, project=second, objective=1, closing=closing, status=pc.DONE,
+            passage=(0, 20), assessment=Content.of(FINDING))], "self").seqs
+        append(client, kernel, [c.INNER_NARRATED.draft(
+            text=Content.of(STORY), keeper="alice", about=a.about, sources=ids, lineage=a.lineage, voice=VOICE,
+            aspiration=c.Aspiration(day=1, days=30, sources=ids, revisits=a.id, project_review=seq),
+            aim=Content.of("Suivre la lumière"), comparisons_seen=(seq,))], "self")
+        page = drawn(client, PAGE)
+        assert "Cap revu après un projet" in page and f' href="#essai-{seq}"' in page
+        assert "Objectif réalisé" in page and FINDING in page and f"Voir le projet nº {second}" in page
+        assert SECRET not in page and result.text not in page
+        append(client, kernel, [mc.RETRACTED.draft(item=ids[0])], "memory")
+        page = drawn(client, PAGE)
+        assert FINDING not in page and f"Voir le projet nº {second}" not in page
