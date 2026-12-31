@@ -34,6 +34,7 @@ class Direction(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     reprendre: int = Field(default=0, ge=0, description=phrase("self.inner.fields.revisit"))
     parole: int = Field(default=0, ge=0, description=phrase("self.inner.fields.spoken"))
+    bilan_essai: int = Field(default=0, ge=0, description=phrase("self.inner.fields.assessment"))
     bilan_projet: int = Field(default=0, ge=0, description=phrase("self.inner.fields.project_review"))
     ceder: int = Field(default=0, ge=0, description=phrase("self.inner.fields.donate"))
     relier: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list, max_length=2,
@@ -43,7 +44,7 @@ class Direction(BaseModel):
     ebauche: str = Field(default="", max_length=600, description=phrase("self.inner.fields.sketch"))
     partage: str = Field(default="", max_length=200, description=phrase("self.inner.fields.opening"))
     question: str = Field(default="", max_length=300, description=phrase("self.inner.fields.question"))
-    appui: str = Field(default="", max_length=300, description=phrase("self.inner.fields.support"))
+    appui: str = Field(default="", max_length=600, description=phrase("self.inner.fields.support"))
     delai: int = Field(default=1, ge=1, le=90, description=phrase("self.inner.fields.delay"))
     jours: int = Field(default=30, ge=1, le=90, description=phrase("self.inner.fields.horizon"))
     souvenirs: list[Annotated[int, Field(gt=0)]] = Field(max_length=6,
@@ -69,6 +70,7 @@ class Work:
     support: Content | None = None
     selected: tuple[int, int] | None = None
     transfer: c.Transfer | None = None
+    maturation: c.Maturation | None = None
 
 
 def private(text: str, names: list[str], *, layout: bool = False) -> Content | None:
@@ -97,6 +99,18 @@ def revisable(a: c.AspirationRef) -> c.ProjectExperience | None:
             and not a.attempt and not a.inquiry):
         return last
     return None
+
+
+def maturation(a: c.AspirationRef, budget: int) -> c.Maturation | None:
+    """Une seule occasion de reconsidérer ce qui compte, au premier récit qui voit ce bilan."""
+    last = a.comparison
+    if not last or not last.pending or last.id <= a.id or not last.assessment or a.attempt or a.inquiry:
+        return None
+    return c.Maturation(aspiration=a.id, assessment=last.id, budget=budget)
+
+
+def can_try(a: c.AspirationRef, budget: int, due: int) -> bool:
+    return a.paused and a.attempts < a.limit(budget) and a.active(due)
 
 
 def independent(works: tuple[c.AspirationRef, ...]) -> bool:
@@ -151,6 +165,7 @@ class Workshop:
     resting: dict[int, c.AspirationRef] = field(default_factory=dict)
     aims: dict[int, str] = field(default_factory=dict)
     assessments: dict[int, str] = field(default_factory=dict)
+    reviews: dict[int, c.Maturation] = field(default_factory=dict)
     readings: dict[tuple[int, str, str], int] = field(default_factory=dict)
     reactions: dict[int, set[int]] = field(default_factory=dict)
     sketches: list[str] = field(default_factory=list)
@@ -180,6 +195,7 @@ class Workshop:
             self.lines.append(phrase("self.inner.connection", text=quoted(neutral(reason))))
         if a.support:
             self.sketches.append(texts[a.support])
+            self.reason(texts[a.support])
         if a.investment:
             reason = texts[a.investment]
             self.sketches.append(reason)
@@ -220,6 +236,37 @@ class Workshop:
 
         if result := revisable(a):
             self.lines.append(phrase("self.inner.project_revision", aim=a.id, review=result.id))
+
+    def reason(self, text: str) -> None:
+        self.lines.append(phrase("self.inner.reason", text=quoted(neutral(text))))
+
+    def offer_review(self, a: c.AspirationRef, budget: int, now: int) -> None:
+        review = maturation(a, budget)
+        if not review or review.assessment not in self.seen or a.id not in self.assessments:
+            return
+        self.reviews[a.id] = review
+        self.lines.append(phrase("self.inner.mature", aim=a.id, review=review.assessment))
+        if can_try(a, budget, now + DAY):
+            days = (a.expires_at - now - 1) // DAY
+            self.lines.append(phrase("self.inner.further", days=days))
+
+    def mature(self, note: Direction, names: list[str], now: int) -> Work:
+        review = self.reviews.get(note.reprendre)
+        if (not review or note.bilan_essai != review.assessment or note.souvenirs or note.abandonner
+                or note.relier or note.ceder or note.parole or note.bilan_projet
+                or any(t.strip() for t in (note.cap, note.ebauche, note.partage))):
+            return Work()
+        reason = private(note.appui, names)
+        if not reason or self.copied(note.appui):
+            return Work()
+        question = None
+        if note.question.strip():
+            a = self.shown[note.reprendre]
+            question = private(note.question, names)
+            if (not question or not can_try(a, review.budget, now + note.delai * DAY)
+                    or self.copied(note.question) or _words(note.question) == _words(note.appui)):
+                return Work()
+        return Work(maturation=review, support=reason, question=question, delay=note.delai)
 
     def revise(self, note: Direction, names: list[str]) -> Work:
         prior = self.shown.get(note.reprendre)
@@ -343,7 +390,7 @@ class Workshop:
         day = max(days.get(i, 0) for i in note.souvenirs)
         if note.parole:
             if (note.parole != self.offered_message or note.reprendre or note.abandonner or not note.question.strip()
-                    or not private(note.appui, names) or note.partage.strip()):
+                    or note.partage.strip()):
                 return Work()
             day = self.offer_day
         dormant = self.resting.get(note.reprendre)
@@ -352,9 +399,13 @@ class Workshop:
             return Work()
         if not prior and (note.reprendre or self.full or note.abandonner):
             return Work()
-        support = private(note.appui, names) if note.parole else None
+        support = private(note.appui, names)
+        if support and (Workshop(sketches=[note.ebauche]).copied(note.appui)
+                        or _words(note.appui) in (_words(note.question), _words(note.cap))):
+            support = None
+        if note.parole and not support:
+            return Work()
         if prior and prior.paused and note.question.strip():
-            support = private(note.appui, names)
             last = prior.experiences[-1]
             if not (support and any(i > last.id and days.get(i, 0) > prior.aim.day for i in note.souvenirs)):
                 return Work()
@@ -476,6 +527,23 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
     d, inner = event.data, state.inner
     active = tuple(a for a in inner.aspirations if inner.keeper == d.keeper and a.active(event.at))
     current = tuple(_reviewed(a, event) for a in active)
+    if review := d.maturation:
+        before = next((a for a in active if a.id == review.aspiration), None)
+        due = event.at + d.delay * DAY
+        if (not before or maturation(before, review.budget) != review or not _retains(before, d)
+                or review.assessment not in d.comparisons_seen or review.assessment >= event.seq
+                or d.transfer or d.aspiration or d.selected_reading or d.aim or d.sketch or d.opening
+                or not d.support or not d.support.ref or (d.question and (
+                    not d.question.ref or d.question.ref == d.support.ref or not can_try(before, review.budget, due)))):
+            return current
+        # Le même fil conserve son âge, ses tentatives et toute question déjà en cours.
+        def clarify(a: c.AspirationRef) -> c.AspirationRef:
+            previous, last = a.experiences[:-1], a.experiences[-1]
+            return replace(a, support=d.support.ref, lineage=d.lineage, about=d.about,
+                           experiences=(*previous, replace(last, matured_at=event.seq)),
+                           question=d.question.ref if d.question else a.question, due=due if d.question else a.due)
+
+        return tuple(clarify(a) if a.id == before.id else a for a in current)
     if d.transfer:
         return _invested(active, current, d, d.transfer)
     meta = d.aspiration

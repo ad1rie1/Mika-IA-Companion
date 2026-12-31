@@ -749,6 +749,7 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
             continue
         m.workshop.show(a, texts[a.ref], texts[a.sketch] if a.sketch else "", [f.item for f in replies])
         m.workshop.reflect(a, texts)
+        m.workshop.offer_review(a, attempts, frame.now)
         m.workshop.offer(a, books)
         m.lineage = merged(m.lineage, a.lineage)
         m.through = tuple(dict.fromkeys((*m.through, *a.about)))
@@ -767,6 +768,8 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
                                            result=quoted(neutral(texts[a.experiences[-1].assessment]))))
             m.lineage = merged(m.lineage, a.lineage)
             m.through = tuple(dict.fromkeys((*m.through, *a.about)))
+            if a.support:
+                m.workshop.reason(texts[a.support])
     m.workshop.possibilities(m.recent_personal)
     m.workshop.consider(choices, frame.now)
     if m.workshop.full and m.recent_personal:
@@ -934,7 +937,11 @@ class Confide:
             note = None
         if note and note.appui and (m.workshop.copied(note.appui) or copied(note.appui)):
             note = None  # le prochain essai reçoit son interprétation, pas la copie du souvenir
-        if note and note.bilan_projet:
+        if note and note.bilan_essai:
+            if not copied(note.question):
+                chosen = m.workshop.mature(note, names, frame.now)
+            note = None
+        elif note and note.bilan_projet:
             chosen = m.workshop.revise(note, names)
         elif note and note.ceder:
             chosen = m.workshop.invest(note, names)
@@ -972,16 +979,19 @@ class Confide:
                 aspiration=work.aspiration, aim=work.aim, sketch=work.sketch, opening=work.opening,
                 question=work.question, delay=work.delay, comparisons_seen=seen, support=work.support,
                 offered_readings=offers, selected_reading=work.selected, transfer=work.transfer,
+                maturation=work.maturation,
                 trial=trial, observations=observations, trial_reactions=reactions if all(reactions) else (),
                 trial_shift=story.essai.elan if trial and story.essai else 0.0,
                 keep_trials=kept, feedback_through=m.feedback_through, pending_feedback=m.pending_feedback,
                 text=Content.of(text, level=int(Sensitivity.PERSONAL)), voice=voice, keeper=keeper,
                 souvenirs=state.souvenirs,
-                about=(*m.through, keeper) if reflection or work.aspiration or work.selected or work.transfer else m.through,
+                about=(*m.through, keeper) if (reflection or work.aspiration or work.selected or work.transfer
+                                                or work.maturation) else m.through,
                 lineage=m.lineage, sources=tuple(k.id for k in m.told),
                 reviewed=tuple(k.id for k in m.notes), knows=tuple(frame.get(c.KNOWS)),
                 interests=tuple((i.key, i.level) for i in frame.get(c.INTERESTS))),
             *reconsidered(story.revisions, m, frame, keeper, voice),
             guard=Guard("atelier relu",
-                        reads=(c.LAST_OFFER, c.EXPERIMENT_BUDGET) if offers or m.workshop.choices else (c.LAST_OFFER,),
+                        reads=(c.LAST_OFFER, c.EXPERIMENT_BUDGET) if (
+                            offers or m.workshop.choices or m.workshop.reviews) else (c.LAST_OFFER,),
                         predicate=current))

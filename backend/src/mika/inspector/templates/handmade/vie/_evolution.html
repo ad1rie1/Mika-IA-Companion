@@ -94,7 +94,7 @@
         <div class="ev-budget"><strong>Essais utilisés</strong><span>{{ work.used }} / {{ work.limit }}</span></div>
         {% if work.limit %}<div class="ev-slots" aria-hidden="true">{% for i in range(work.limit) %}<i{% if i < work.used %} class="used"{% endif %}></i>{% endfor %}</div>{% endif %}
         {% if work.balance %}<p>Solde des transferts {{ '%+d'|format(work.balance) }}</p>{% endif %}
-        {% for k, label in [('arbitrage','Son arbitrage'), ('lien','Ce qui relie ses pistes'), ('appui','Ce qui l’a relancée')] if a.text(k) != '—' %}
+        {% for k, label in [('arbitrage','Son arbitrage'), ('lien','Ce qui relie ses pistes'), ('appui','Ce qui compte pour elle')] if a.text(k) != '—' %}
           <h3>{{ label }}</h3><p>{{ a.text(k) }}</p>
         {% endfor %}
         {% if a.text('version gardée') != '—' %}<p class="ev-saved">{{ glyph('writing') }} Écrit gardé · version {{ a.text('version gardée') }}</p>{% endif %}

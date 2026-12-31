@@ -7,7 +7,7 @@ import pytest
 from mika.contracts import self_ as c
 from mika.faculties.self import SelfParams
 from mika.faculties.self.experiments import Experiment, compared
-from mika.faculties.self.writings import evidence
+from mika.faculties.self.writings import drawing, evidence
 from mika.kernel.clock import HOUR
 from mika.kernel.events import Content
 from tests.unit.test_aspirations import SKETCH, advance, idea
@@ -20,6 +20,25 @@ REVISE = dict(reprendre=1, b=REORDERED)
 CHANGE = "Je découvre que la dernière image me reste, même sans verbe nouveau."
 DECISION = "Je garde la fin sonore, moins douce que je ne l’imaginais."
 READ = dict(extrait_a="craque, le beurre", extrait_b="mie, la croûte", impression=CHANGE, bilan=DECISION, garder="b")
+
+
+@pytest.mark.parametrize("a, b", [("·  ·  ·  ◌", "◔  ◑  ◕  ◌"), ("·  ·   ·    ·", "·    ·   ·  ·")])
+async def test_a_single_line_can_show_a_change_of_shape_or_spacing(a, b):
+    frame, db, state = await start()
+    frame.now = frame.works[0].due
+    _, (d,) = await run(Experiment(), frame, db, state, pair=dict(a=a, b=b),
+                        review=REVIEW | dict(extrait_a=a, extrait_b=b))
+    assert d.passages == ((0, len(a)), (0, len(b)))
+
+
+def test_a_line_of_a_map_can_be_evidence_but_a_separator_or_a_repeated_mark_cannot():
+    for text in ("?!", "...", "───", "· · · ·", "—"):
+        assert not drawing(text)
+    left, right = "□\n   | ───── |\n♧", "□\n   |     ──|───\n♧"
+    a, b = evidence(left, right, "   | — |", "   |     ──|—")
+    assert left[slice(*a)] == "| ───── |" and right[slice(*b)] == "|     ──|───"
+    assert not evidence(left, right, "|", "──|—")
+    assert not evidence("◔ ◑ ◔ ◑", "◑ ◕", "◔ ◑", "◑ ◕")
 
 
 async def written(*, books=False, keep="a"):

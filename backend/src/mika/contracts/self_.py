@@ -283,6 +283,14 @@ class Transfer(Payload):
     budget: int = Field(gt=0)
 
 
+class Maturation(Payload):
+    """Dernier bilan relu et budget en vigueur. Le motif reste dans le contenu effaçable du récit."""
+
+    aspiration: int = Field(gt=0)
+    assessment: int = Field(gt=0)
+    budget: int = Field(ge=0)
+
+
 class InnerNarrated(Payload):
     """Son récit intime (ADR 0391) : qui elle devient, écrit à partir de tout ce qu'elle a vécu avec la personne qui
     compte le plus pour elle — et, de ce qu'elle a vécu avec d'autres, seulement ce que ça lui a fait. Il ne se redit
@@ -315,6 +323,7 @@ class InnerNarrated(Payload):
     offered_readings: tuple[tuple[int, int, int, int], ...] = ()  # aspiration, séance, lecture, document
     selected_reading: tuple[int, int] | None = None  # aspiration, lecture
     transfer: Transfer | None = None  # son motif privé est dans support
+    maturation: Maturation | None = None
     support: Content | None = None  # motif d’une aspiration ou attente avant une lecture
     motivation: Motivation | None = None
     feeling: Content | None = None
@@ -638,6 +647,7 @@ class Comparison:
     assessment: str
     pending: bool = True
     version: int = 1  # profondeur de B dans cette branche, 1 pour deux écrits neufs
+    matured_at: int = 0  # récit qui a précisé le motif à la lecture de ce bilan
 
     @property
     def writings(self) -> tuple[Writing, Writing]:
@@ -659,6 +669,7 @@ class Study:
     searched: bool
     document: int
     pending: bool = True
+    matured_at: int = 0
 
     def private_refs(self) -> tuple[str, ...]:
         return tuple(r for r in (self.expectation, self.question, self.finding, self.assessment) if r)
@@ -686,6 +697,7 @@ class ProjectExperience:
     closing: int
     status: str
     pending: bool = True
+    matured_at: int = 0
 
     def private_refs(self) -> tuple[str, ...]:
         return tuple(r for r in (self.expectation, self.question, self.finding, self.assessment) if r)

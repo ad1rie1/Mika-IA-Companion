@@ -81,6 +81,7 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
             refs.update((result.question, result.finding, result.assessment))
     ids = {x.id for x in (*works, *trials, *wishes)}
     ids.update(i for a in works for i in a.previous)
+    ids.update(r.matured_at for a in works for r in a.experiences if r.matured_at)
     ids.update(r.id for a in works for r in a.experiences)
     events = {e.seq: e for e in store.get_events(sorted(ids))} if ids else {}
     stories = {i: c.InnerNarrated.model_validate_json(e.data) for i, e in events.items()
@@ -123,6 +124,8 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
                                     before=old if old != title else "", work=a.id, reviewed=reviewed(i)))
         stage, next_step, due = _stage(a, frame, budget)
         origin = "Rapprochement de deux aspirations" if a.inspiration else "Moment partagé"
+        if a.aim.utterance:
+            origin = "Initiative transmise"
         limit = a.limit(budget)
         pending = waiting(a, frame)
         project = link(pending.project) if pending and pending.project_trial else None
@@ -133,6 +136,13 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
         for result in reversed(a.experiences):
             if not texts.get(result.question):
                 continue
+            seq = result.matured_at
+            if seq and (story := stories.get(seq)) and (choice := story.maturation):
+                ref = a.ref if choice.aspiration == a.id else previous.get(choice.aspiration, "")
+                if (choice.assessment == result.id and result.id in reviewed(seq) and texts.get(ref)
+                        and choice.aspiration in (a.id, *a.previous)):
+                    points.append(Milestone(events[seq].at, seq, Badge("Motif précisé", "", "atelier"),
+                                            texts[ref], work=a.id, reviewed=(result.id,)))
             method = _method(result)
             project = link(result.project) if isinstance(result, c.ProjectExperience) else None
             if result.id in events:

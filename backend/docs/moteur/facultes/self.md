@@ -174,10 +174,11 @@ l’atelier confronte les nouveaux extraits à l’attente dans le second appel 
 de ce second appel survit au redémarrage. Un bilan refusé, une source déjà connue du parcours ou
 une attente devenue caduque ne donnent aucune impression.
 
-Chaque version reçoit des essais, échecs compris. Zéro suspend l’atelier. En relisant un bilan nouveau,
-Mika peut consacrer un essai libre d’une piste en pause à la question d’une autre qui a épuisé sa part
-(ADR 0435). Elle explique ce choix en privé. Le transfert survit au redémarrage et ne prolonge aucun fil.
-L’essai reste local. Un abandon ferme le fil.
+Chaque version reçoit des essais, échecs compris. Zéro suspend l’atelier. À la relecture d’un bilan neuf,
+Mika peut céder un essai libre d’une piste en pause à une autre qui a épuisé sa part (ADR 0435).
+Ce transfert motivé reste local, survit au redémarrage et ne prolonge aucun fil.
+Mika peut aussi préciser le motif privé de son aspiration et, si elle est en pause, poser une nouvelle
+question sur son budget restant (ADR 0439). Ce motif peut exister dès la naissance du fil.
 Le second appel distingue ce que Mika retire de l’essai et ce qui motive son choix (ADR 0430).
 Une limite observée peut suffire à changer de question ou à s’arrêter sans conclure. Avant le choix de
 l’essai suivant, elle retrouve les questions, méthodes, impressions éventuelles et bilans récents de ce fil.

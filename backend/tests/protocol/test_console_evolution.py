@@ -103,6 +103,46 @@ def test_only_active_and_sourced_work_reaches_the_dashboard(world, exit_by):  # 
         assert not any(t in after for t in (AIM, FINDING, WHY, ORIGINAL, SECRET))
 
 
+def test_the_new_reason_links_to_its_assessment_and_disappears_with_the_source(world):  # noqa: F811
+    client, live, _ = world
+    kernel = live.kernel
+    with time_machine.travel(as_datetime(kernel.mind.clock.now())) as clock:
+        ids = life(client, kernel)
+        clock.shift(timedelta(days=1, minutes=2))
+        result = compare(client, kernel)
+        a, = kernel.mind.frame().state("self").inner.aspirations
+        reason = "Je veux pouvoir revenir à cette impression en changeant le point de départ."
+        review = c.Maturation(aspiration=a.id, assessment=result, budget=2)
+        seq, = append(client, kernel, [c.INNER_NARRATED.draft(
+            text=Content.of(STORY), keeper="alice", about=a.about, sources=ids, lineage=a.lineage, voice=VOICE,
+            maturation=review, comparisons_seen=(result,), support=Content.of(reason))], "self").seqs
+        before = kernel.mind.frame().state("self").inner
+        assert before.aspirations[0].comparison.matured_at == seq
+        client.portal.call(kernel.mind.rebuild, ["memory", "self"])
+        assert kernel.mind.frame().state("self").inner == before
+        page = drawn(client, PAGE)
+        assert reason in page and "Ce qui compte pour elle" in page and SECRET not in page
+        timeline = frise(client)
+        assert "Motif précisé" in timeline and f'href="#essai-{result}">Bilan relu' in timeline
+        assert reason not in timeline
+
+        clock.shift(timedelta(days=1, minutes=2))
+        second = compare(client, kernel, rewrite=True)
+        changed = "Je cherche maintenant à faire sentir la distance entre deux gestes."
+        append(client, kernel, [c.INNER_NARRATED.draft(
+            text=Content.of(STORY), keeper="alice", about=a.about, sources=ids, lineage=a.lineage, voice=VOICE,
+            maturation=c.Maturation(aspiration=a.id, assessment=second, budget=2),
+            comparisons_seen=(second,), support=Content.of(changed))], "self")
+        timeline = frise(client)
+        assert timeline.count("Motif précisé") == 2
+        assert all(f'href="#essai-{i}">Bilan relu' in timeline for i in (result, second))
+        page = drawn(client, PAGE)
+        assert changed in page and reason not in page
+        append(client, kernel, [mc.RETRACTED.draft(item=ids[0])], "memory")
+        page = drawn(client, PAGE)
+        assert reason not in page and changed not in page and "Motif précisé" not in page
+
+
 def test_a_reserved_attempt_is_neither_a_result_nor_a_promise(world):  # noqa: F811
     client, live, _ = world
     kernel = live.kernel

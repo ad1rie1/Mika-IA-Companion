@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unicodedata
 from difflib import SequenceMatcher
+from itertools import pairwise
 
 from mika.contracts import self_ as c
 from mika.kernel.language import quoted
@@ -30,9 +31,17 @@ def menu(a: c.AspirationRef, texts: dict[str, str]) -> tuple[tuple[c.Writing, ..
 
 
 def drawing(text: str) -> bool:
-    """Un dessin sans lettres peut tout de même porter des repères distinctifs sur plusieurs lignes."""
+    """Un dessin peut varier par ses lignes, ses symboles ou les intervalles entre ses marques."""
     rows = {line.rstrip() for line in text.splitlines() if line.strip()}
-    return len(rows) > 1 and any(unicodedata.category(ch)[0] in "PS" for ch in text)
+    marks = [i for i, ch in enumerate(text) if unicodedata.category(ch)[0] in "PS"]
+    if len(rows) > 1:
+        return bool(marks)
+    if any(ch.isalnum() for ch in text):
+        return False
+    shapes = {text[i] for i in marks}
+    if len(shapes) > 1 and any(unicodedata.category(ch).startswith("S") for ch in shapes):
+        return True
+    return len({b - a for a, b in pairwise(marks)}) > 1
 
 
 def equivalent(x: str, y: str) -> bool:
@@ -41,7 +50,7 @@ def equivalent(x: str, y: str) -> bool:
         return True
     if not same_words(x, y):
         return False
-    if any(ch == "\n" or unicodedata.category(ch).startswith("S") for ch in x + y):
+    if drawing(x) or drawing(y) or any(ch == "\n" or unicodedata.category(ch).startswith("S") for ch in x + y):
         return x.casefold() == y.casefold()
     return True
 
