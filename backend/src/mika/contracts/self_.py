@@ -269,6 +269,15 @@ class Aspiration(Payload):
         return self
 
 
+class Transfer(Payload):
+    """Les deux versions, leurs derniers bilans et la limite en vigueur au moment du choix."""
+
+    donor: int
+    recipient: int
+    assessments: tuple[int, int]
+    budget: int = Field(gt=0)
+
+
 class InnerNarrated(Payload):
     """Son récit intime (ADR 0391) : qui elle devient, écrit à partir de tout ce qu'elle a vécu avec la personne qui
     compte le plus pour elle — et, de ce qu'elle a vécu avec d'autres, seulement ce que ça lui a fait. Il ne se redit
@@ -300,6 +309,7 @@ class InnerNarrated(Payload):
     comparisons_seen: tuple[int, ...] = ()  # impressions réellement présentées au récit intime
     offered_readings: tuple[tuple[int, int, int, int], ...] = ()  # aspiration, séance, lecture, document
     selected_reading: tuple[int, int] | None = None  # aspiration, lecture
+    transfer: Transfer | None = None  # son motif privé est dans support
     support: Content | None = None  # motif d’une aspiration ou attente avant une lecture
     motivation: Motivation | None = None
     feeling: Content | None = None
@@ -667,6 +677,13 @@ class AspirationRef:
     moment: int = 0  # nouveau moment à deux à examiner au prochain récit
     offered: tuple[tuple[int, int], ...] = ()  # titres déjà proposés à cette version
     inspiration: Inspiration | None = None
+    balance: int = 0  # essais reçus moins essais cédés pour cette version
+    investment: str = ""  # motif effaçable du dernier arbitrage
+    funded_question: str = ""  # seule cette question a obtenu l’essai local
+
+    def limit(self, budget: int) -> int:
+        """Les transferts ne réactivent jamais un atelier désactivé."""
+        return max(0, budget + self.balance) if budget else 0
 
     @property
     def anchors(self) -> tuple[int, ...]:
@@ -727,7 +744,7 @@ class AspirationRef:
         return any(result.pending for result in self.experiences)
 
     def private_refs(self) -> tuple[str, ...]:
-        refs = tuple(r for r in (self.ref, self.sketch, self.question, self.support) if r)
+        refs = tuple(r for r in (self.ref, self.sketch, self.question, self.support, self.investment) if r)
         if self.inspiration:
             refs = (*refs, self.inspiration.reason)
         if self.inquiry:

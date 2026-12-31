@@ -31,6 +31,7 @@ from mika.faculties.self.aspirations import (
     assessed_together,
     continued,
     independent,
+    transfers,
 )
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.narrative import (
@@ -662,10 +663,14 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
     together = assessed_together(active)
     limit = len(m.lineage.sources) + CAPACITY * budget
     attempts = params(frame.env.params_of("self", frame.root)).experiment_budget
-    for a in active:
+    choices = transfers(active, attempts)
+    eligible = {i for pair in choices for i in pair}
+    # Lors d’un arbitrage, présenter les versions dans l’ordre du journal, sans priorité de stockage.
+    ordered = sorted(active, key=lambda a: a.id) if choices else active
+    for a in ordered:
         replies = [f for f in m.feedback if f.fresh(inner.at) and f.aspiration_shown in (a.id, *a.previous)]
         books = books_from(opportunities(frame, a, attempts), store, a)
-        if not (m.recent_personal or replies or a.pending_review or books or together):
+        if not (m.recent_personal or replies or a.pending_review or books or together or a.id in eligible):
             continue
         if not _still_personal(a.anchors, a.lineage, keeper, m, store, frame, limit):
             continue
@@ -680,6 +685,7 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
         m.through = tuple(dict.fromkeys((*m.through, *a.about)))
     m.workshop.full = len(active) >= CAPACITY
     m.workshop.possibilities(m.recent_personal)
+    m.workshop.consider(choices, frame.now)
     if m.workshop.full and m.recent_personal:
         m.workshop.lines.append(phrase("self.inner.full"))
 
@@ -842,7 +848,9 @@ class Confide:
         note = story.aspiration
         if note and note.appui and (m.workshop.copied(note.appui) or copied(note.appui)):
             note = None  # le prochain essai reçoit son interprétation, pas la copie du souvenir
-        if note and note.relier:
+        if note and note.ceder:
+            chosen = m.workshop.invest(note, names)
+        elif note and note.relier:
             chosen = m.workshop.connect(note, m.recent_personal, names, frame.local(frame.now).date().toordinal())
         story.keep_sketches_private(m.workshop)
         text = story_text(story.recit)[:STORY_CHARS]
@@ -873,15 +881,16 @@ class Confide:
                 motivation=motivation, feeling=feeling,
                 aspiration=work.aspiration, aim=work.aim, sketch=work.sketch, opening=work.opening,
                 question=work.question, delay=work.delay, comparisons_seen=seen, support=work.support,
-                offered_readings=offers, selected_reading=work.selected,
+                offered_readings=offers, selected_reading=work.selected, transfer=work.transfer,
                 trial=trial, observations=observations, trial_reactions=reactions if all(reactions) else (),
                 trial_shift=story.essai.elan if trial and story.essai else 0.0,
                 keep_trials=kept, feedback_through=m.feedback_through, pending_feedback=m.pending_feedback,
                 text=Content.of(text, level=int(Sensitivity.PERSONAL)), voice=voice, keeper=keeper,
                 souvenirs=state.souvenirs,
-                about=(*m.through, keeper) if reflection or work.aspiration or work.selected else m.through,
+                about=(*m.through, keeper) if reflection or work.aspiration or work.selected or work.transfer else m.through,
                 lineage=m.lineage, sources=tuple(k.id for k in m.told),
                 reviewed=tuple(k.id for k in m.notes), knows=tuple(frame.get(c.KNOWS)),
                 interests=tuple((i.key, i.level) for i in frame.get(c.INTERESTS))),
             *reconsidered(story.revisions, m, frame, keeper, voice),
-            guard=Guard("atelier relu", reads=(c.EXPERIMENT_BUDGET,) if offers else (), predicate=current))
+            guard=Guard("atelier relu", reads=(c.EXPERIMENT_BUDGET,) if offers or m.workshop.choices else (),
+                        predicate=current))

@@ -31,6 +31,7 @@ OFFERED = 64
 class Direction(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     reprendre: int = Field(default=0, ge=0, description=phrase("self.inner.fields.revisit"))
+    ceder: int = Field(default=0, ge=0, description=phrase("self.inner.fields.donate"))
     relier: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list, max_length=2,
                                                       description=phrase("self.inner.fields.connect"))
     abandonner: bool = Field(default=False, description=phrase("self.inner.fields.drop_aim"))
@@ -63,6 +64,7 @@ class Work:
     delay: int = 1
     support: Content | None = None
     selected: tuple[int, int] | None = None
+    transfer: c.Transfer | None = None
 
 
 def private(text: str, names: list[str]) -> Content | None:
@@ -95,6 +97,27 @@ def later(works: tuple[c.AspirationRef, ...], item: int, day: int) -> bool:
     return all(item > a.id and day > a.aim.day for a in works)
 
 
+def transfers(works: tuple[c.AspirationRef, ...], budget: int) -> dict[tuple[int, int], c.Transfer]:
+    """Un nouveau bilan offre un choix entre deux versions disponibles, jamais une rallonge automatique."""
+    donors, recipients = [], []
+    for a in works:
+        last = a.comparison
+        if not last or last.id <= a.id or not last.assessment or a.attempt or a.inquiry:
+            continue
+        if a.paused and a.attempts < a.limit(budget):
+            donors.append(a)
+        elif a.question and a.attempts == a.limit(budget) and a.due and a.active(a.due):
+            recipients.append(a)
+    choices = {}
+    for donor in donors:
+        for target in recipients:
+            left, right = donor.experiences[-1], target.experiences[-1]
+            if left.pending or right.pending:
+                choices[donor.id, target.id] = c.Transfer(donor=donor.id, recipient=target.id,
+                                                         assessments=(left.id, right.id), budget=budget)
+    return choices
+
+
 @dataclass
 class Workshop:
     """Ce qui lui a réellement été montré. Les textes en clair ne vivent que le temps de l'appel."""
@@ -109,6 +132,7 @@ class Workshop:
     sketches: list[str] = field(default_factory=list)
     seen: list[int] = field(default_factory=list)
     offers: dict[Book, list[int]] = field(default_factory=dict)
+    choices: dict[tuple[int, int], c.Transfer] = field(default_factory=dict)
 
     def show(self, a: c.AspirationRef, aim: str, sketch: str, replies: list[int]) -> None:
         self.shown[a.id] = a
@@ -130,6 +154,11 @@ class Workshop:
             self.lines.append(phrase("self.inner.connection", text=quoted(neutral(reason))))
         if a.support:
             self.sketches.append(texts[a.support])
+        if a.investment:
+            reason = texts[a.investment]
+            self.sketches.append(reason)
+            if a.comparison and a.comparison.question == a.funded_question:
+                self.lines.append(phrase("self.inner.previous_investment", text=quoted(neutral(reason))))
         if a.question:
             self.sketches.append(texts[a.question])
             self.lines.append(phrase("self.inner.pending", text=quoted(neutral(texts[a.question]))))
@@ -193,6 +222,25 @@ class Workshop:
         return (assessed_together(tuple(self.shown.values()))
                 and len({text for text in self.assessments.values() if text}) == 2)
 
+    def consider(self, available: dict[tuple[int, int], c.Transfer], now: int) -> None:
+        self.choices = {pair: choice for pair, choice in available.items() if all(i in self.assessments for i in pair)}
+        if not self.choices:
+            return
+        self.lines.append(phrase("self.inner.invest"))
+        for (donor, recipient), choice in sorted(self.choices.items()):
+            source, target = self.shown[donor], self.shown[recipient]
+            self.lines.append(phrase("self.inner.transfer", donor=donor, recipient=recipient,
+                                     remaining=source.limit(choice.budget) - source.attempts - 1,
+                                     tried=target.attempts, days=(target.expires_at - now + DAY - 1) // DAY))
+
+    def invest(self, note: Direction, names: list[str]) -> Work:
+        choice = self.choices.get((note.ceder, note.reprendre))
+        if (not choice or note.souvenirs or note.relier or note.abandonner
+                or any(t.strip() for t in (note.cap, note.ebauche, note.partage, note.question))):
+            return Work()
+        reason = private(note.appui, names)
+        return Work(support=reason, transfer=choice) if reason else Work()
+
     def possibilities(self, days: dict[int, int]) -> None:
         # Un titre peut éclairer plusieurs pistes. Ne lui donner qu'une place dans le récit.
         groups: dict[tuple[int, ...], list[str]] = {}
@@ -216,7 +264,7 @@ class Workshop:
 
     def connect(self, note: Direction, days: dict[int, int], names: list[str], today: int) -> Work:
         works = tuple(self.shown.values())
-        if (self.full or note.reprendre or note.abandonner or not independent(works)
+        if (self.full or note.ceder or note.reprendre or note.abandonner or not independent(works)
                 or set(note.relier) != set(self.shown) or note.ebauche.strip() or note.partage.strip()):
             return Work()
         sources = tuple(dict.fromkeys(note.souvenirs))
@@ -239,7 +287,7 @@ class Workshop:
 
     def develop(self, note: Direction | None, days: dict[int, int], personal: set[int], names: list[str]) -> Work:
         """Un retour tardif peut faire renoncer à son fil, sans le faire mûrir par simple relecture."""
-        if not note or note.relier or not note.souvenirs or not set(note.souvenirs) <= personal:
+        if not note or note.relier or note.ceder or not note.souvenirs or not set(note.souvenirs) <= personal:
             return Work()
         day = max(days.get(i, 0) for i in note.souvenirs)
         prior = self.shown.get(note.reprendre)
@@ -318,7 +366,7 @@ def _reviewed(a: c.AspirationRef, event: Any) -> c.AspirationRef:
     if not offered:
         return a
     a = replace(a, offered=(*a.offered, *((seq, key) for _, seq, key in offered))[-OFFERED:])
-    if d.aspiration or not d.selected_reading or not d.support or not d.support.ref:
+    if d.aspiration or d.transfer or not d.selected_reading or not d.support or not d.support.ref:
         return a
     question = (d.question.ref or "") if d.question else ""
     if (a.paused and d.question) or (not a.paused and question in ("", d.support.ref)):
@@ -331,10 +379,32 @@ def _reviewed(a: c.AspirationRef, event: Any) -> c.AspirationRef:
     return a
 
 
+def _invested(active: tuple[c.AspirationRef, ...], current: tuple[c.AspirationRef, ...],
+              d: c.InnerNarrated, choice: c.Transfer) -> tuple[c.AspirationRef, ...]:
+    """Vérifier la paire avant acquittement et appliquer les deux écritures ensemble, y compris au rejeu."""
+    pair = choice.donor, choice.recipient
+    if (d.aspiration or d.selected_reading or d.question or d.aim or d.sketch or d.opening
+            or not d.support or not d.support.ref or not set(choice.assessments) <= set(d.comparisons_seen)
+            or transfers(active, choice.budget).get(pair) != choice
+            or not all(_retains(a, d) for a in active if a.id in pair)):
+        return current
+    changed = []
+    for a in current:
+        if a.id == choice.donor:
+            a = replace(a, balance=a.balance - 1)
+        elif a.id == choice.recipient:
+            a = replace(a, balance=a.balance + 1, investment=d.support.ref, funded_question=a.question,
+                        lineage=d.lineage, about=d.about)
+        changed.append(a)
+    return tuple(changed)
+
+
 def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
     d, inner = event.data, state.inner
     active = tuple(a for a in inner.aspirations if inner.keeper == d.keeper and a.active(event.at))
     current = tuple(_reviewed(a, event) for a in active)
+    if d.transfer:
+        return _invested(active, current, d, d.transfer)
     meta = d.aspiration
     if not meta or not set(meta.sources) <= set(d.sources).intersection(d.lineage.sources):
         return current

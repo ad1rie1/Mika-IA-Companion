@@ -130,7 +130,8 @@ class SelfState:
 #: v36 : filiations distinctes de l’historique des reprises (ADR 0432).
 #: v37 : document effectivement confronté dans chaque bilan et protection des anciens récits.
 #: v38 : lectures héritées des bilans et première question réservée à une lecture locale (ADR 0434).
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=38,
+#: v39 : répartition des essais entre aspirations et motif privé de l’arbitrage (ADR 0435).
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=39,
                retired_params=("achieved_knock",))
 SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.COMPARED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN, c.EXPERIMENT_STARTED, c.INQUIRED,

@@ -98,8 +98,8 @@ class SelfParams(BaseModel):
     # le récit : « Je suis quelqu'un qui… », réécrit par sa propre voix
     experiment_budget: Annotated[int, Knob(
         label="Essais privés par reprise", group="Le récit", lo=0, hi=12,
-        help="Combien de tentatives autoriser avant qu’un nouveau moment à deux ne nourrisse cette aspiration. "
-             "Chacune coûte au plus deux appels, même si elle échoue. Zéro suspend l’atelier.")] = 2
+        help="Essais attribués à chaque version. Elle peut consacrer un essai libre d’une piste en pause à une "
+             "autre question en privé. Chaque essai coûte au plus deux appels, échecs compris. Zéro suspend l’atelier.")] = 2
     narrative_every_us: Annotated[int, Knob(
         label="Réécrire le récit au plus toutes les", group="Le récit", lo=HOUR, hi=30 * DAY,
         help="Le paragraphe qu'elle écrit sur qui elle devient n'est pas réécrit plus souvent (un appel au "

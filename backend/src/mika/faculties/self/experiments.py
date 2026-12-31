@@ -308,9 +308,10 @@ class Experiment:
             if not a.test_question or not a.active(frame.now) or not budget:
                 continue
             q = waiting(a, frame)
-            if q and q.readings and a.attempts <= budget:
+            limit = a.limit(budget)
+            if q and q.readings and a.attempts <= limit:
                 due = frame.now  # la deuxième moitié de l'essai est déjà payée
-            elif a.question and a.attempts < budget:
+            elif a.question and a.attempts < limit:
                 due = max(a.due, q.until) if q else a.due
             else:
                 continue
@@ -373,6 +374,9 @@ class Experiment:
             lines.append(phrase("self.inner.connection", text=show(a.inspiration.reason)))
         if a.support:
             lines.append(phrase("self.experiment.support", text=show(a.support)))
+        funded = a.test_question == a.funded_question
+        if funded:
+            lines.append(phrase("self.experiment.investment", text=show(a.investment)))
         if a.sketch:
             lines.append(phrase("self.inner.draft", text=show(a.sketch)))
 
@@ -380,7 +384,8 @@ class Experiment:
         topics = ()
         if not resume:
             books = shelf(ctx.frame, store, a)
-            topics = inquiries.topics(ctx.frame, ctx.ports)
+            if not funded:
+                topics = inquiries.topics(ctx.frame, ctx.ports)
             made = await choose(ctx, lines, books, topics)
             if not made or not current(await ctx.refresh()):
                 return

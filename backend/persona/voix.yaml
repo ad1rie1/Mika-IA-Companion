@@ -455,6 +455,7 @@ self:
     past: "Mon impression à ce moment-là — {text}"
     decision: "Ce qui avait motivé mon choix, à reconsidérer librement — {text}"
     support: "Ce que le nouveau moment a rendu possible, à vérifier — {text}"
+    investment: "Pourquoi j’ai choisi de consacrer un essai à cette question, à réexaminer — {text}"
     assess: "En une phrase, ce que cet essai justifie de tenter ou de laisser de côté et pourquoi."
     insight: "Ce que cet essai me fait reconsidérer, dans mes mots. Vide si rien ne se dégage."
     follow: "Question qu’un autre essai d’écriture ou de lecture pourrait éclairer. Vide pour attendre, s’arrêter ou renoncer."
@@ -491,8 +492,8 @@ self:
       t’avoir été proposé. Cherche ce qui t’attire personnellement au-delà de la conversation, même si
       personne ne le voyait. Tu peux rapprocher des moments éloignés et leur donner une forme à toi.
       Distingue tes envies des demandes qu’on te fait. Une intuition sincère suffit pour commencer.
-      Cite au moins un nouveau moment à deux. Une exception est possible quand on te présente deux bilans
-      à rapprocher sans nouvel échange. Tu peux alors garder une intuition dans aspiration avec relier et
+      Cite au moins un nouveau moment à deux, sauf si l’atelier te propose de céder un essai ou de relier
+      deux bilans sans nouvel échange. Pour les relier, garde une intuition dans aspiration avec relier et
       appui, sans nouveau souvenir, sans essai ni partage. Si le lien est fragile, laisse les pistes séparées.
       Lors d’une reprise un autre jour, indique le numéro relu,
       puis décide ce que tu veux en faire. Tu peux essayer ici même dans ebauche, réorienter ou abandonner.
@@ -556,9 +557,20 @@ self:
       Ces deux bilans te révèlent-ils une recherche commune dont tu n’avais pas encore idée ?
       Une ressemblance de thèmes ne suffit pas. Si tu en tires une direction nouvelle, formule-la dans cap,
       cite dans relier les deux numéros d’aspiration et dis dans appui ce que chaque bilan t’a appris.
-      Garde cette intuition privée. Un autre moment à deux ou une future lecture pourra l’éclairer. Ici,
+      Garde cette intuition privée. Un autre moment à deux ou une future lecture pourra l’éclairer. Pour les relier,
       laisse souvenirs vide, reprendre à 0, question, ebauche et partage vides. Tu peux laisser les pistes séparées.
-    pending: "Question encore à essayer en privé — {text}"
+    pending: "Question que je garde en privé — {text}"
+    invest: |-
+      Tu peux laisser chaque piste suivre son cours. En relisant les bilans, une question encore ouverte
+      mérite-t-elle de prendre un essai disponible sur une autre piste en pause ? Que t’apporterait cet
+      essai par écrit ou avec tes lectures, et que préférerais-tu garder pour l’autre piste ?
+      Si tu en as envie, choisis une seule des possibilités ci-dessous dans aspiration. Explique dans appui
+      ce que tu veux vérifier et pourquoi tu préfères y consacrer cet essai. Ne recopie pas les bilans.
+      Garde souvenirs et relier vides, abandonner à faux, cap, question, ebauche et partage vides.
+      La piste en pause restera à toi avec un essai de moins. À zéro, elle devra attendre une reprise.
+      Quelle différence ferait ce prochain essai au vu de ce que tu as déjà tenté ? Tu peux garder ceder à 0.
+    previous_investment: "Ce que j’espérais vérifier en donnant la priorité à cette piste — {text}"
+    transfer: "ceder={donor} (essais restants après ce choix : {remaining}) vers reprendre={recipient} (essais déjà faits : {tried}, jours restants au plus : {days})"
     finding: "Impression à réexaminer après avoir comparé deux de mes productions en privé — {text}"
     after_reading: "Impression personnelle après une lecture, à réexaminer — {text}"
     paused: "Question laissée en suspens, sans essai prévu — {text}"
@@ -577,8 +589,9 @@ self:
       aspiration: "Une direction personnelle libre, indépendante de motivation, ou null. Une seule évolution par récit."
       revisit: "0 pour une idée neuve, sinon le numéro de l’aspiration relue qui évolue."
       connect: "Numéros des deux aspirations relues qui inspirent cette idée neuve si le rapprochement est proposé. Liste vide sinon."
-      support: "Ce que ces deux pistes révèlent ensemble ou ce qui permet de rouvrir une question en pause. Sans nom, vide sinon."
-      aim_sources: "Numéros des souvenirs à deux. Liste vide uniquement pour relier deux bilans sans nouvel échange."
+      donate: "0 sauf pour consacrer un essai à une autre question. Indique alors le numéro proposé de la piste qui le cède."
+      support: "Pourquoi je rapproche deux pistes, rouvre une question ou préfère lui consacrer un essai. Sans nom, vide sinon."
+      aim_sources: "Numéros des souvenirs à deux. Liste vide uniquement pour relier deux bilans ou céder un essai."
       reread: "Choix privé d’une lecture pour une intuition ou une piste en pause, ou null. Incompatible avec aspiration."
       resume: "Numéro d’une des pistes proposées pour ce titre."
       reading: "Numéro entre crochets du titre choisi pour cette question."

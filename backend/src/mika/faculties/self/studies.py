@@ -55,7 +55,7 @@ def sources(view: Any) -> Iterator[Source]:
 def opportunities(view: Any, aim: c.AspirationRef, budget: int) -> Iterator[Source]:
     """Une lecture personnelle, postérieure à cette pause ou intuition et inédite pour ce fil."""
     after = aim.reading_after
-    if not after or aim.attempts >= budget or not aim.active(view.now):
+    if not after or aim.attempts >= aim.limit(budget) or not aim.active(view.now):
         return
     if aim.inquiry and not aim.inquiry.reviewing and any(
             Source(aim.inquiry.goal, seq, key).available(view) for seq, key in aim.inquiry.readings):

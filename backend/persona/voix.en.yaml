@@ -282,6 +282,7 @@ self:
     past: "My impression at the time — {text}"
     decision: "What informed my choice, open to reconsideration — {text}"
     support: "What the new moment made possible, still to be tested — {text}"
+    investment: "Why I chose to spend an attempt on this question, open to reconsideration — {text}"
     assess: "In a sentence, what this attempt warrants trying or setting aside and why."
     insight: "What this experiment makes me reconsider, in my own words. Empty if nothing stands out."
     follow: "Question another writing or reading experiment could illuminate. Empty to wait, stop or give up."
@@ -317,8 +318,8 @@ self:
       or been suggested to you. Look for what draws you beyond conversation even if nobody saw it.
       You can connect distant moments and give them a form of your own. Distinguish your own wishes
       from requests. A sincere intuition is enough to start. Cite at least one new moment together.
-      There is an exception when you are invited to connect two assessments without a new exchange.
-      You may then keep a private intuition in aspiration using relier and appui, without a new memory,
+      You may omit it when invited to reallocate an attempt or connect two assessments without a new exchange.
+      To connect them, keep a private intuition in aspiration using relier and appui, without a new memory,
       experiment or opening to share. If the connection is tenuous, leave the paths separate.
       When revisiting on a later day, give the number you reread and decide what to do with it.
       You can try something right here in ebauche, change direction or let go. Leave aspiration null
@@ -382,7 +383,18 @@ self:
       give both aspiration numbers in relier and explain what each assessment taught you in appui.
       Keep this intuition private. A later moment together or a future reading may shed light on it. Leave souvenirs
       empty, reprendre at 0, and question, ebauche and partage empty. You can keep the paths separate.
-    pending: "An open question for a private experiment — {text}"
+    pending: "A question I keep to myself — {text}"
+    invest: |-
+      You may leave each path as it is. Looking at your assessments, is there an open question worth
+      using one of another paused path’s remaining attempts for? What would you learn by writing or
+      using your existing readings, and what would you prefer to keep for the other path?
+      If you wish, choose one of the options below in aspiration. In appui explain what you want to test
+      and why you would prefer to spend an attempt on it. Do not copy the assessments.
+      Leave souvenirs and relier empty, abandonner false, and cap, question, ebauche and partage empty.
+      The paused path will remain yours with one fewer attempt. At zero it must wait to be revisited.
+      Given what you’ve already tried, what difference could one more attempt make? You may keep ceder at 0.
+    previous_investment: "What I hoped to test by prioritizing this path — {text}"
+    transfer: "ceder={donor} (attempts left after this choice: {remaining}) to reprendre={recipient} (attempts so far: {tried}, days left at most: {days})"
     finding: "Impression to reconsider after comparing two pieces of my private work — {text}"
     after_reading: "Personal impression after reading, open to reconsideration — {text}"
     paused: "Question on hold, with no attempt planned — {text}"
@@ -401,8 +413,9 @@ self:
       aspiration: "A personal direction of your own, independent of motivation, or null. One change per account."
       revisit: "0 for a new idea, otherwise the number of the aspiration you are revisiting."
       connect: "Numbers of the two aspirations you reviewed that inspired this new idea when invited to connect them. Empty otherwise."
-      support: "What these two paths reveal together or what makes it possible to revisit a question. No names. Empty otherwise."
-      aim_sources: "Shared memory numbers. Empty only when connecting two assessments without a new exchange."
+      donate: "0 unless you reallocate an attempt to a different question. Then give the suggested number of the path giving it up."
+      support: "Why I connect two paths, revisit a question or prefer to spend an attempt on it. No names. Empty otherwise."
+      aim_sources: "Shared memory numbers. Empty only when connecting two assessments or reallocating an attempt."
       reread: "A private choice of reading for an intuition or a path on hold, or null. Incompatible with aspiration."
       resume: "Number of one of the paths offered for this title."
       reading: "Number in brackets of the title chosen for that question."

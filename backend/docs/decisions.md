@@ -156,7 +156,7 @@
 - 0405 — Une intention commune
 - 0406 — Comment ses goûts évoluent
 - 0407 — Du souvenir d’une impression à un goût confirmé
-- 0408 — Mika peut réexaminer sa démarche et sa façon de réagir
+- 0408 — Réexaminer sa démarche
 - 0409 — Apprendre des effets de ses choix
 - 0410 — Réexaminer un choix avant de le refaire
 - 0411 — Reprendre sans réapprendre
@@ -182,6 +182,7 @@
 - 0432 — Rapprochements
 - 0433 — Révisions et bilans
 - 0434 — Première lecture
+- 0435 — Arbitrage des essais
 
 ## Buts et projets
 

@@ -173,9 +173,10 @@ l’atelier confronte les nouveaux extraits à l’attente dans le second appel 
 de ce second appel survit au redémarrage. Un bilan refusé, une source déjà connue du parcours ou
 une attente devenue caduque ne donnent aucune impression.
 
-Le budget du récit plafonne les tentatives par version de l’aspiration, échecs compris. Le régler à zéro
-suspend l’atelier. L’enregistrement préalable résiste au redémarrage. Un nouvel essai peut suivre une
-question différente, dans les limites du budget et de l’échéance initiale. Un abandon ferme le fil.
+Chaque version reçoit des essais, échecs compris. Zéro suspend l’atelier. En relisant un bilan nouveau,
+Mika peut consacrer un essai libre d’une piste en pause à la question d’une autre qui a épuisé sa part
+(ADR 0435). Elle explique ce choix en privé. Le transfert survit au redémarrage et ne prolonge aucun fil.
+L’essai reste local. Un abandon ferme le fil.
 Le second appel distingue ce que Mika retire de l’essai et ce qui motive son choix (ADR 0430).
 Une limite observée peut suffire à changer de question ou à s’arrêter sans conclure. Avant le choix de
 l’essai suivant, elle retrouve les questions, méthodes, impressions éventuelles et bilans récents de ce fil.
@@ -197,7 +198,7 @@ avec les pistes possibles. Mika peut passer ou choisir une seule piste. Elle gar
 ou en formule une première pour l’intuition, en écartant les documents déjà étudiés par les deux fils.
 Sa question et son attente réservent ce seul texte. La disparition du document ou du droit de lecture
 ne donne lieu à aucun essai de remplacement. Seul un bilan sur un passage vérifié peut ouvrir une suite,
-dans les limites de temps et d’essais de la version en cours.
+dans les limites de temps et d’essais disponibles.
 
 La fréquence de ses explorations et les projets interrompus lui donnent des repères. Une période
 sans lecture ne suffit pas à lui attribuer une perte de goût. Mika apprécie elle-même la portée de ces indices.

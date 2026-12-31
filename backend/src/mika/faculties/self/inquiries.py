@@ -73,7 +73,7 @@ def _pending(s: SelfState, cx) -> tuple[c.Inquiry, ...]:
         return ()
     budget = params(cx.params).experiment_budget
     return tuple(q for a in inner.aspirations if (q := a.inquiry) and not q.readings
-                 and a.active(cx.now) and cx.now < q.until and a.attempts <= budget
+                 and a.active(cx.now) and cx.now < q.until and a.attempts <= a.limit(budget)
                  and current(view, q) and shared_with(a.lineage, inner.keeper, view))
 
 
@@ -97,7 +97,8 @@ def _update(s: SelfState, a: c.AspirationRef, q: c.Inquiry | None) -> SelfState:
 def inquired(s: SelfState, e, cx) -> SelfState:
     d = e.data
     a = next((v for v in s.inner.aspirations if v.id == d.aspiration), None)
-    if not (a and a.active(e.at) and not a.inquiry and a.question and a.question == d.question_ref
+    if not (a and a.active(e.at) and not a.inquiry and a.question and a.question != a.funded_question
+            and a.question == d.question_ref
             and a.attempt and a.attempt == d.attempt and d.about == a.about and d.expectation.ref):
         return s
     return _update(s, a, c.Inquiry(e.seq, d.topic, d.expectation.ref, d.voice, e.at + d.days * DAY))
