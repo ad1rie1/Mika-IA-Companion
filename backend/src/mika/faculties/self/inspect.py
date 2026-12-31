@@ -20,6 +20,8 @@ from mika.contracts import self_ as c
 from mika.faculties.self.character import current as character_of
 from mika.faculties.self.esteem import ACHIEVED, HEARD, IGNORED, PROMISE, STUCK, doubt_cause, esteem
 from mika.faculties.self.faculty import SELF, SelfState, lived_date
+from mika.faculties.self.inner import keeper_of
+from mika.faculties.self.inspect_evolution import evolution
 from mika.faculties.self.interests import fresh_leads, glow, level
 from mika.faculties.self.lines import KNOWN_LINES
 from mika.faculties.self.model import (
@@ -227,9 +229,11 @@ def _narrative(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
         ("en ce moment", "réécriture attendue : une de ses sources a changé" if s.narrative_stale else "à jour"),
         *_inner_facts(s, frame),
     ), title="Son récit d'elle-même")
-    refs = [r for r in (s.narrative_ref, s.inner.text_ref) if r]
+    personal = s.inner.text_ref if s.inner.keeper and s.inner.keeper == keeper_of(frame) and not s.inner.masked else ""
+    refs = [r for r in (s.narrative_ref, personal) if r]
     if not refs:
-        return [facts, Note("Elle ne s'est pas encore racontée.", tone="muted")]
+        empty = "Son récit est suspendu." if s.inner.text_ref else "Elle ne s'est pas encore racontée."
+        return [facts, Note(empty, tone="muted")]
     texts = ctx.store.content(refs)
     titles = {s.narrative_ref: "« Je suis quelqu'un qui… »", s.inner.text_ref: "Son récit intime"}
     return [facts, *(Prose(texts.get(r) or FORGOTTEN, title=titles[r]) for r in refs)]
@@ -239,7 +243,9 @@ def _inner_facts(s: SelfState, frame: Frame) -> tuple[tuple[str, Any], ...]:
     """Son récit intime (ADR 0391) : quand, devant qui il lui revient, où il en est."""
     if not s.inner.text_ref:
         return (("son récit intime", "jamais écrit : elle n'a encore rien vécu qui ne puisse se dire à tous"),)
-    keeper = frame.get(identity_c.IDENTITY(s.inner.keeper)).name if s.inner.keeper else ""
+    if not s.inner.keeper or s.inner.keeper != keeper_of(frame):
+        return (("son récit intime", "suspendu après un changement de personne de référence"),)
+    keeper = frame.get(identity_c.IDENTITY(s.inner.keeper)).name
     state = "suspendu jusqu’à réécriture après le retrait d’une source" if s.inner.masked else \
         "réécriture attendue : une de ses sources a changé" if s.inner.stale else "à jour"
     return (("son récit intime, écrit", When(s.inner.at)),
@@ -446,11 +452,10 @@ def _passions(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
 
 
 @SELF.inspect("devenir", title="Qui elle devient", section="vie", order=55,
-              description="Ce qu'elle sait d'elle (tenir parole, mener au bout, voir venir), ce qui la passionne, "
-                          "ses changements d'avis sur elle-même, et ce qu'elle a dit d'elle qui la définit — à côté "
-                          "de sa persona, qui ne bouge pas.")
+              description="Ses aspirations, ses expériences et ce qui la fait changer d’avis sur elle-même.")
 def _inspect_becoming(s: SelfState, frame: Frame, ctx: InspectContext) -> list[Block]:
-    return [_knowing(s, frame), *_passions(s, frame, ctx), _changes(frame, ctx), _defining(frame, ctx)]
+    return [_knowing(s, frame), *_passions(s, frame, ctx), _changes(frame, ctx), _defining(frame, ctx),
+            *evolution(s, frame, ctx)]
 
 
 # ── Nuits ─────────────────────────────────────────────────────────────────

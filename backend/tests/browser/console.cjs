@@ -200,6 +200,23 @@ test('jeton montré une fois : « Copier » le copie, même sur une console serv
   assert.equal(await plain.locator('#jeton').isVisible(), true);
 });
 
+test('évolution personnelle : les compteurs ouvrent le détail et le filtre des projets reste accessible', async t => {
+  const page = await open(t, { file: 'vie_devenir.html' });
+  assert.equal(await page.locator('#devenir-suivi').isVisible(), true);
+  await page.locator('.ev-stat.ev-aim').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#devenir-atelier').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#devenir-suivi').isVisible(), false);
+  await page.locator('.hm-subnav a[href="#devenir-elans"]').click();
+  assert.equal(await page.locator('#devenir-elans').isVisible(), true);
+  await page.goBack();
+  await page.locator('#devenir-atelier').waitFor({ state: 'visible' });
+  await page.locator('.hm-subnav a[href="#devenir-suivi"]').click();
+  await page.locator('.ev-project').click();
+  assert.equal(await page.locator('select[name="pour"]').inputValue(), 'elle');
+  assert.equal(await page.locator('main a[href="/admin/vie/devenir"]').count() > 0, true);
+});
+
 test('projets : fiches et tableau montrent les mêmes projets, sans JavaScript', async t => {
   const page = await open(t, { file: 'projets.html', javaScriptEnabled: false });
   // dans sa forme (ADR 0177) : une entrée par projet ; en tableau, la liste de la console

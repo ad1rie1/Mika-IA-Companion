@@ -1,9 +1,9 @@
 """Activité › Projets : ses onglets, chacun dans sa forme (ADR 0177). « Créer un projet », l'action de la destination,
 reste dans la barre de titre, à droite, sur chacun d'eux (``head_actions``).
 
-- Ses projets, la page d'ensemble (ADR 0281) : « À faire » en tête — ce qui t'attend dans tous ses projets, dans
-  l'ordre où s'en occuper, chaque ligne nommant son projet et menant là où elle se règle —, ses projets en chiffres
-  (ce qui t'attend en tête quand il y en a), puis une liste, une rangée par projet sous des colonnes nommées — son
+- Ses projets, la page d'ensemble (ADR 0281), commence par les objectifs ponctuels de la sélection complète.
+  « À faire » et les chiffres suivent l’origine choisie, même quand les autres filtres réduisent la liste.
+  Chaque ligne de la liste présente un projet sous des colonnes nommées — son
   nom et où il en est (une ligne), son mode et son état, combien de choses t'y attendent, ses objectifs en jauge, sa
   prochaine exécution et la dernière, pour qui ; le reste (priorité, plage, agenda, outils, dépôt, ce qui sort)
   replié sous la rangée ; enfin les liens entre projets : qui lit qui, ce que le lien donne, les demandes en cours.
@@ -33,6 +33,8 @@ from mika.app.handmade.tabs import (
     gauge,
     instant,
     lines,
+    number,
+    pairs,
     raw_lines,
     rest,
     text,
@@ -83,7 +85,10 @@ def tous(got: Got) -> Markup | None:
     # les liens entre projets, une ligne chacun (une table à quatre colonnes s'écrase sur un écran étroit)
     links = [{"reader": x.get("le projet"), "target": x.get("lit"), "gives": x.text("ce qu'il en reçoit"),
               "off": x.tone == "muted", "asks": _cell(x.get("ses demandes"))} for x in lines(linked)]
+    counts = {k: int(number(v) or 0) for k, v in pairs(got.fields("Objectifs ponctuels de la sélection")).items()}
+    total = sum(counts.get(k, 0) for k in ("terminés", "ouverts", "bloqués"))
     return got.draw("handmade/projets/tous.html", t=t, band=band, items=[_project(x) for x in got.lines("Projets")],
+                    counts=counts, total=total, personal=got.query.get("pour") == "elle",
                     notes=got.notes(), waiting=_waiting(todo), links=links,
                     links_help=(linked or {}).get("caption", ""))
 

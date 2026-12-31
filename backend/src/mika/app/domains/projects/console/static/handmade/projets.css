@@ -203,3 +203,19 @@
   .prj-linked-item { grid-template-columns: minmax(0, 1fr); }
   .prj-linked-asks { white-space: normal; }
 }
+
+/* Avancement sur toute la sélection, indépendamment de la page courante. */
+.prj-progress { display:flex; align-items:center; flex-wrap:wrap; gap:18px 30px; }
+.prj-progress h2 { font:600 15px/1.35 var(--display); margin:0; }
+.prj-progress p { margin:2px 0 0; color:var(--muted); font-size:12.5px; }
+.prj-progress strong { font:650 26px/1.2 var(--display); letter-spacing:-.02em; }
+.prj-progress strong + div { flex:1 1 270px; }
+.prj-progress svg { display:block; height:8px; width:100%; border-radius:4px; }
+.prj-progress ul { display:flex; flex-wrap:wrap; gap:6px 19px; margin:7px 0 0; padding:0; list-style:none; }
+.prj-progress li { color:var(--text-2); font-size:12px; }
+.prj-progress li::before { content:""; display:inline-block; width:8px; height:8px; border-radius:3px; margin-right:6px;
+  background:var(--part); }
+.prj-progress .prj-done { --part:var(--ok); fill:var(--part); }
+.prj-progress .prj-open { --part:var(--accent); fill:var(--part); }
+.prj-progress .prj-blocked { --part:var(--warn); fill:var(--part); }
+.prj-progress a { margin-left:auto; font-size:13px; font-weight:550; }

@@ -9,6 +9,10 @@
   <div class="hm-subtabs" data-subtabs>
     <nav class="hm-subnav" aria-label="Qui elle devient">
       <p class="hm-subnav-title">Qui elle devient</p>
+      <a href="#devenir-suivi">Vue d’ensemble</a>
+      <a href="#devenir-atelier">Atelier personnel <span class="hm-count">{{ works|length }}</span></a>
+      <a href="#devenir-elans">Élans et hypothèses <span class="hm-count">{{ motives|length + trials|length }}</span></a>
+      <span class="hm-subnav-sep"></span>
       <a href="#devenir-sait">Ce qu'elle sait d'elle <span class="hm-count">{{ told }}/{{ knowing | length }}</span></a>
       <a href="#devenir-passions">Ce qui la passionne <span class="hm-count">{{ t_passions.count or 0 }}</span></a>
       <a href="#devenir-gouts">Comment ses goûts évoluent <span class="hm-count">{{ t_path.count if t_path else 0 }}</span></a>
@@ -16,6 +20,7 @@
       <a href="#devenir-avis">Ses changements d'avis <span class="hm-count">{{ t_changes.count or 0 }}</span></a>
     </nav>
     <div class="hm-subpanes">
+      {% include "handmade/vie/_evolution.html" %}
 
       <section id="devenir-sait" data-pane class="now-card vie-pane" aria-labelledby="devenir-sait-title">
         <header class="now-card-head"><h2 id="devenir-sait-title">Ce qu'elle sait d'elle</h2><p>des tendances tirées de ses marques — son estime n'en dépend pas</p></header>

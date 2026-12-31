@@ -1,0 +1,139 @@
+{# Les mêmes lignes alimentent la synthèse, le détail et le rendu sans script. #}
+{% macro glyph(name) -%}
+<svg class="ev-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if name == 'aim' %}<circle cx="12" cy="12" r="9"/><path d="m16 8-2.6 5.4L8 16l2.6-5.4z"/>
+{% elif name == 'writing' %}<path d="M4 20h4L20 8l-4-4L4 16zM13 7l4 4M4 20h16"/>
+{% elif name == 'rewrite' %}<path d="M3 10a9 9 0 1 1 2 8M3 4v6h6M12 7v5l3 2"/>
+{% elif name == 'study' %}<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>
+{% elif name == 'trial' %}<path d="M9 17c0-3-4-4-4-9a7 7 0 0 1 14 0c0 5-4 6-4 9zM10 21h4"/>
+{% elif name == 'project' %}<path d="M3 19V5h7l2 3h9v11zM8 16v-2m4 2v-5m4 5v-3"/>
+{% elif name == 'arrow' %}<path d="M4 12h16m-6-6 6 6-6 6"/>
+{% else %}<path d="M2 12h5l3-8 4 16 3-8h5"/>{% endif %}
+</svg>
+{%- endmacro %}
+
+{% macro force(m) %}
+<div class="ev-force">
+  <h3>{{ m.label }}</h3>
+  {% for name, gauge in [('Élan', m.pull), ('Retenue', m.restraint)] if gauge %}
+    <div class="ev-gauge ev-gauge-{{ loop.index }}"><span>{{ name }}</span>
+      <svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6"/><rect width="{{ gauge.w }}" height="6"/></svg>
+      <strong>{{ gauge.text }}</strong>
+    </div>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+<section id="devenir-suivi" class="ev-page" data-pane aria-label="Vue d’ensemble">
+  <div class="ev-band">
+    {% for kind, label, count, target in [('aim','Aspirations',works|length,'atelier'),('writing','Essais récents',steps|length,'atelier'),('trial','Hypothèses',trials|length,'elans'),('pulse','Motivations',motives|length,'elans')] %}
+      <a class="ev-stat ev-{{ kind }}" href="#devenir-{{ target }}"><span class="ev-symbol">{{ glyph(kind) }}</span>
+        <span>{{ label }}<strong>{{ count }}</strong></span></a>
+    {% endfor %}
+  </div>
+  <div class="ev-split">
+    <div class="ev-stack">
+      <section class="now-card ev-aims">
+        <header class="now-card-head"><h2>Ses aspirations</h2><a href="#devenir-atelier">Ouvrir l’atelier {{ glyph('arrow') }}</a></header>
+        {% for work in works %}
+          {% set a = work.line %}
+          <a class="ev-aim-row" href="#{{ work.id }}">
+            <span class="ev-order">{{ '%02d'|format(loop.index) }}</span>
+            <div class="ev-main">
+              <h3>{{ a.text("aspiration") }}</h3>
+              {% if work.steps %}<p>{{ work.steps[0].text("bilan") if work.steps[0].text("bilan") != "—" else work.steps[0].text("impression") }}</p>
+              {% elif a.text("question") != "—" %}<p>{{ a.text("question") }}</p>{% endif %}
+              <span class="ev-meta">{{ a.text("origine") }}<span>·</span>{{ work.used }} / {{ work.limit }} essais{% if a.text('version gardée') != '—' %}<span>·</span>v{{ a.text('version gardée') }} gardée{% endif %}</span>
+            </div>
+            {{ tab.cell(a['état']) }}
+          </a>
+        {% else %}{{ tab.empty("Aucune aspiration active à afficher. Les premières pistes viendront de son récit personnel.") }}{% endfor %}
+      </section>
+      <section class="now-card ev-recent">
+        <header class="now-card-head"><h2>Dernières expériences</h2><span class="ev-meta">{{ pending }} à intégrer au récit</span></header>
+        {% for step in steps[:3] %}
+          <a href="#essai-{{ step.text('essai') }}" class="ev-step">
+            <span class="ev-node">{{ glyph(step['méthode'].key) }}</span>
+            <div><h3>{{ step.text('méthode') }}</h3><p>{{ step.text('question') }}</p></div>
+            <span class="ev-meta">{{ tab.cell(step['quand']) }}</span>
+          </a>
+        {% else %}{{ tab.empty("Les bilans apparaîtront ici après ses premiers essais.") }}{% endfor %}
+      </section>
+    </div>
+    <div class="ev-stack">
+      <section class="now-card ev-story">
+        <header class="now-card-head"><h2>Récit intérieur</h2><a href="{{ PREFIX }}/vie/soi#soi-recit">Voir le récit {{ glyph('arrow') }}</a></header>
+        <dl>{% for field in ['récit', 'dernier récit', 'retours en attente'] %}
+          <div><dt>{{ 'État' if loop.first else field|capitalize }}</dt><dd>{{ tab.cell(current[field]) }}</dd></div>
+        {% endfor %}</dl>
+      </section>
+      <section class="now-card">
+        <header class="now-card-head"><h2>Ce qui la motive</h2><a href="#devenir-elans">Détail {{ glyph('arrow') }}</a></header>
+        {% for m in motives %}{{ force(m) }}{% else %}{{ tab.empty("Aucune motivation acquise active.") }}{% endfor %}
+      </section>
+      <a class="ev-project now-card" href="{{ PREFIX }}/projets/tous?pour=elle">
+        <span class="ev-symbol">{{ glyph('project') }}</span><div><h3>Ses projets personnels</h3><p>Objectifs, blocages et exécutions</p></div>{{ glyph('arrow') }}
+      </a>
+    </div>
+  </div>
+</section>
+
+<section id="devenir-atelier" data-pane class="ev-page" aria-label="Atelier personnel">
+{% for work in works %}
+  {% set a = work.line %}
+  <article class="now-card ev-work" id="{{ work.id }}" tabindex="-1">
+    <header class="ev-work-head"><span class="ev-order">{{ '%02d'|format(loop.index) }}</span><h2>{{ a.text('aspiration') }}</h2>{{ tab.cell(a['état']) }}</header>
+    <div class="ev-meta">{{ a.text('origine') }}<span>·</span>Version du fil mise à jour {{ tab.cell(a['depuis']) }}<span>·</span>Échéance {{ tab.cell(a['échéance']) }}</div>
+    <div class="ev-work-body">
+      <div>
+        <h3>{{ 'Question actuelle' if a.text('question') != '—' else 'Prochaine étape' }}</h3>
+        {% if a.text('question') != '—' %}<p class="ev-question">{{ a.text('question') }}</p>{% endif %}
+        <p>{{ a.text('suite') }} {% if a.text('date') != '—' %}{{ tab.cell(a['date']) }}{% endif %}</p>
+        <div class="ev-budget"><strong>Essais utilisés</strong><span>{{ work.used }} / {{ work.limit }}</span></div>
+        {% if work.limit %}<div class="ev-slots" aria-hidden="true">{% for i in range(work.limit) %}<i{% if i < work.used %} class="used"{% endif %}></i>{% endfor %}</div>{% endif %}
+        {% if work.balance %}<p>Solde des transferts {{ '%+d'|format(work.balance) }}</p>{% endif %}
+        {% for k, label in [('arbitrage','Son arbitrage'), ('lien','Ce qui relie ses pistes'), ('appui','Ce qui l’a relancée')] if a.text(k) != '—' %}
+          <h3>{{ label }}</h3><p>{{ a.text(k) }}</p>
+        {% endfor %}
+        {% if a.text('version gardée') != '—' %}<p class="ev-saved">{{ glyph('writing') }} Écrit gardé · version {{ a.text('version gardée') }}</p>{% endif %}
+        {% if a.text('ouverture') != '—' %}<p>Une ouverture au partage est disponible.</p>{% endif %}
+      </div>
+      <div class="ev-history">
+        {% for step in work.steps %}
+        <div class="ev-entry" id="essai-{{ step.text('essai') }}" tabindex="-1">
+          <span class="ev-node">{{ glyph(step['méthode'].key) }}</span>
+          <div class="ev-meta"><strong>{{ step.text('méthode') }}</strong>{{ tab.cell(step['quand']) }} · {{ step.text('période') }} {{ tab.cell(step['récit']) }}</div>
+          <p>{{ step.text('question') }}</p>
+          {% if step.text("impression") != '—' %}<p class="ev-impression">{{ step.text('impression') }}</p>{% endif %}
+          {% if step.text("bilan") != '—' %}<p><b>Bilan</b> · {{ step.text('bilan') }}</p>{% endif %}
+        </div>
+        {% else %}{{ tab.empty("Aucun bilan pour cette aspiration.") }}{% endfor %}
+      </div>
+    </div>
+  </article>
+{% else %}{{ tab.empty("Aucun fil actif à examiner pour le moment.") }}{% endfor %}
+<p class="ev-meta">Les trois dernières expériences de chaque fil sont conservées ici. Les tentatives sans bilan comptent dans le budget de la version actuelle. Les manuscrits restent dans l’atelier privé.</p>
+</section>
+
+<section id="devenir-elans" data-pane class="ev-split" aria-label="Élans et hypothèses">
+  <section class="now-card ev-beliefs">
+    <header class="now-card-head"><h2>Ses hypothèses personnelles</h2></header>
+    {% for t in trials %}
+      <article><div class="ev-meta">{{ tab.cell(t['quand']) }} {{ tab.cell(t['inflexion']) }}</div>
+        <p class="ev-question">{{ t.text('hypothèse') }}</p>
+        <div class="ev-meta">{{ t.text('observations') }} observations · {{ t.text('réactions') }} réactions associées</div>
+      </article>
+    {% else %}{{ tab.empty("Aucune hypothèse à éprouver pour l’instant.") }}{% endfor %}
+    <p class="ev-meta">Chaque hypothèse reste à vérifier au fil de ses échanges.</p>
+  </section>
+  <section class="now-card">
+    <header class="now-card-head"><h2>Motivations acquises</h2></header>
+    {% for m in motives %}
+      {{ force(m) }}
+      <p class="ev-meta">Au départ · {{ m.initial }}</p>
+      <p>{{ m.words }}</p>
+      <p class="ev-meta">Née {{ tab.cell(m.start) }} · Échéance {{ tab.cell(m.end) }}</p>
+    {% else %}{{ tab.empty("Aucune motivation acquise active.") }}{% endfor %}
+    <p class="ev-meta">Les deux forces s’atténuent avec le temps. Elles peuvent coexister et ne s’additionnent pas.</p>
+  </section>
+</section>

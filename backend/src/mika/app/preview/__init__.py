@@ -475,6 +475,7 @@ def export(out: Path) -> list[str]:
             urls.append(f"{PREFIX}/maintenant")  # elle, en ce moment : la page qui croise ses facultés
             urls += [f"{PREFIX}/reglages/fournisseurs?enregistrement=backends&cle=",
                      f"{PREFIX}/projets?vue_pg1=table", f"{PREFIX}/personnes?vue_pg1=table",
+                     f"{PREFIX}/projets/tous?pour=elle", f"{PREFIX}/projets/tous?pour=confies",
                      f"{PREFIX}/fil/conversations?vue_pg1=table", f"{PREFIX}/projets?etat=archive",
                      f"{PREFIX}/personnes?q=personne-inconnue", f"{PREFIX}/fil/conversations?handle=user_1",
                      f"{PREFIX}/courrier/reception?compte=atelier",

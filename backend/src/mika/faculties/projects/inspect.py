@@ -188,6 +188,8 @@ OBJ_ORDER = {(c.CONSTANT, c.OPEN): 0, (c.ONCE, c.OPEN): 1, (c.ONCE, c.BLOCKED): 
              (c.ONCE, c.DONE): 3}
 PRIORITY_FR = dict(PRIORITY_CHOICES)
 
+AUTHORITY_PARAM = Param("pour", "Origine", kind="select",
+                        choices=(("elle", "personnels"), ("confies", "confiés")))
 STATE_PARAM = Param("etat", "État", kind="select", default="vivants",
                     choices=(("vivants", "actifs et en pause"), (c.ACTIVE, "actifs"), (c.PAUSED, "en pause"),
                              (c.ARCHIVED, "archivés"), ("tous", "tous")))
@@ -468,20 +470,24 @@ def _tools_words(p: Project) -> str:
     return "son atelier" + (", " + ", ".join(extra) if extra else "")
 
 
-@PROJECTS.inspect("tous", title="Ses projets", section="projets", order=5, params=[STATE_PARAM, MODE_PARAM],
+@PROJECTS.inspect("tous", title="Ses projets", section="projets", order=5, params=[STATE_PARAM, MODE_PARAM, AUTHORITY_PARAM],
                   badge=_awaiting,
                   description="Voir ce qui t'attend dans ses projets, suivre leurs objectifs et ouvrir un espace de travail.")
 def _list_view(s: ProjectsState, frame: Frame, ctx: InspectContext) -> list[Block]:
     now = frame.now
     pm = params(frame.env.params_of("projects", frame.root))
     every = sorted(s.projects.values(), key=lambda p: (p.status == c.ARCHIVED, p.status == c.PAUSED, -p.id))
+    scope = ctx.value("pour")
+    if scope:
+        every = [p for p in every if (p.authority == c.SELF) == (scope == "elle")]
+    ids = {p.id for p in every}
     wanted, mode = str(ctx.value("etat") or "vivants"), str(ctx.value("mode") or "")
     shown = [p for p in every if (wanted == "tous" or (wanted == "vivants" and live(p)) or p.status == wanted)
              and (not mode or p.mode == mode)]
     page, pager = paginate(shown, ctx.pager(size=PAGE, total=len(shown)))
-    found = todo.everywhere(s, todo.pending_in(frame))  # ce qui attend quelqu'un, tous projets (ADR 0281)
+    found = tuple(w for w in todo.everywhere(s, todo.pending_in(frame)) if w.project in ids)
     waiting = todo.counts(found)
-    linked = _linked(s, frame)
+    linked = [link for link in _linked(s, frame) if link[0].id in ids and link[1].id in ids]
     texts = stored_texts(ctx, [*(r for p in page for r in (p.title_ref, p.summary_ref)), *inspect_todo.refs(found),
                          *(s.projects[w.project].title_ref for w in found if w.project in s.projects),
                          *(t.title_ref for pair in linked for t in pair[:2])])
@@ -500,6 +506,8 @@ def _list_view(s: ProjectsState, frame: Frame, ctx: InspectContext) -> list[Bloc
     open_once = sum(1 for p in alive for o in p.objectives if o.kind == c.ONCE and o.status == c.OPEN)
     constants = sum(1 for p in alive for o in p.objectives if o.kind == c.CONSTANT and o.status == c.OPEN)
     today = sum(runs_today(p, now) for p in every)
+    # Le bilan des ponctuels couvre le filtre entier, indépendamment de la pagination.
+    statuses = [o.status for project in shown for o in project.objectives if o.kind == c.ONCE]
     return [
         Stats((
             Stat("Actifs", sum(1 for p in every if p.status == c.ACTIVE),
@@ -515,7 +523,7 @@ def _list_view(s: ProjectsState, frame: Frame, ctx: InspectContext) -> list[Bloc
             Stat("Archivés", sum(1 for p in every if p.status == c.ARCHIVED)),
         )),
         Table(LIST_COLUMNS, tuple(rows), title="Projets", pager=pager, layout="cards",
-              empty="aucun projet avec ces filtres" if wanted != "vivants" or mode else
+              empty="aucun projet avec ces filtres" if wanted != "vivants" or mode or scope else
               "aucun projet : « Créer un projet » (en haut) en ouvre un — elle peut aussi en ouvrir d'elle-même.",
               caption="Une exécution vise un objectif : celui que tu demandes, sinon le constant le plus en retard, "
                       "sinon le premier ponctuel ouvert. Un projet en mode « elle-même » ne travaille pas pendant son sommeil ; "
@@ -527,6 +535,9 @@ def _list_view(s: ProjectsState, frame: Frame, ctx: InspectContext) -> list[Bloc
                            title=inspect_todo.EVERYWHERE_TITLE, empty=inspect_todo.EVERYWHERE_EMPTY,
                            most=inspect_todo.EVERYWHERE_SHOWN),
         _linked_table(linked, texts),
+        Fields((("terminés", statuses.count(c.DONE)), ("ouverts", statuses.count(c.OPEN)),
+                ("bloqués", statuses.count(c.BLOCKED)), ("personnels", sum(p.authority == c.SELF for p in shown))),
+               title="Objectifs ponctuels de la sélection"),
     ]
 
 

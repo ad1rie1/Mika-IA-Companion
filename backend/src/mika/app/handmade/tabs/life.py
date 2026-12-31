@@ -18,8 +18,8 @@ sous-onglet.
 - **Estime et récit** : une bande de chiffres qui mène à ses sous-onglets, un bandeau si elle doute ; son estime (sur
   son échelle, sa courbe, ses derniers coups, ses règles repliées), son récit, sa persona, son tempérament (sa
   réaction, sa défense, ses curseurs par famille, de part et d'autre du milieu).
-- **Qui elle devient** : en sous-onglets, ce qu'elle sait d'elle, ce qui la passionne, ce qui la définit, ses
-  changements d'avis.
+- **Qui elle devient** : ses aspirations, ses expériences, ses motivations, ses hypothèses, ce qu’elle sait d’elle,
+  ce qui la passionne, ce qui la définit et ses changements d’avis.
 
 Les données restent celles des facultés (``affect``, ``needs``, ``body``, ``self``) : leurs filtres, leurs
 paginations et la bascule « Tableau » des besoins aussi. Ce que leurs blocs ne disent pas se lit à leurs faits, au
@@ -434,14 +434,32 @@ def _passion(line: Line) -> dict[str, Any]:
             "glow": _meter(line.get("vivacité")), "fed": line.text("nourri"), "times": line.text("fois")}
 
 
+def _evolution(got: Got) -> dict[str, Any]:
+    """Les compteurs et les renvois viennent des mêmes lignes que le détail, même en cas d’oubli."""
+    experience = got.lines("Expériences récentes")
+    works = []
+    for line in got.lines("Aspirations en cours"):
+        steps = [x for x in experience if x.text("fil") == line.text("fil")]
+        works.append({"line": line, "steps": steps, "id": f"aspiration-{line.text('fil')}",
+                      "used": int(number(line["tentatives"]) or 0), "limit": int(number(line["budget"]) or 0),
+                      "balance": int(number(line["solde"]) or 0)})
+    motives = [{"label": x.text("besoin"), "words": x.text("motivation"), "end": x["échéance"],
+                "start": x["depuis"], "initial": x.text("au départ"),
+                "pull": _meter(x["élan"]), "restraint": _meter(x["retenue"])}
+               for x in got.lines("Motivations acquises")]
+    return {"works": works, "steps": experience, "motives": motives, "trials": got.lines("Hypothèses personnelles"),
+            "current": pairs(got.fields("Évolution personnelle")),
+            "pending": sum(key_of(x["récit"]) == "pending" for x in experience)}
+
+
 def devenir(got: Got) -> Markup | None:
-    """Ses connaissances sur elle-même, ses passions, leur évolution, ses traits et ses changements d'avis."""
+    """Ses aspirations et leur mise à l’épreuve, ses connaissances, ses passions et ses changements d’avis."""
     knowing, passions = got.table("Tenir parole"), got.table("Ce qui la passionne")
     changes, defining = got.table("Ses changements d'avis"), got.table("Ses goûts")
     if knowing is None or passions is None or changes is None or defining is None:
         return None
     return got.draw(
-        "handmade/vie/devenir.html",
+        "handmade/vie/devenir.html", **_evolution(got),
         t_knowing=anchored(knowing, "devenir-sait"), knowing=[_knowing(x) for x in got.lines("Tenir parole")],
         t_passions=anchored(passions, "devenir-passions"),
         passions=[_passion(x) for x in got.lines("Ce qui la passionne")],
@@ -465,5 +483,5 @@ TABS: dict[str, Any] = {
     "vie/needs": Tab(besoins, *STYLES),
     "vie/rythme": Tab(rythme, *STYLES),
     "vie/soi": Tab(soi, *STYLES),
-    "vie/devenir": Tab(devenir, *STYLES),
+    "vie/devenir": Tab(devenir, *STYLES, "handmade/vie_evolution.css"),
 }

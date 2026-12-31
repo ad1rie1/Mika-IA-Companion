@@ -29,7 +29,11 @@ listes, puis la fiche d'un projet, calquée sur l'écran Projets du client web (
 
 ## Les listes (`tabs.py`)
 
-- **Ses projets** (`tous`, ADR 0281) : « À faire » en tête — ce qui t'attend dans tous ses projets, dans l'ordre où
+- **Ses projets** (`tous`, ADR 0281). Le filtre Origine distingue ses projets personnels des projets confiés,
+  indépendamment du mode d’exécution. La barre d’avancement porte sur tous les projets de la sélection, pages
+  suivantes comprises. Elle compte les objectifs ponctuels terminés, ouverts et bloqués. Les objectifs retirés
+  et les missions récurrentes restent hors du calcul. Le lien « Qui elle devient » revient à ses aspirations.
+- « À faire » regroupe ce qui t’attend pour l’origine choisie, dans l’ordre où
   s'en occuper (ses mots : `faculties/projects/inspect_todo.py`), chaque ligne menant là où elle se règle ; puis une
   rangée par projet (où il en est, mode et état, ce qui t'y attend, objectifs, prochaine et dernière exécution, pour
   qui ; le reste se déplie) ; enfin les dépendances entre projets.

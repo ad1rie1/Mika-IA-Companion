@@ -37,6 +37,16 @@ quoi pense-t-elle, que retient-elle. Deux pages seules et trois destinations.
   « Comment ses goûts évoluent » montre par centre d'intérêt ses observations, ses questions, ses hypothèses,
   ses réflexions sur sa démarche et ses changements de goût. La suite indique la durée choisie et le poids
   initial de son envie de poursuivre, quand ils sont connus. Le numéro de la dernière lecture mène à son événement.
+- « Vue d’ensemble » relie les aspirations actives, les expériences récentes et les bilans à intégrer au récit.
+  Les compteurs mènent à leur détail. Le lien vers les projets personnels applique le filtre d’origine.
+- « Atelier personnel » présente la question, l’échéance, le budget de la version actuelle et ses transferts,
+  les trois derniers essais aboutis du fil, les impressions et les bilans. Une tentative réservée peut rester
+  sans résultat. La version gardée peut être antérieure à la dernière réécriture (ADR 0436).
+- « Élans et hypothèses » montre les motivations acquises avec leur élan et leur retenue au départ et au
+  moment de la consultation. Les hypothèses portent le nombre de réactions sur lesquelles elles reposent.
+- Ces vues relisent les sources admissibles du fil actuel. Elles laissent les manuscrits, les ébauches et les
+  messages à l’origine du bilan dans l’atelier. Un récit suspendu ou lié à une autre personne de référence
+  est également masqué dans « Estime et récit ».
 
 ## Pensées et nuits (`app/handmade/tabs/thoughts.py`)
 

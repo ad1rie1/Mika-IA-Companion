@@ -1,6 +1,6 @@
-{# Activité › Projets › Ses projets (app/domains/projects/console/tabs.py, ADR 0177, 0281), la page d'ensemble : « À faire »
-   en tête — ce qui t'attend dans tous ses projets (``_todo.html``) —, ses projets en chiffres (ce qui t'attend en
-   tête quand il y en a), puis une liste, une rangée par projet sous des colonnes nommées — son nom et
+{# Activité › Projets › Ses projets (app/domains/projects/console/tabs.py, ADR 0177, 0281), la page d'ensemble.
+   Les objectifs ponctuels de la sélection, « À faire » et les chiffres par origine, puis une liste par projet.
+   Chaque rangée présente son nom et
    où il en est (une ligne, le texte entier au survol), son mode et son état, combien de choses t'y attendent, ses
    objectifs en jauge, sa prochaine exécution, la dernière, pour qui ; sous la liste, les liens entre projets (qui
    lit qui, ce que le lien donne, les demandes en cours) ; le reste (priorité, plage de travail, agenda, outils, dépôt distant, ce qui
@@ -12,6 +12,30 @@
 {% from "handmade/projets/_todo.html" import todo %}
 <div class="now-page prj" data-tab="projets/tous">
   {% for n in notes %}<p class="person-tab-note {{ n.tone }}">{{ n.text }}</p>{% endfor %}
+  {% if personal and not items %}
+  <p class="person-tab-note">Ses aspirations peuvent rester dans son atelier privé. <a href="{{ PREFIX }}/vie/devenir">Qui elle devient →</a></p>
+  {% endif %}
+  {% if items and counts %}
+  <section class="now-card prj-progress" aria-labelledby="prj-progress-title">
+    <div><h2 id="prj-progress-title">Objectifs ponctuels</h2><p>Sur la sélection · {{ counts.personnels }} projet{{ 's' if counts.personnels > 1 }} personnel{{ 's' if counts.personnels > 1 }}</p></div>
+    {% if total %}
+      <strong>{{ (counts.terminés * 100 / total)|round|int }} %</strong>
+      <div>
+        <svg viewBox="0 0 {{ total }} 8" preserveAspectRatio="none" aria-hidden="true">
+          <rect width="{{ total }}" height="8" class="prj-open"/>
+          <rect width="{{ counts.terminés }}" height="8" class="prj-done"/>
+          <rect x="{{ total - counts.bloqués }}" width="{{ counts.bloqués }}" height="8" class="prj-blocked"/>
+        </svg>
+        <ul role="list">
+          {% for label, key in [('terminés','done'), ('ouverts','open'), ('bloqués','blocked')] %}
+            <li class="prj-{{ key }}">{{ counts[label] }} {{ label if counts[label] != 1 else label[:-1] }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% else %}<p>Aucun objectif ponctuel dans la sélection.</p>{% endif %}
+    <a href="{{ PREFIX }}/vie/devenir">Qui elle devient →</a>
+  </section>
+  {% endif %}
   {% if waiting and items %}{{ todo(waiting, "À faire", "prj-todo-title", 6) }}{% endif %}
   {% if band["items"] %}{{ tab.block(band) }}{% endif %}
   <section class="now-card" id="{{ t.id }}" aria-labelledby="prj-title">
