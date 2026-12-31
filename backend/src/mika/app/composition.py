@@ -114,7 +114,11 @@ def _feedback_guard(frame: Frame, provenance: tuple[str, ...]) -> Guard | None:
             return False
         if histories:
             history = view.get(social_c.HISTORY_FOR(person))
-            if not history or histories != {history.revision} or not reactions.intersection(history.citations):
+            if not history or histories != {history.revision}:
+                return False
+            # Au-delà des retours récents, la lecture reste attachée à un souvenir effectivement rendu.
+            shown = {i for p in provenance if (i := memory_c.cited_item(p))}
+            if not any(item in shown and reaction in history.citations for item, reaction in history.readings):
                 return False
         if wishes or aims:
             if not view.get(identity_c.SPEAKS_AS_OWNER(target)):

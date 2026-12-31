@@ -92,8 +92,8 @@ def _plain_lines(recalled: list[Recalled], now: int, *, beliefs: bool,
                 lines[-1] += " " + lesson_words(r.lesson, initiative=r.initiative)
                 if r.trial and not r.initiative:
                     lines[-1] += " " + phrase("memory.recall.trial", text=r.trial)
-                elif r.history:
-                    lines[-1] += " " + r.history
+            if r.history:
+                lines[-1] += " " + r.history
     return lines
 
 

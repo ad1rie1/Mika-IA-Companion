@@ -7,7 +7,7 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
 | Faculté | `faculties/social/` |
 | Contrat | `contracts/social.py` (`social.closeness`, `CIRCLE`, `KNOWN`, `TIES`, `WEIGHT`, `ByCloseness`) |
 | Outil | `social_about` |
-| Décisions | 0013, 0018, 0035, 0055, 0058, 0094, 0137, 0150, 0153, 0154, 0263, 0357, 0363, 0377, 0418, 0443 |
+| Décisions | 0013, 0018, 0035, 0055, 0058, 0094, 0137, 0150, 0153, 0154, 0263, 0357, 0363, 0377, 0418, 0443, 0444 |
 
 ## Les règles à ne pas casser
 
@@ -32,6 +32,12 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
   impression libre ou n’en retenir aucune. La prochaine lecture retrouve les passages, sans la conclusion.
   L’impression reste suspendue dès le prochain retour. La fiche de la personne la montre dans « Leur
   histoire », avec les échanges cités. Seul un rappel privé pertinent peut la rendre à Mika.
+- **Mémoire du lien** (ADR 0444). Les réactions des autres personnes ne chassent plus les sources
+  de cette lecture. La mémoire garde pour chaque personne les dernières références relues et celles
+  en attente. Quand la place manque, elle conserve les appuis précédents et des échanges espacés.
+  L’émotion de Mika est celle du moment initial. Un renforcement ne l’hérite pas. La lecture peut
+  suivre un souvenir ancien si la conversation le réveille. Elle ne modifie ni l’envie ni le rythme
+  d’écrire. L’oubli, le retrait et la révision atteignent aussi ces références.
 - **La confidence d'autrui ne va qu'à une proche liée à la personne** (`social.ties`).
 - **Le graphe des liens est l'index de sa mémoire** (ADR 0357) : un lien vient d'une croyance, qui en porte les mots,
   et ne lui survit pas — remplacée (`replaces`), démentie ou écartée la nuit (`contracts.social.untied`), elle

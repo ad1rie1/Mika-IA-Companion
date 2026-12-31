@@ -191,7 +191,7 @@ class BondNoted(Payload):
     cause: str
 
 
-HISTORY_REVISED = event_type("social.history_revised", OWNER, HistoryRevised, content=("thought",),
+HISTORY_REVISED = event_type("social.history_revised", OWNER, HistoryRevised, public=True, content=("thought",),
                              subjects=("person",))
 PROFILE_REVISED = event_type("social.profile_revised", OWNER, ProfileRevised, version=2, public=True,
                              upcasters={1: _profile_v1}, content=("summary", "tone", "interests", "sensitive", "recurring"),

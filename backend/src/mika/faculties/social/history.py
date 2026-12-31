@@ -1,4 +1,4 @@
-"""Ce qui se tisse entre deux personnes (ADR 0443).
+"""Ce qui se tisse entre deux personnes (ADR 0443, 0444).
 
 La fiche regarde l'autre. Ici, on relit des échanges où les deux voix sont attestées.
 La relecture suivante retrouve les moments cités, jamais une ancienne déduction à recopier.
@@ -26,6 +26,7 @@ from mika.kernel.guards import Guard, Superseded
 from mika.kernel.language import quoted
 from mika.kernel.prompt import neutral
 from mika.ports.llm import LLMRequest, Message, ToolDecl
+from mika.vocab import affect as A
 from mika.vocab.knowledge import knowns
 from mika.vocab.lineage import admits
 from mika.vocab.phrasebook import phrase
@@ -33,7 +34,6 @@ from mika.vocab.privacy import Sensitivity, private_to
 from mika.vocab.words import fold
 
 TOOL = "record_history"
-WINDOW = 12
 
 
 class Evidence(BaseModel):
@@ -54,6 +54,7 @@ class Moment:
     day: date
     memory: str
     effect: str
+    feeling: str = ""
 
 
 @SOCIAL.reducer(c.HISTORY_REVISED)
@@ -72,7 +73,7 @@ def _withdrawn(s: SocialState, e, cx) -> SocialState:
     return replace(s, histories=histories)
 
 
-@SOCIAL.fact(c.HISTORY_FOR, reads=[memory_c.FEEDBACK_TO, c.CLOSENESS, identity_c.PERSON])
+@SOCIAL.fact(c.HISTORY_FOR, reads=[memory_c.HISTORY_INPUTS, c.CLOSENESS, identity_c.PERSON])
 def _history(s: SocialState, cx, person: str) -> c.History | None:
     """Un nouveau retour, même tardif, suspend l'impression jusqu'à la prochaine lecture."""
     history = s.histories.get(person)
@@ -80,7 +81,7 @@ def _history(s: SocialState, cx, person: str) -> c.History | None:
         return None
     if cx.facts.get(c.CLOSENESS(person)) not in (c.FRIEND, c.CLOSE):
         return None
-    notes = cx.facts.get(memory_c.FEEDBACK_TO(person))
+    notes = cx.facts.get(memory_c.HISTORY_INPUTS(person))
     if not notes or max(f.entry for f in notes) != history.through:
         return None
     if not set(history.readings) <= {(f.item, f.reaction) for f in notes}:
@@ -91,31 +92,33 @@ def _history(s: SocialState, cx, person: str) -> c.History | None:
 def _window(notes: tuple[memory_c.ReactionRef, ...], previous: c.History | None,
             tz: Any) -> list[memory_c.ReactionRef]:
     """Les dates de conversation font foi. Garder de la place pour les sources et une reprise tardive."""
-    cited = {f.reaction for f in notes if previous and f.reaction in previous.citations}
-    newest = max(notes, key=lambda n: n.entry)
+    cited = previous.citations if previous else ()
     first = local_date_of_night(notes[-1].at, tz)
     older = next((f for f in reversed(notes) if local_date_of_night(f.at, tz) != first), None)
     if not older:
         return []
-    keep = {newest.reaction, notes[-1].reaction, older.reaction, *cited}
-    for note in reversed(notes):
-        if len(keep) >= WINDOW:
-            break
-        keep.add(note.reaction)
-    return [f for f in notes if f.reaction in keep]
+    return list(memory_c.across_time(notes, (*cited, older.reaction)))
 
 
 def moments(frame: Frame, store: Any, person: str, notes: list[memory_c.ReactionRef]) -> list[Moment]:
     ids = {f.item for f in notes}
     rows = store.query_mind(memory_c.select_known().where(memory_c.KNOWLEDGE.c.id.in_(sorted(ids))))
     floor, (resolve, presumed) = private_to(person), identity_c.resolvers(frame.get)
-    safe = {k.id: k.text for k in knowns(rows, memory_c.KNOWN_COLUMNS)
+    safe = {k.id: k for k in knowns(rows, memory_c.KNOWN_COLUMNS)
             if k.text and memory_c.personal_episode(k, person)
             and admits(k.lineage, person, floor, resolve=resolve, presumed=presumed).ok}
     texts = store.content([f.ref for f in notes if f.item in safe])
     tz = frame.env.tz_of(frame.root)
-    return [Moment(f, local_date_of_night(f.at, tz), safe[f.item], texts[f.ref])
-            for f in notes if f.item in safe and texts.get(f.ref)]
+    seen = []
+    for f in notes:
+        item = safe.get(f.item)
+        if item is None or not texts.get(f.ref):
+            continue
+        # Une reprise n'a pas nécessairement suscité la même émotion que le souvenir d'origine.
+        emotion = A.emotion_of(item.emotion) if f.entry == f.item else None
+        seen.append(Moment(f, local_date_of_night(f.at, tz), item.text, texts[f.ref],
+                           A.NOUN[emotion] if emotion else ""))
+    return seen
 
 
 def interpret(reading: Reading, seen: list[Moment]) -> tuple[str, tuple[int, ...]]:
@@ -149,11 +152,13 @@ def interpret(reading: Reading, seen: list[Moment]) -> tuple[str, tuple[int, ...
 
 def request(frame: Frame, call_id: str, seen: list[Moment]) -> LLMRequest:
     her = self_c.name_of(frame.get(self_c.PERSONA))
-    lines = []
+    lines = [phrase("social.history.today", day=frame.local().date().isoformat())]
     for i, m in enumerate(seen, 1):
         effect = phrase("memory.recall.requested", text=m.effect) if m.note.requested else m.effect
         lines.append(phrase("social.history.passage", number=i, day=m.day.isoformat(),
                             memory=quoted(neutral(m.memory)), effect=quoted(neutral(effect))))
+        if m.feeling:
+            lines[-1] += " " + phrase("social.history.feeling", feeling=m.feeling)
     return LLMRequest(role="profile", call_id=call_id, system_stable=phrase("social.history.system", name=her),
                       messages=(Message("user", "\n".join(lines)),),
                       tools=(ToolDecl(TOOL, phrase("social.history.tool"), schema_of(Reading)),),
@@ -162,7 +167,7 @@ def request(frame: Frame, call_id: str, seen: list[Moment]) -> LLMRequest:
 
 @SOCIAL.process("social.history", wake_on=[memory_c.CONSOLIDATED, memory_c.REMEMBERED, memory_c.REINFORCED],
                 catch_up=CatchUp.ONCE, max_quantum_s=3600,
-                reads=[memory_c.FEEDBACK_PEOPLE, memory_c.FEEDBACK_TO, c.CLOSENESS, identity_c.PERSON])
+                reads=[memory_c.HISTORY_PENDING, memory_c.HISTORY_INPUTS, c.CLOSENESS, identity_c.PERSON])
 class Revisit:
     """L'intervalle de la fiche borne les appels. Un seul lien à la fois, le plus ancien en premier."""
 
@@ -173,8 +178,8 @@ class Revisit:
         todo = []
         p = params(frame.env.params_of("social", frame.root))
         tz = frame.env.tz_of(frame.root)
-        for person in frame.get(memory_c.FEEDBACK_PEOPLE):
-            notes = frame.get(memory_c.FEEDBACK_TO(person))
+        for person in frame.get(memory_c.HISTORY_PENDING):
+            notes = frame.get(memory_c.HISTORY_INPUTS(person))
             old = state.histories.get(person)
             if len(notes) < RECURRING_DAYS or (old and max(f.entry for f in notes) <= old.through):
                 continue
@@ -200,7 +205,7 @@ class Revisit:
         if store is None or ctx.llm is None:
             return
         person = todo[1]
-        notes = frame.get(memory_c.FEEDBACK_TO(person))
+        notes = frame.get(memory_c.HISTORY_INPUTS(person))
         selected = _window(notes, state.histories.get(person), frame.env.tz_of(frame.root))
         seen = moments(frame, store, person, selected)
         text, citations, call_id, model = "", (), "", ""
@@ -212,7 +217,7 @@ class Revisit:
             if reading is not None:
                 text, citations = interpret(reading, seen)
         guard = Guard("échanges relus", reads=(identity_c.PERSON(person), c.CLOSENESS(person),
-                                               memory_c.FEEDBACK_TO(person), memory_c.WITHDRAWAL_SEQ))
+                                               memory_c.HISTORY_INPUTS(person), memory_c.WITHDRAWAL_SEQ))
         try:
             await ctx.emit(c.HISTORY_REVISED.draft(
                 person=person, through=max(f.entry for f in notes), call_id=call_id, model=model,

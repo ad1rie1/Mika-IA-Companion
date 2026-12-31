@@ -816,7 +816,12 @@ async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Rec
         if matches and out.memories:
             _feedback(s, frame, ports["store"], out, matches)
             _trial(s, frame, ports["store"], out)
-            _history(frame, ports["store"], out, matches)
+        if s.dialogues and out.memories and not any(r.trial for r in out.memories):
+            pairs = [(r.item, r.verdict) for r in out.memories if not r.evidence]
+            if shared := history_of(s, frame, ports["store"], pairs, matches):
+                item, line, revision = shared
+                index = next(i for i, r in enumerate(out.memories) if not r.evidence and r.item.id == item)
+                out.memories[index] = replace(out.memories[index], history=line, history_id=revision)
     return out
 
 
@@ -877,16 +882,19 @@ async def _comparable(s: MemoryState, frame: Frame, ports: Mapping[str, Any], pe
     return {reaction for i in near for reaction in candidates[i]}
 
 
-def _private_notes(s: MemoryState, frame: Frame) -> tuple[Feedback, ...]:
+def _private_person(frame: Frame) -> str | None:
     ep, aud = frame.episode, frame.audience
-    if (not s.feedback or not ep or ep.kind not in (Kind.REPLY, Kind.INITIATIVE) or not ep.target
+    if (not ep or ep.kind not in (Kind.REPLY, Kind.INITIATIVE) or not ep.target
             or not aud or not aud.private_ok or aud.public or aud.room
             or any(ep.attrs.get(k) for k in ("room", "mode", "strand"))):
-        return ()
+        return None
     person = frame.get(identity_c.PERSON(ep.target))
-    if not is_identifiable(person) or person != aud.person:
-        return ()
-    return tuple(f for f in reversed(s.feedback) if f.person == person)
+    return person if is_identifiable(person) and person == aud.person else None
+
+
+def _private_notes(s: MemoryState, frame: Frame) -> tuple[Feedback, ...]:
+    person = _private_person(frame) if s.feedback else None
+    return tuple(f for f in reversed(s.feedback) if f.person == person) if person else ()
 
 
 def _matching(s: MemoryState, frame: Frame, notes: tuple[Feedback, ...] | None = None) -> tuple[Feedback, ...]:
@@ -995,22 +1003,31 @@ def _sources_allowed(ids: set[int], frame: Frame, store: Any, person: str) -> bo
         _allowed(it, verdict_of(frame, it, person, frame.audience, memo, store), person) for it in items.values())
 
 
-def _history(frame: Frame, store: Any, out: Recall, matches: tuple[Feedback, ...]) -> None:
-    """Un seul éclairage sur un échange déjà rappelé, sans faire remonter les autres souvenirs."""
-    if (not matches or frame.audience.level < Sensitivity.PERSONAL or not any(r.reactions for r in out.memories)
-            or any(r.trial for r in out.memories)):
-        return
-    person = matches[0].person
-    history = frame.get(social_c.HISTORY_FOR(person))
+def history_of(s: MemoryState, frame: Frame, store: Any, pairs: Sequence[tuple[Item, Verdict]],
+               matches: tuple[Feedback, ...]) -> tuple[int, str, int] | None:
+    """Une impression datée accompagne un souvenir déjà choisi, même si sa réaction est sortie du cache."""
+    person = _private_person(frame)
+    if not person or frame.audience.level < Sensitivity.PERSONAL:
+        return None
+    dialogue = s.dialogues.get(person)
+    history = frame.get(social_c.HISTORY_FOR(person)) if dialogue else None
     if not history:
-        return
-    index = next((i for i, r in enumerate(out.memories) if set(history.citations).intersection(r.reactions)), None)
-    if index is None or not _sources_allowed({item for item, _ in history.readings}, frame, store, person):
-        return
+        return None
+    notes = tuple(n for n in dialogue.reviewed if n.reaction in history.citations)
+    if frame.episode.kind == Kind.INITIATIVE:
+        reasons, subject = agency_c.reasons_and_subject(frame.episode.attrs)
+        # Le rapprochement de situations récentes reste valable. Une ancienne ne donne aucun nouvel élan.
+        allowed = {n.reaction for n in by_motive(notes, reasons, subject)} | {f.reaction for f in matches}
+        notes = tuple(n for n in notes if n.reaction in allowed)
+    items = {n.item for n in notes}
+    target = next((it.id for it, verdict in pairs if it.id in items and _allowed(it, verdict, person)), None)
+    if target is None or not _sources_allowed({item for item, _ in history.readings}, frame, store, person):
+        return None
     text = store.content([history.ref]).get(history.ref)
     if text:
         line = phrase("memory.recall.history", age=c.age_words(history.at, frame.now), text=quoted(neutral(text)))
-        out.memories[index] = replace(out.memories[index], history=line, history_id=history.revision)
+        return target, line, history.revision
+    return None
 
 
 def _show_trial(trial: self_c.TrialRef, notes: tuple[Feedback, ...], person: str, frame: Frame,

@@ -38,6 +38,9 @@ budget ; puis une seule boucle d'outils, que la même porte offre partout.
 - Sur une réponse ou une initiative, la provenance des fragments conservés protège le tour pendant
   la rédaction et à la publication. Le retrait d'un retour montré ou d'une preuve de l'essai
   supplante le message en préparation (ADR 0415).
+- Les outils connaissent les sources déjà présentées. Après la boucle d’outils, le moteur vérifie aussi
+  les nouvelles sources déclarées avant de publier. Une recherche de souvenirs peut ainsi retrouver une
+  impression ancienne sans doubler une lecture déjà présente (ADR 0444).
 - `ChatPrompt.bodies` garde le texte de chaque section : la seconde passe y lit qui est l'autre.
 - Cinq textes du composeur restent en dur, exprès : `docs/moteur/voix.md`.
 

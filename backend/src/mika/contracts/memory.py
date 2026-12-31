@@ -890,6 +890,39 @@ class ReactionRef:
     entry: int = 0  # son inscription, parfois après une reprise
     aspiration_shown: int = 0
     motivations_shown: tuple[int, ...] = ()
+    scopes: tuple[int, ...] = ()  # motifs précis du geste, pour les références de leur histoire
+
+
+HISTORY_WINDOW = 12
+
+
+def across_time(notes: Sequence[ReactionRef], anchors: Sequence[int] = ()) -> tuple[ReactionRef, ...]:
+    """Les dates les moins représentées, à égalité les plus récentes. L'ordre final reste celui du dialogue.
+
+    Une reprise reçue en retard, la dernière réaction et les appuis de l'impression précédente ont leur place.
+    Une ancienne réaction ne voyage jamais sans la plus récente sur le même souvenir.
+    """
+    ordered = sorted(notes, key=lambda n: n.reaction)
+    if len(ordered) <= HISTORY_WINDOW:
+        return tuple(ordered)
+    dates = {n.reaction: n.at for n in ordered}
+    latest = {n.item: n.reaction for n in ordered}
+    last = max(ordered, key=lambda n: n.entry)
+    keep = {ordered[-1].reaction, last.reaction, latest[last.item]}
+    by_id = {n.reaction: n for n in ordered}
+    for r in anchors:
+        if r in by_id and len(keep | {r, latest[by_id[r].item]}) <= HISTORY_WINDOW:
+            keep.update((r, latest[by_id[r].item]))
+
+    def distance(n: ReactionRef) -> tuple[int, int]:
+        return min(abs(n.at - dates[k]) for k in keep), n.reaction
+
+    while len(keep) < HISTORY_WINDOW:
+        eligible = (n for n in ordered if n.reaction not in keep and (
+            len(keep) + 1 < HISTORY_WINDOW or latest[n.item] in keep or latest[n.item] == n.reaction))
+        chosen = max(eligible, key=distance)
+        keep.update((chosen.reaction, latest[chosen.item]))
+    return tuple(n for n in ordered if n.reaction in keep)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1157,7 +1190,9 @@ WITHDRAWAL_SEQ = FactKey("memory.withdrawal_seq", type=int)
 DEFERRED_SEQ = FactKey("memory.deferred_seq", type=int)
 #: Références (ReactionRef) à recouper avec les souvenirs déjà admis du récit intime.
 TRIED = FactFamily("memory.tried", arg=tuple, type=tuple)
-FEEDBACK_PEOPLE = FactKey("memory.feedback_people", type=tuple)
+#: Une lecture par lien, distincte des retours récents qui peuvent encore infléchir une décision.
+HISTORY_PENDING = FactKey("memory.history_pending", type=tuple)
+HISTORY_INPUTS = FactFamily("memory.history_inputs", arg=str, type=tuple)
 FEEDBACK_TO = FactFamily("memory.feedback_to", arg=str, type=tuple)
 #: Dernier rythme demandé, uniquement pour une adresse privée encore autorisée (PaceRef ou None).
 PACE_FOR = FactFamily("memory.pace_for", arg=str, type=object, time_varying=True)

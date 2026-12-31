@@ -191,7 +191,7 @@ def shared_history(look: Look, person: str) -> dict[str, Any] | None:
     history = frame.get(social_c.HISTORY_FOR(person))
     if not history:
         return None
-    notes = [f for f in frame.get(memory_c.FEEDBACK_TO(person)) if (f.item, f.reaction) in history.readings]
+    notes = [f for f in frame.get(memory_c.HISTORY_INPUTS(person)) if (f.item, f.reaction) in history.readings]
     seen = moments(frame, store(look), person, notes)
     if len(seen) != len(history.readings):
         return None
@@ -199,7 +199,8 @@ def shared_history(look: Look, person: str) -> dict[str, Any] | None:
     if not text:
         return None
     return {"text": text, "when": look.date(history.at),
-            "notes": [{"day": date_fr(m.day), "text": m.effect, "href": f"{render.PREFIX}/evenement/{m.note.entry}"}
+            "notes": [{"day": f"{date_fr(m.day)} {m.day.year}", "text": m.effect, "feeling": m.feeling,
+                       "href": f"{render.PREFIX}/evenement/{m.note.entry}"}
                       for m in seen if m.note.reaction in history.citations]}
 
 

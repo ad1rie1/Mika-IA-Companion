@@ -85,7 +85,8 @@
       <details class="person-seen">
         <summary>Impression du {{ S.impression.when }} · {{ S.impression.notes|length }} échanges</summary>
         <ul>{% for n in S.impression.notes %}
-          <li><time>{{ n.day }}</time><span>{{ n.text }}</span><a href="{{ n.href }}">Le souvenir →</a></li>
+          <li><time>{{ n.day }}</time><span>{{ n.text }}{% if n.feeling %}<br>
+            <small>Son ressenti à l’époque · {{ n.feeling }}</small>{% endif %}</span><a href="{{ n.href }}">Le souvenir →</a></li>
         {% endfor %}</ul>
       </details>
     </li>

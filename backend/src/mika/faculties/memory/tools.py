@@ -25,6 +25,7 @@ from sqlalchemy import func, select
 
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as c
+from mika.contracts import social as social_c
 from mika.faculties.memory import tables as tb
 from mika.faculties.memory.faculty import MEMORY
 from mika.faculties.memory.hearing import (
@@ -52,6 +53,7 @@ from mika.faculties.memory.recall import (
     bond_of,
     born_within,
     feedback_for,
+    history_of,
     lesson_words,
     lessons,
     relevance,
@@ -67,6 +69,7 @@ from mika.vocab.days import window_of
 from mika.vocab.episodes import CONVERSATIONAL, WORKING, Kind
 from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import phrase
+from mika.vocab.privacy import Sensitivity
 
 #: une recherche délibérée lit d'abord tant de candidats, puis quatre fois plus tant que ce qui peut se dire manque
 SEARCH_FIRST, SEARCH_MAX = 30, 480
@@ -149,14 +152,22 @@ async def memory_search(args: SearchArgs, ctx: Any) -> str | ToolResult:
     state = getattr(ctx, "state", None)
     matches = await feedback_for(state, frame, ctx.ports) if state and state.feedback else ()
     notes = lessons(matches, frame, store, found) if matches else {}
-    return "\n".join(f"- {c.age_words(it.born_at, frame.now)}{COLON}{it.text}{tag(v, names, own=it.origin in c.OWN)}"
+    already = any(p.startswith((c.TRIAL_PROVENANCE, social_c.HISTORY_PROVENANCE))
+                  for p in getattr(ctx, "shown_sources", ()))
+    shared = history_of(state, frame, store, found, matches) if state and state.dialogues and not already else None
+    result = "\n".join(f"- {c.age_words(it.born_at, frame.now)}{COLON}{it.text}{tag(v, names, own=it.origin in c.OWN)}"
                      f"{doubted(frame, it, memo, person, v)}"
                      + (f" ({knowledge_label(it, names)})" if it.kind == c.BELIEF else "")
                      + feelings(felt_here(frame, it, person, aud, memo, store), it.empathy,
                                 concerned_name(frame, it.about, names, memo), past=settled(it, frame.now))
                      + _faded(frame, it, person, aud, memo, store, p, bonds)
                      + (" " + lesson_words(notes[it.id][0], initiative=ep.kind == Kind.INITIATIVE)
-                        if it.id in notes else "") for it, v in found)
+                        if it.id in notes else "")
+                     + (" " + shared[1] if shared and it.id == shared[0] else "") for it, v in found)
+    if not shared:
+        return result
+    return ToolResult(content=result, floor=int(Sensitivity.PERSONAL),
+                      provenance=(c.provenance_of(shared[0]), c.provenance_of(shared[2], social_c.HISTORY_PROVENANCE)))
 
 
 def _faded(frame: Frame, item: Item, person: str | None, aud: Audience, memo: dict[str, str], store: Any,

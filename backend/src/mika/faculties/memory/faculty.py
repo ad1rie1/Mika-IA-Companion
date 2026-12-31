@@ -99,6 +99,31 @@ class Feedback:
     pace: c.Pace | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class Dialogue:
+    """Références par personne (ADR 0444). Ni texte copié, ni rythme, ni crédit d'un essai passé."""
+
+    reviewed: tuple[c.ReactionRef, ...] = ()
+    pending: tuple[c.ReactionRef, ...] = ()
+
+    def notes(self) -> tuple[c.ReactionRef, ...]:
+        return tuple(sorted((*self.reviewed, *self.pending), key=lambda f: f.reaction))
+
+    def add(self, note: Feedback) -> Dialogue:
+        ref = c.ReactionRef(note.item, note.at, note.ref, note.requested, reaction=note.reaction,
+                            entry=note.entry, scopes=note.scopes)
+        # Avant la prochaine lecture, une précision sur un passage déjà lu peut arriver
+        # bien avant les autres échanges de la journée. Garder la dernière sur ce souvenir.
+        pending = (*self.pending, ref)
+        latest = {f.item: f.reaction for f in sorted(pending, key=lambda f: f.reaction)}
+        followups = tuple(latest[f.item] for f in self.reviewed if f.item in latest)
+        return replace(self, pending=c.across_time(pending, followups))
+
+    def without(self, gone: set[int]) -> Dialogue:
+        return Dialogue(tuple(f for f in self.reviewed if f.item not in gone),
+                        tuple(f for f in self.pending if f.item not in gone))
+
+
 def initiative_scopes(reasons: Collection[str], subject: str | None) -> tuple[int, ...]:
     """Même motif autour du même sujet. Un envoi dû ou une annonce reste indépendant de ces interprétations."""
     if not reasons or (agency_c.OWED | agency_c.INFORMS).intersection(reasons):
@@ -151,6 +176,7 @@ class MemoryState:
     reflections: tuple[int, ...] = ()
     #: Les retours récents, uniquement leurs références. Chaque rappel revérifie son propre droit.
     feedback: tuple[Feedback, ...] = ()
+    dialogues: FrozenDict[str, Dialogue] = field(default_factory=FrozenDict)
     #: ce qu'elle a revu d'elle-même et que sa mémoire n'a pas encore noté (``self.reconsidered``, ADR 0391)
     reconsidered: tuple[Reconsideration, ...] = ()
     #: ses mensonges pas encore retenus (le ``seq`` de l'énoncé) : chacun devient un souvenir (``memory.lies``)
@@ -205,7 +231,7 @@ class MemoryState:
 #: v35 : la dernière demande de rythme reste attachée au retour qui la justifie.
 #: v36 : les engagements et les mensonges du fil suivi attendent la transmission (ADR 0425).
 #: v37 : personnes et sources effectivement présentées lors d’une révision intime.
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=37,
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=38,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -533,6 +559,12 @@ def _unsealed(s: MemoryState, e, cx) -> MemoryState:
     return replace(s, events=FrozenDict({**s.events, **opened})) if opened else s
 
 
+@MEMORY.reducer(identity_c.EXPIRED)
+def _expired(s: MemoryState, e, cx) -> MemoryState:
+    person = e.data.person
+    return replace(s, dialogues=s.dialogues.delete(person)) if person in s.dialogues else s
+
+
 @MEMORY.reducer(SUBJECT_FORGOTTEN)
 def _forget_life(s: MemoryState, e, cx) -> MemoryState:
     """Oublier quelqu'un : ses moments, ce qu'elle a appris de ses annonces — et ce qu'elle lui
@@ -541,6 +573,7 @@ def _forget_life(s: MemoryState, e, cx) -> MemoryState:
     person = e.data.subject
     gone = {i for i, pr in s.promises.items() if pr.to == person}
     return replace(s, withdrawal_seq=e.seq, feedback=tuple(f for f in s.feedback if f.person != person),
+                   dialogues=s.dialogues.delete(person) if person in s.dialogues else s.dialogues,
                    reconsidered=tuple(r for r in s.reconsidered if person not in r.about),
                    events=FrozenDict((i, item) for i, item in s.events.items()
                                         if person not in (*item.about, *item.told_by)),
@@ -575,8 +608,9 @@ def _feedback(s: MemoryState, e, cx) -> MemoryState:
             or len(d.about) != 1 or d.about != d.told_by or d.about != d.heard_by or not is_identifiable(d.about[0])):
         return s
     action, reaction = d.exchange
+    dialogue = s.dialogues.get(d.about[0], Dialogue())
     if (not 0 < action < reaction < e.seq or not set(d.exchange) <= set(d.sources)
-            or any(f.reaction == reaction for f in s.feedback)):
+            or any(f.reaction == reaction for f in s.feedback) or any(f.reaction == reaction for f in dialogue.notes())):
         return s
     item = d.item if isinstance(d, c.Reinforced) else e.seq
     # Une question demandée peut avoir été posée au titre d'une promesse. Son effet peut éclairer un
@@ -610,7 +644,25 @@ def _feedback(s: MemoryState, e, cx) -> MemoryState:
                     and all(0 < i < action for i in d.motivations_shown) else (), pace)
     # Une reprise tardive conserve la place de l'expérience, même après un redémarrage.
     notes = sorted((*prior, note), key=lambda f: f.reaction)
-    return replace(s, feedback=tuple(notes[-FEEDBACK_KEPT:]))
+    return replace(s, feedback=tuple(notes[-FEEDBACK_KEPT:]),
+                   dialogues=s.dialogues.set(note.person, dialogue.add(note)))
+
+
+@MEMORY.reducer(social_c.HISTORY_REVISED)
+def _reviewed(s: MemoryState, e, cx) -> MemoryState:
+    """Le dernier passage garde tous ses appuis jusqu'à la lecture suivante, même les non cités."""
+    d = e.data
+    dialogue = s.dialogues.get(d.person)
+    if dialogue is None:
+        return s
+    sources = set(d.readings)
+    # Les passages cités passent d'abord pour les reprises. notes() rend l'ordre du dialogue.
+    seen = (f for f in dialogue.notes() if (f.item, f.reaction) in sources)
+    reviewed = tuple(sorted(seen, key=lambda f: f.reaction not in d.citations))
+    pending = tuple(f for f in dialogue.pending if f.entry > d.through)
+    if not reviewed and not pending:
+        return replace(s, dialogues=s.dialogues.delete(d.person))
+    return replace(s, dialogues=s.dialogues.set(d.person, Dialogue(reviewed, pending)))
 
 
 @MEMORY.reducer(*c.WITHDRAWING)
@@ -618,7 +670,12 @@ def _withdrawn(s: MemoryState, e, cx) -> MemoryState:
     gone = {w.item for w in c.withdrawals(e.type.name, e.data, e.seq)}
     if not gone:
         return s
-    return replace(s, withdrawal_seq=e.seq, feedback=tuple(f for f in s.feedback if f.item not in gone),
+    dialogues = s.dialogues
+    for person, dialogue in s.dialogues.items():
+        if any(f.item in gone for f in (*dialogue.reviewed, *dialogue.pending)):
+            rest = dialogue.without(gone)
+            dialogues = dialogues.set(person, rest) if rest.reviewed or rest.pending else dialogues.delete(person)
+    return replace(s, withdrawal_seq=e.seq, dialogues=dialogues, feedback=tuple(f for f in s.feedback if f.item not in gone),
                    reconsidered=tuple(r for r in s.reconsidered if gone.isdisjoint(r.context)))
 
 
@@ -747,7 +804,8 @@ def _resolved(s: MemoryState, e, cx) -> MemoryState:
                    forwarding=s.forwarding.delete(promise), kept=tuple(k for k in s.kept if k != promise))
 
 
-def by_motive(notes: tuple[Feedback, ...], reasons: Collection[str], subject: str | None) -> tuple[Feedback, ...]:
+def by_motive[T: (Feedback, c.ReactionRef)](notes: tuple[T, ...], reasons: Collection[str],
+                                               subject: str | None) -> tuple[T, ...]:
     scopes = set(initiative_scopes(reasons, subject))
     matched = tuple(f for f in notes if not scopes.isdisjoint(f.scopes))
     if not matched or any(reason in agency_c.FOCUS for reason in reasons):
@@ -799,9 +857,16 @@ def _pace(s: MemoryState, cx, target: str) -> c.PaceRef | None:
     return c.PaceRef(note.reaction, note.at, note.pace)
 
 
-@MEMORY.fact(c.FEEDBACK_PEOPLE)
-def _feedback_people(s: MemoryState, cx) -> tuple[str, ...]:
-    return tuple(sorted({f.person for f in s.feedback}))
+@MEMORY.fact(c.HISTORY_PENDING)
+def _history_pending(s: MemoryState, cx) -> tuple[str, ...]:
+    return tuple(sorted(who for who, link in s.dialogues.items() if link.pending
+                        and (link.reviewed or len(link.pending) > 1)))
+
+
+@MEMORY.fact(c.HISTORY_INPUTS)
+def _history_inputs(s: MemoryState, cx, person: str) -> tuple[c.ReactionRef, ...]:
+    link = s.dialogues.get(person)
+    return link.notes() if link else ()
 
 
 @MEMORY.fact(c.FEEDBACK_TO)

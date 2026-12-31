@@ -62,7 +62,8 @@ peut entendre.
   Une réplique peut éclairer une préférence et l’effet d’un geste. Les retours privés attestés
   peuvent nourrir un essai ou éclairer leur histoire commune (ADR 0443). Jamais de relais, de travail
   ou de secret. Même avec un résumé commun, les réactions restent distinctes, y compris après
-  renforcement. Les 64 références récentes suivent leur ordre. Le texte reste effaçable.
+  renforcement. Les 64 références récentes restent séparées de la mémoire du lien, qui suit les
+  sources par personne, sans recopier les textes effaçables (ADR 0444).
 - Lors d'une reprise, `retry.py` vérifie les sources déjà inscrites, masque les messages protégés ou démentis
   et filtre les renforcements répétés. Le téléphone passe par ce même contrôle. Le contexte seul ne constitue
   jamais une preuve nouvelle. Une citation mixte conserve les messages du passage en cours.

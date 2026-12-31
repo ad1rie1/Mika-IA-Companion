@@ -461,8 +461,9 @@ class EpisodeRunner:
                     # sans rôle, pas de modèle : l'épisode composé (sa trace le dit) se règle là
                     await self._settle(ep, Outcome.DONE)
                     return
-                if policy.provenance_guard:
-                    extra = policy.provenance_guard(frame, composed.trace.provenance)
+                def protect(sources: tuple[str, ...]) -> None:
+                    nonlocal guard
+                    extra = policy.provenance_guard(frame, sources) if policy.provenance_guard else None
                     if extra:
                         # Un retrait a déjà pu survenir pendant l'enrichissement. La même garde protège ensuite
                         # l'appel en vol, ses éventuels préludes et l'écriture atomique de l'énoncé.
@@ -471,12 +472,15 @@ class EpisodeRunner:
                         guard = combine(guard, extra)
                         mind.track(eid, guard, start.root, eid, on_supersede)
 
+                protect(composed.trace.provenance)
+
                 def author_draft(flow: str, text: str, about: str) -> Awaitable[str]:
                     return self.second.author_draft(ep.seen, ep.deadline, eid, llm_req, flow, text, about)
 
                 def make_ctx(spec: Any, call_id: str) -> ToolContext:
                     return ToolContext(mind, spec, call_id, eid, Frame(mind.root, mind.clock.now(),
                                        mind.registry, audience, episode), guard=None, ports=self.ports,
+                                       shown_sources=(*composed.trace.provenance, *ep.loop.provenance),
                                        dedupe_scope=scope, authoring=author_draft,
                                        deadline_at=ep.deadline.when() if ep.deadline is not None else None,
                                        holding=lambda res: self._hold(ep, res))
@@ -500,6 +504,9 @@ class EpisodeRunner:
                     await self._settle(ep, _failed(loop.error), detail=describe(loop.error))
                     return
                 report.tools = loop.calls
+                if loop.provenance:
+                    # Un outil peut avoir retrouvé une source absente de la composition initiale.
+                    protect(tuple(loop.provenance))
                 if loop.stop == "refusal":
                     # un classifieur du fournisseur a arrêté la réponse (cyber, bio…) : une panne, dite avec sa
                     # catégorie — jamais un silence choisi, que l'arbitre et les hésitations liraient comme une

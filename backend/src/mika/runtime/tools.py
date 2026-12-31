@@ -128,6 +128,8 @@ class ToolContext:
     #: écrit dans sa vie les attend (``in_turn``) ; seul, rien
     before: tuple[asyncio.Event, ...] = ()
     _emitted: int = 0
+    #: Sources déjà présentées dans le contexte ou par les tours d'outils précédents.
+    shown_sources: tuple[str, ...] = ()
 
     @property
     def state(self) -> Any:
