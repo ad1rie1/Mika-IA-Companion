@@ -405,7 +405,7 @@ async def report_run(args: ReportArgs, ctx: Any) -> Any:
         read_about=inherited_for(p, o), need=Content.of(need, level=level) if need else None)
     if o is not None and not closed and o.kind == c.ONCE and (proven or args.verdict == c.BLOCKED):
         try:
-            await ctx.emit(report, closing(ctx, p, o, c.DONE if proven else c.BLOCKED, summary, args.notable),
+            await ctx.emit(report, closing(ctx, p, o, c.DONE if proven else c.BLOCKED, summary, args.notable, sha),
                            *extra, guard=still_open(p.id, o.id))
         except Superseded:  # l'objectif a changé entre-temps : le compte rendu reste, la clôture non
             if ctx.mind.frame().get(c.OBJECTIVE_STATUS((p.id, o.id))) == c.OPEN:
@@ -456,13 +456,15 @@ async def report_run(args: ReportArgs, ctx: Any) -> Any:
     return phrase("projects.tools.report.continue", kept=kept, pushed=pushed, asked=asked)
 
 
-def closing(ctx: Any, p: Project, o: Objective, status: str, result: str, notable: float) -> Draft[Any]:
+def closing(ctx: Any, p: Project, o: Objective, status: str, result: str, notable: float,
+            commit: str = "") -> Draft[Any]:
     # ce qu'il en reste se dit au niveau du projet — et au moins à celui de ce qu'il a lu des autres (ADR 0257), et
     # du ticket dont il est né (ADR 0272)
     held = ticket_held(p, o)
     level = max(p.sensitivity, p.read_level, held.level if held is not None else 0)
     return c.OBJECTIVE_CLOSED.draft(
         project=p.id, objective=o.id, status=status, mode=p.mode, authority=p.authority,
+        trial_commit=(commit or o.commit) if p.local_trial else "",
         title=text_of(ctx, o.text_ref, level, phrase("projects.tools.report.forgotten")),
         result=Content.of(result, level=written_for(p, o)) if result else None, notable=notable if status == c.DONE
         else 0.0, owner=p.owner, about=p.about, read_about=inherited_for(p, o), sensitivity=level)

@@ -41,6 +41,9 @@ atelier git par projet. Cette fiche est l'entrée ; chaque sous-sujet a la sienn
 - Dans un pas, l'ouverture et l'archivage vérifient la même exploration au moment d'écrire. Elle doit
   encore être active, disposer du lot de projets, sans projet issu d'elle ni filiation impossible à transmettre.
   Les personnes concernées, y compris le titulaire du but, restent protégées (ADR 0427).
+- Lors d’un essai personnel local, la clôture indique le dernier commit de l’objectif, s’il existe.
+  Le bilan privé vérifie le cadre et cette version avant de relire les fichiers du projet (ADR 0440).
+  Une clôture ancienne sans version permet encore de relire le compte rendu.
 - Archivé, un projet se supprime (ADR 0341, `faculties/projects/deletion.py`) : `projects.deleted` le sort de l'état
   et en détache les autres (`faculty.detached`). Ses projections retirent ses lignes en lisant le même événement.
   L'action déclare ce qu'efface son ajout (`Done.erase`), et un effet efface son atelier sur disque.

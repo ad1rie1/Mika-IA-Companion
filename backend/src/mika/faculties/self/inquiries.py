@@ -63,7 +63,8 @@ def current(view: Any, q: c.Inquiry) -> bool:
     if q.project_trial and q.project:
         if result := q.outcome:
             proof = view.get(projects_c.TRIAL_RESULT((q.project, result.objective)))
-            if proof != (goal_target(q.goal), result.status, result.result):
+            if (proof[:3] != (goal_target(q.goal), result.status, result.result)
+                    or result.commit and proof[3:] != (result.commit,)):
                 return False
         elif view.get(projects_c.STATUS(q.project)) == projects_c.ARCHIVED:
             return False
@@ -211,6 +212,6 @@ def concluded(s: SelfState, e, cx) -> SelfState:
         q = a.inquiry
         if (q and q.project_trial and q.project == d.project and 0 < q.project < e.seq
                 and not q.reviewing and a.active(e.at) and e.at < q.until):
-            result = c.ProjectOutcome(d.objective, e.seq, d.status, d.result.ref)
+            result = c.ProjectOutcome(d.objective, e.seq, d.status, d.result.ref, d.trial_commit)
             return _update(s, a, replace(q, outcome=result))
     return s

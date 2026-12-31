@@ -29,6 +29,8 @@ from tests.unit.test_projects import llm_call
 EXPECT = "J’aimerais savoir si la trace d’une ombre me parle davantage que des chiffres."
 QUOTE = "le tracé change avec la saison"
 SUMMARY = f"Dans ma maquette, {QUOTE}."
+FILE_QUOTE = "Le jour gagne deux heures"
+MEMORY = "Le matin sentait la brioche."
 OBSTACLE = "je manque de mesures locales"
 ASSESSMENT = "Je préfère regarder les variations plutôt que chercher une heure exacte."
 REVISED = "Décrire le mouvement de la lumière plutôt que mesurer le temps."
@@ -36,12 +38,14 @@ NEXT = "Et si je suivais le mouvement au lieu d’en figer le dessin ?"
 
 
 @pytest.mark.parametrize("case", ["done", "offline", "proposed", "retry", "blocked", "drop", "declined", "decline_now", "forged", "withdraw", "cancel",
-                                  "mixed", "revise", "wrong", "superseded", "archive", "extra"])
+                                  "mixed", "revise", "wrong", "superseded", "archive", "extra",
+                                  "file", "missing", "changed", "copied", "memory_copy", "memory_quote", "duplicate"])
 def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, case):
     who, moments, outside, inside = "user_1", [], [], []
     proposal = "Comparer deux tracés simulés et mesurer leur écart"
     busy, release = asyncio.Event(), asyncio.Event()
-    port = Library()
+    port, atelier = Library(), Atelier()
+    content = "Hiver    *\nÉté  *\n" + (QUOTE if case == "duplicate" else FILE_QUOTE) + ".\n"
 
     async def answer(req):
         if req.role in ("step", "project"):
@@ -62,7 +66,11 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             if case == "blocked":
                 return llm_call(req, ("report_run", dict(verdict="blocked", summary=f"Pour ce dessin, {OBSTACLE}.")))
             if not tools:
-                return llm_call(req, ("ws_write", dict(path="trace.txt", content="Hiver    *\nÉté  *\n")))
+                return llm_call(req, ("ws_write", dict(path="trace.txt", content=content)))
+            if case == "missing":
+                async def unavailable(*args):
+                    raise FileNotFoundError
+                atelier.ref_tree = unavailable
             return llm_call(req, ("report_run", dict(verdict="done", summary=SUMMARY)))
         if req.role != "narrative" or not req.tools or not moments:
             return LLMResponse("[SILENCE]")
@@ -83,7 +91,14 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
                 busy.set()
                 await release.wait()
             excerpt = OBSTACLE if case == "blocked" else "un faux passage" if case == "forged" else QUOTE
-            return response(name, dict(extrait=excerpt, impression="", bilan=ASSESSMENT,
+            if case == "changed":
+                atelier.snapshots.clear()
+            if case == "memory_quote":
+                excerpt = MEMORY
+            if case == "file":
+                excerpt = FILE_QUOTE
+            impression = {"copied": FILE_QUOTE, "memory_copy": "Le matin sentait"}.get(case, "")
+            return response(name, dict(extrait=excerpt, impression=impression, bilan=ASSESSMENT,
                                        suite=NEXT if case in ("done", "offline", "proposed", "retry") else "", abandonner=case == "drop"))
         if ASSESSMENT in prompt:
             if case in ("revise", "wrong"):
@@ -97,7 +112,7 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
         return response(name, dict(recit="Je cherche encore.", aspiration=idea(moments[0], question=QUESTION)))
 
     kernel, clock, _, _ = build(tmp_path, answer, start=at_paris(2026, 10, 6, 10),
-                                 ports={"workshop": Atelier()} if case == "offline" else {"mcp": port, "workshop": Atelier()})
+                                 ports={"workshop": atelier} if case == "offline" else {"mcp": port, "workshop": atelier})
     mind = kernel.mind
 
     async def scenario():
@@ -107,7 +122,7 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             await kernel.set_params("identity", IdentityParams(owners=(who,)))
             await kernel.set_params("self", SelfParams(narrative_min_souvenirs=1, narrative_every_us=HOUR,
                                                         experiment_budget=2 if case == "retry" else 1))
-            lived = mc.REMEMBERED.draft(text=Content.of("Le matin sentait la brioche."), sensitivity=2,
+            lived = mc.REMEMBERED.draft(text=Content.of(MEMORY), sensitivity=2,
                                         importance=0.8, heard_by=(who,), about=(who,), told_by=(who,))
             moments.extend((await mind.append([lived], emitter="memory", correlation="vécu", origin=Origin.GENESIS)).seqs)
             if case == "mixed":
@@ -138,7 +153,7 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             opened, = [e for e in journal if e.type == gc.GOAL_OPENED and e.data.project_trial]
             assert not opened.data.details and not opened.data.reading_only
             assert opened.data.bundles == ("goals", "projects") and not opened.data.musing
-            assert not port.calls and all(t not in repr(outside) for t in (AIM, SKETCH, QUESTION, EXPECT, ASSESSMENT))
+            assert not port.calls and all(t not in repr(outside) for t in (AIM, SKETCH, QUESTION, EXPECT, ASSESSMENT, MEMORY))
             assert all(not {"remember", "rss_read", "mcp_web_search", "mcp_web_read"} & {t.name for t in req.tools}
                        for req in outside)
             steps = [req for req in outside if req.role == "step"]
@@ -166,12 +181,24 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             assert closed.data.status == (pc.BLOCKED if case == "blocked" else pc.DONE)
             shown, = [p for n, p in inside if n == "review_project"]
             assert EXPECT in shown and (OBSTACLE if case == "blocked" else QUOTE) in shown
-            if case in ("forged", "withdraw", "archive", "superseded"):
+            assert MEMORY in shown and bool(closed.data.trial_commit) == (case != "blocked")
+            if case in ("proposed", "retry"):
+                assert proposal in shown
+            has_file = case not in ("blocked", "missing")
+            assert ("Hiver" in shown) == has_file
+            if case in ("forged", "withdraw", "archive", "superseded", "memory_quote", "duplicate", "changed", "copied", "memory_copy"):
                 assert not reviews
                 return
             reviewed, = reviews
             d = reviewed.data
             assert (d.aspiration, d.inquiry, d.goal, d.project) == (a.id, a.inquiry.id, opened.seq, project.seq)
+            assert d.memories_seen == a.anchors and d.files_seen == int(has_file)
+            assert d.artifact == int(case == "file")
+            if d.artifact:
+                assert content[slice(*d.passage)] == FILE_QUOTE
+                assert FILE_QUOTE not in repr(d)
+            else:
+                assert closed.data.result.text[slice(*d.passage)] == (OBSTACLE if case == "blocked" else QUOTE)
             assert d.closing == closed.seq and d.objective == closed.data.objective
             assert d.status == closed.data.status and d.author == a.inquiry.voice and d.assessment.text == ASSESSMENT
             saved = mind.frame().state("self").inner
@@ -183,7 +210,8 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             latest, = saved.aspirations
             assert not latest.inquiry and latest.attempts == (2 if case == "retry" else 1) and not latest.pending_review
             assert isinstance(latest.comparison, c.ProjectExperience) and latest.comparison.project == project.seq
-            assert latest.paused == (case in ("blocked", "revise", "wrong"))
+            assert latest.comparison.artifact == d.artifact
+            assert latest.paused == (case in ("blocked", "revise", "wrong", "missing", "file"))
             assert latest.expires_at == a.expires_at and latest.anchors == a.anchors
             if case == "revise":
                 assert latest.previous[0] == a.id and latest.aim.project_review == reviewed.seq

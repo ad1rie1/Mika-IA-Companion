@@ -160,12 +160,13 @@ une reprise. Le moteur fournit l’original exact. Un second appel compare les d
 Mika peut préférer l’ancien, garder le nouveau ou libérer son choix. Les écrits restent privés.
 La comparaison ne prouve ni leur valeur ni leur réception.
 
-Quand un intérêt apporte un article ou une page admissible, le même premier appel peut choisir une
-relecture locale et formuler une attente. Seuls les titres sont proposés, à tour de rôle entre
-les intérêts disponibles, en commençant par leurs lectures les plus récentes. Le second appel confronte
-l’attente à l’extrait déjà conservé. Un passage unique vérifiable étaye le constat. L’impression rejoint
-le récit intime, l’attente et l’extrait restent dans l’atelier. Le parcours des intérêts garde les lectures
-d’origine. La relecture ne renforce pas le goût et ne sollicite aucun service de recherche.
+Mika peut choisir une lecture locale parmi les titres proposés à tour de rôle par intérêt, les plus
+récents d’abord. Elle confronte son attente à l’extrait conservé et cite un passage unique vérifiable.
+Seule l’impression rejoint le récit. Cette relecture laisse le goût et le parcours des intérêts intacts.
+
+Pour un projet local (ADR 0437, 0438, 0440), elle relit en privé ses souvenirs à l’origine du fil,
+sa proposition éventuelle, son attente, le compte rendu et des extraits du dépôt à la clôture.
+Seul le rapport ou un fichier peut étayer son bilan. Le projet ignore les motifs et les souvenirs.
 
 Dans `faculties/self/inquiries.py`, une aspiration peut aussi attendre une lecture nouvelle (ADR 0429).
 Mika désigne un sujet du tirage ordinaire et choisit combien de temps attendre. L’attente reste liée
@@ -182,7 +183,7 @@ question sur son budget restant (ADR 0439). Ce motif peut exister dès la naissa
 Le second appel distingue ce que Mika retire de l’essai et ce qui motive son choix (ADR 0430).
 Une limite observée peut suffire à changer de question ou à s’arrêter sans conclure. Avant le choix de
 l’essai suivant, elle retrouve les questions, méthodes, impressions éventuelles et bilans récents de ce fil.
-La reprise conserve ces éléments. Une proposition de projet suit les précautions de l’ADR 0438.
+La reprise conserve ces éléments.
 
 Les bilans et impressions peuvent alimenter le récit intime sans attendre de nouveau message. Plusieurs
 essais peuvent avoir eu lieu entre deux récits. Seuls ceux présentés comptent comme relus.

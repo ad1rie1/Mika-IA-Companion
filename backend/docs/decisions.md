@@ -187,6 +187,7 @@
 - 0437 — Réviser le cap
 - 0438 — Continuité
 - 0439 — Maturation des aspirations
+- 0440 — Relire son propre travail
 
 ## Buts et projets
 

@@ -15,7 +15,7 @@ from mika.contracts import memory as memory_c
 from mika.contracts import projects as projects_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
-from mika.faculties.self import inquiries, writings
+from mika.faculties.self import inquiries, project_review, writings
 from mika.faculties.self.aspirations import Workshop, private
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.inner import keeper_of, personal_sources, recovered_personal
@@ -132,10 +132,12 @@ def compared(s: SelfState, e, cx) -> SelfState:
                 or e.at >= q.until or d.author != q.voice or d.inquiry != q.id or d.goal != q.goal
                 or d.project != q.project or d.objective != q.outcome.objective or d.closing != q.outcome.closing
                 or d.status != q.outcome.status or not (a.id < q.id < d.goal < d.project < d.closing < d.attempt)
+                or d.artifact > d.files_seen or (d.files_seen and not (q.outcome.commit and d.memories_seen))
+                or (d.memories_seen and d.memories_seen != project_review.anchors(a))
                 or not 0 <= d.passage[0] <= d.passage[1] - MIN_QUOTE <= EXCERPT - MIN_QUOTE):
             return s
         result = c.ProjectExperience(e.seq, q.expectation, a.test_question, finding, assessment, a.id, q.goal,
-                                     q.project, d.objective, d.closing, d.status)
+                                     q.project, d.objective, d.closing, d.status, artifact=d.artifact)
     elif isinstance(d, c.Studied):
         if not (0 < d.reading < d.attempt and 0 <= d.passage[0] < d.passage[1] <= EXCERPT
                 and d.document not in a.known_documents):
@@ -250,25 +252,61 @@ def locate(review: ReadingReview, expectation: str, pieces: list[str], shown: li
     return i, span
 
 
-async def review_project(ctx: Any, lines: list[str], q: c.Inquiry, expectation: str, summary: str) -> Checked | None:
+async def review_project(ctx: Any, lines: list[str], a: c.AspirationRef, q: c.Inquiry, texts: dict[str, str],
+                         current: Callable[[Any], bool]) -> Checked | None:
     result = q.outcome
-    if not result or not summary:
+    if not result:
         return None
-    piece = summary[:EXCERPT]
-    shown = cited(piece, EXCERPT, note=False)
+    port, store = ctx.ports.get("workshop"), ctx.ports["store"]
+    keeper = keeper_of(ctx.frame)
+    anchors = project_review.anchors(a)
+    expectation = texts[q.expectation]
+
+    async def sources() -> list[str] | None:
+        view = await ctx.refresh()
+        if not current(view) or store.content(tuple(texts)) != texts:
+            return None
+        known = recovered_personal(set(anchors), (), keeper, store)
+        if not personal_sources(a.anchors, a.lineage, keeper, known, store, view):
+            return None
+        by_id = {k.id: k.text for k in known}
+        return [by_id[i] for i in anchors] if all(by_id.get(i) for i in anchors) else None
+
+    files = await project_review.pieces(port, q.project, result.commit)
+    memories = await sources()
+    if not memories:
+        return None
+    lines.extend((phrase("self.experiment.testimony"), UNTRUSTED_NOTE))
+    lines.extend(cited(text, 480, note=False) for text in memories)
+    if q.objective:
+        lines.extend((phrase("self.experiment.planned"), cited(texts[q.objective], 480)))
+    pieces = [texts[result.result][:EXCERPT], *(f.text for f in files)]
+    shown = [cited(piece, EXCERPT, note=False) for piece in pieces]
     verdict = phrase("self.experiment.completed") if result.status == projects_c.DONE else phrase("self.experiment.blocked")
     lines.extend((phrase("self.experiment.expected", text=quoted(neutral(expectation))),
-                  verdict, UNTRUSTED_NOTE, shown))
+                  verdict, UNTRUSTED_NOTE, shown[0]))
+    for i, excerpt in enumerate(shown[1:], 1):
+        lines.extend((phrase("self.experiment.artifact", number=i), UNTRUSTED_NOTE, excerpt))
     answer = await write(ctx, ReadingReview, "review_project", phrase("self.experiment.project_purpose"),
                          phrase("self.experiment.review_project") + "\n" + phrase("self.experiment.weigh"), lines)
     if not answer:
         return None
     review, voice = answer
-    located = locate(review, expectation, [piece], [shown])
-    if not located:
+    located = locate(review, expectation, pieces, shown)
+    if not located or any(review.extrait.strip() in text for text in memories):
+        return None
+    protected = Workshop(sketches=[*memories, *(line for f in files for line in f.text.splitlines()
+                                                 if len(line.strip()) >= MIN_QUOTE)])
+    if any(protected.copied(t) or (t.strip() and any(t.strip() in raw for raw in memories))
+           for t in (review.impression, review.bilan, review.suite)):
+        return None
+    if memories != await sources():
+        return None
+    if files and files != await project_review.pieces(port, q.project, result.commit):
         return None
     return review, voice, dict(inquiry=q.id, goal=q.goal, project=q.project, objective=result.objective,
-                               closing=result.closing, status=result.status, passage=located[1])
+                               closing=result.closing, status=result.status, passage=located[1],
+                               artifact=located[0], files_seen=len(files), memories_seen=anchors)
 
 
 async def compare(ctx: Any, lines: list[str], plan: Pair, names: list[str], texts: dict[str, str],
@@ -482,6 +520,8 @@ class Experiment:
         refs = a.private_refs()
         if resume and resume.outcome:
             refs = (*refs, resume.outcome.result)
+            if resume.objective:
+                refs = (*refs, resume.objective)
         texts = store.content(refs)
         if not all(texts.get(r) for r in refs):
             return
@@ -565,7 +605,7 @@ class Experiment:
 
         if resume and resume.outcome:
             author = resume.voice
-            checked = await review_project(ctx, context(), resume, texts[resume.expectation], texts[resume.outcome.result])
+            checked = await review_project(ctx, context(), a, resume, texts, current)
             result = c.PROJECT_REVIEWED
         elif resume:
             author = resume.voice

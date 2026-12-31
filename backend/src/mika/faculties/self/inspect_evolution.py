@@ -47,9 +47,10 @@ def _stage(a: c.AspirationRef, frame: Frame, budget: int) -> tuple[Badge, str, W
 
 def _method(result: c.Comparison | c.Study | c.ProjectExperience) -> Badge:
     if isinstance(result, c.ProjectExperience):
+        source = f" · fichier nº {result.artifact}" if result.artifact else ""
         if result.status == projects_c.BLOCKED:
-            return Badge("Objectif bloqué", "warn", "project")
-        return Badge("Objectif réalisé", "ok", "project")
+            return Badge("Objectif bloqué" + source, "warn", "project")
+        return Badge("Objectif réalisé" + source, "ok", "project")
     if isinstance(result, c.Study):
         return Badge("Exploration" if result.searched else "Relecture", "info", "study")
     if result.version > 1:

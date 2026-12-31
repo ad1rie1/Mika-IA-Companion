@@ -264,8 +264,8 @@ def test_a_secret_replacement_hides_the_former_words_in_both_views(world):  # no
     assert "Mes mots confidentiels." not in whole and "Mon autre secret." not in whole
 
 
-@pytest.mark.parametrize("proven", [False, True])
-def test_one_trial_links_only_its_own_project_and_verified_outcome(world, proven):  # noqa: F811
+@pytest.mark.parametrize("case", ["unproven", "legacy", "file", "mismatch"])
+def test_one_trial_links_only_its_own_project_and_verified_outcome(world, case):  # noqa: F811
     client, live, _ = world
     kernel = live.kernel
     frame = kernel.mind.frame
@@ -290,19 +290,22 @@ def test_one_trial_links_only_its_own_project_and_verified_outcome(world, proven
         page = drawn(client, PAGE)
         assert "En projet" in page and f"Voir le projet nº {second}" in page and f"Voir le projet nº {first}" not in page
         result = Content.of("Le soleil est visible au seuil.", level=2)
+        proven = case != "unproven"
+        commit = "a" * 40 if proven else ""
+        version = "b" * 40 if case == "mismatch" else commit if case == "file" else ""
         for pid in (first, second):
             append(client, kernel, [OBJECTIVE_ADDED.draft(project=pid, objective=1, text=title, author="self")], "projects")
             _, closing = append(client, kernel, [
                 pc.RUN_REPORTED.draft(project=pid, objective=1, verdict=pc.DONE, summary=result,
-                                      proven=proven, proof="commit" if proven else ""),
+                                      proven=proven, proof="commit" if proven else "", commit=commit),
                 pc.OBJECTIVE_CLOSED.draft(project=pid, objective=1, status=pc.DONE, title=title, result=result,
-                                          authority=pc.SELF, sensitivity=0)], "projects").seqs
+                                          authority=pc.SELF, sensitivity=0, trial_commit=version)], "projects").seqs
             current, = frame().get(c.ASPIRATIONS_FOR("alice"))
             if pid == first:
                 assert not current.inquiry.outcome
         assert current.inquiry.outcome.closing == closing
         assert bool(frame().get(pc.TRIAL_RESULT((second, 1)))) == proven
-        if not proven:
+        if not proven or case == "mismatch":
             assert "Le résultat du projet attend son bilan" not in drawn(client, PAGE)
             return
         assert "Le résultat du projet attend son bilan" in drawn(client, PAGE)
@@ -311,7 +314,8 @@ def test_one_trial_links_only_its_own_project_and_verified_outcome(world, proven
         seq, = append(client, kernel, [c.PROJECT_REVIEWED.draft(
             aspiration=a.id, question_ref=a.question, attempt=review, author=VOICE, voice=VOICE, about=a.about,
             inquiry=inquiry, goal=goal, project=second, objective=1, closing=closing, status=pc.DONE,
-            passage=(0, 20), assessment=Content.of(FINDING))], "self").seqs
+            passage=(0, 20), assessment=Content.of(FINDING), artifact=int(case == "file"),
+            files_seen=int(case == "file"), memories_seen=ids if case == "file" else ())], "self").seqs
         append(client, kernel, [c.INNER_NARRATED.draft(
             text=Content.of(STORY), keeper="alice", about=a.about, sources=ids, lineage=a.lineage, voice=VOICE,
             aspiration=c.Aspiration(day=1, days=30, sources=ids, revisits=a.id, project_review=seq),
@@ -319,6 +323,7 @@ def test_one_trial_links_only_its_own_project_and_verified_outcome(world, proven
         page = drawn(client, PAGE)
         assert "Cap revu après un projet" in page and f' href="#essai-{seq}"' in page
         assert "Objectif réalisé" in page and FINDING in page and f"Voir le projet nº {second}" in page
+        assert ("Objectif réalisé · fichier nº 1" in page) == (case == "file")
         assert SECRET not in page and result.text not in page
         append(client, kernel, [mc.RETRACTED.draft(item=ids[0])], "memory")
         page = drawn(client, PAGE)

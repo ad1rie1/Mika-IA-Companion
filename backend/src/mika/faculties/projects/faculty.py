@@ -3136,7 +3136,7 @@ def _trial_result(s: ProjectsState, cx, key: tuple) -> tuple[str, ...]:
             or not o.result_ref or not o.reports or o.reports[-1][:2] != (o.closed_at, o.status)
             or (o.status == c.DONE and not o.evidence)):
         return ()
-    return p.source, o.status, o.result_ref
+    return p.source, o.status, o.result_ref, o.commit
 
 
 @PROJECTS.fact(c.WAKE_AIM)

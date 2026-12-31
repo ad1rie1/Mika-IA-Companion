@@ -251,7 +251,11 @@ class Atelier:
             return None
         if path not in files:
             raise FileNotFoundError(path)
-        return Blob(path, sha=await self.head(project), size=len(files[path].encode()), text=files[path])
+        sha = await self.head(project) if ref in ("", "main") else self._known(project, ref)
+        size = len(files[path].encode())
+        if size > limit:
+            return Blob(path, sha=sha, size=size, too_big=True)
+        return Blob(path, sha=sha, size=size, text=files[path])
 
     async def change(self, project: int, sha: str) -> Change | None:
         sha = self._known(project, sha)

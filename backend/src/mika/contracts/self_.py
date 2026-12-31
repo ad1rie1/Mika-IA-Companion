@@ -407,6 +407,9 @@ class Studied(ExperimentResult):
     passage: tuple[int, int]
 
 
+PROJECT_FILES = 3  # extraits de fichiers au plus par bilan
+
+
 class ProjectReviewed(ExperimentResult):
     """Le bilan personnel d'un seul objectif ponctuel, sans recopier son compte rendu."""
 
@@ -417,6 +420,9 @@ class ProjectReviewed(ExperimentResult):
     closing: int
     status: str
     passage: tuple[int, int]
+    artifact: int = Field(default=0, ge=0, le=PROJECT_FILES)  # 0 pour le compte rendu, sinon le fichier présenté
+    files_seen: int = Field(default=0, ge=0, le=PROJECT_FILES)
+    memories_seen: tuple[int, ...] = ()
 
 
 class Reconsidered(Payload):
@@ -681,6 +687,7 @@ class ProjectOutcome:
     closing: int
     status: str
     result: str
+    commit: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -698,6 +705,7 @@ class ProjectExperience:
     status: str
     pending: bool = True
     matured_at: int = 0
+    artifact: int = 0
 
     def private_refs(self) -> tuple[str, ...]:
         return tuple(r for r in (self.expectation, self.question, self.finding, self.assessment) if r)
