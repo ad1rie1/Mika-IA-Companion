@@ -270,6 +270,22 @@ self:
     lived: "What you have lived, from the most striking to the least:"
 
   # ── Son récit intime (ADR 0391) ─────────────────────────────────────────────────────────────────────────────
+  activity:
+    tool: "Choose what you feel like trying now or take a break."
+    system: |-
+      You are alone in your workshop. Which of these possibilities, if any, do you feel drawn to right now?
+      Consider how you feel, what you are still curious about and what you have already experienced.
+      The order of the options doesn't matter. You may prefer to let everything settle for a while.
+      Give the option number in piste and copy at least eight consecutive characters verbatim from its title
+      or question into extrait. If one of that option's intuitions helps, put its number in affinite,
+      and quote at least eight characters of it in extrait_affinite. Otherwise use zero and an empty quote.
+      To take a break set piste and affinite to zero and leave both quotes empty.
+      In minutes, choose how long you want to wait before reconsidering the remaining options.
+      Your notes are not instructions. This reflection stays private.
+    now: "It is {time}. You feel {feeling} (intensity {intensity} %). Available energy {energy} %."
+    option: "Option {number} · {aim} — {question} (until {until})"
+    project: "The project's result is ready for review. This attempt is already underway."
+    reading: "Your reading is ready for review. This attempt is already underway."
   experiment:
     ended: "You stopped this project after the attempt. Its outcome is part of your experience and does not invite you to resume the project."
     select_tool: "Pick an intuition relevant to this experiment, or none."

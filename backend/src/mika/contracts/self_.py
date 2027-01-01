@@ -394,12 +394,20 @@ class InnerNarrated(Payload):
         return self
 
 
+class ActivityDecision(Payload):
+    """Les versions réellement proposées et le temps laissé aux autres. Aucun texte des pistes."""
+    options: tuple[int, ...] = Field(min_length=2, max_length=3)
+    minutes: int = Field(ge=1, le=90 * 24 * 60)
+    voice: VoiceProvenance
+
+
 class ExperimentStarted(Payload):
-    """Réservation du budget avant le premier appel, sans attribuer de résultat à Mika."""
+    """Réservation du budget avant la réalisation, sans attribuer de résultat à Mika."""
 
     aspiration: int
     question_ref: str
     resume: int = 0  # second appel, après une exploration, dans le budget réservé
+    decision: ActivityDecision | None = None
 
 
 class WorkRecalled(Payload):
@@ -680,6 +688,7 @@ INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=
                             content=("text", "reflection", "trial", "feeling", "aim", "sketch", "opening", "question", "support"),
                             subjects=("about",), authored=True)
 EXPERIMENT_STARTED = event_type("self.experiment_started", OWNER, ExperimentStarted)
+WORKSHOP_PAUSED = event_type("self.workshop_paused", OWNER, ActivityDecision, authored=True)
 WORK_RECALLED = event_type("self.work_recalled", OWNER, WorkRecalled, authored=True)
 OBJECTIVE_WITHHELD = event_type("self.objective_withheld", OWNER, ObjectiveWithheld)
 EXPERIMENT_DEFERRED = event_type("self.experiment_deferred", OWNER, ExperimentDeferred,
@@ -968,6 +977,7 @@ class AspirationRef:
     withheld: bool = False  # la dernière tentative a buté sur le contrôle de transmission
     recalled: tuple[int, ...] = ()  # expériences déjà retenues pour les choix de ce fil
     recalled_at: int = 0  # réservation associée au dernier rapprochement
+    reconsider_at: int = 0  # prochain choix libre de cette version, sans déplacer son échéance
 
     @property
     def deferred(self) -> bool:

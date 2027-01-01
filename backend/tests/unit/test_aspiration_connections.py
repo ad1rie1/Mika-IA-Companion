@@ -114,11 +114,13 @@ async def assessed():
     frame.now += 2 * DAY
     for seq, assessment in ((17, "Une odeur familière laisse deviner la vie de la rue."),
                             (20, "Deux tasses vides racontent une amitié mieux que les prénoms.")):
-        _, (result,) = await run(Experiment(), frame, db, state, pair=PAIR, review=REVIEW | dict(bilan=assessment), seq=seq)
+        _, (result,) = await run(Experiment(), frame, db, state, pair=PAIR, review=REVIEW | dict(bilan=assessment),
+                                 seq=seq, activity=14 if seq == 17 else 16)
         state = apply(state, db, frame, result, seq=seq + 1)
         frame.works = state.inner.aspirations
         if seq == 17:
             state, _ = await tell(frame, db, state, 19)
+            frame.now += HOUR
             frame.works = state.inner.aspirations
     return frame, db, state
 
@@ -319,9 +321,11 @@ async def test_two_readings_of_the_same_passage_must_contribute_different_assess
     frame.now += 2 * DAY
     for seq in (17, 19):
         review = RESULT if not distinct or seq == 17 else RESULT | dict(bilan="Le vide réveille un souvenir précis.")
-        _, (result,) = await run(Experiment(), frame, db, state, pair=PLAN, review=review, seq=seq)
+        _, (result,) = await run(Experiment(), frame, db, state, pair=PLAN, review=review, seq=seq,
+                                 activity=14 if seq == 17 else 16)
         state = apply(state, db, frame, result, seq=seq + 1)
         frame.works = state.inner.aspirations
+        frame.now += HOUR
     proposal = LINK | dict(souvenirs=[], question="")
     updated, prompt = await tell(frame, db, state, 21, aspiration=proposal)
     assert "même document" in prompt

@@ -300,6 +300,9 @@ class PersonaSimLLM:
         if req.role == "murmur":
             return self._out(req, "Hmm… tiens, et si j'écrivais un petit mot ?")
         if req.role == "narrative":
+            if req.tools and req.tools[0].name == "choose_activity":
+                pause = {"piste": 0, "extrait": "", "affinite": 0, "minutes": 60}
+                return self._call(req, ("choose_activity", pause))
             if req.tools and req.tools[0].name == "choose_affinity":
                 return self._call(req, ("choose_affinity", {"numero": 0, "extrait": ""}))
             if req.tools and req.tools[0].name == "revise_affinity":

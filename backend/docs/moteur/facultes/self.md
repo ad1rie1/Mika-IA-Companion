@@ -161,11 +161,12 @@ nourrie, l’intuition expire au plus tard à la première des deux échéances 
 
 ## Ses essais privés (ADR 0426 et 0428)
 
-Dans `experiments.py`, Mika choisit sa question et son délai. Elle peut écrire, dessiner ou calculer
-deux variantes et garder celle qu’elle préfère (ADR 0436, 0451). Elle retrouve son ébauche, les
-créations récentes et la version retenue. Un second appel compare les pièces. Pour un programme,
-`studio.py` produit les grilles ou les nombres. Le bilan doit citer une différence entre sorties.
-Les images PNG sont facultatives selon les capacités du modèle du récit. Programmes et pièces restent privés.
+Mika choisit sa question et son délai. Entre plusieurs essais ou bilans prêts, elle peut choisir
+ou faire une pause. Son délai pour les autres survit au redémarrage (`activities.py`, ADR 0459).
+Dans `experiments.py`, elle écrit, dessine ou calcule deux variantes et peut en garder une (ADR 0436, 0451).
+Elle retrouve ébauche, créations récentes et choix. Un second appel compare les pièces privées.
+Pour un programme, le bilan cite un écart entre les sorties de `studio.py` (grilles ou nombres).
+Les PNG dépendent du modèle du récit.
 
 Les lectures locales alternent les intérêts, titres récents d’abord. Mika compare son attente
 à un passage unique vérifié et privé. Ses goûts et intérêts restent intacts.

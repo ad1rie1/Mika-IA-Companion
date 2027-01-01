@@ -15,10 +15,18 @@ from mika.contracts import memory as memory_c
 from mika.contracts import projects as projects_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
-from mika.faculties.self import encounters, inquiries, project_review, recollection, studio, writings
+from mika.faculties.self import (
+    activities,
+    encounters,
+    inquiries,
+    project_review,
+    recollection,
+    studio,
+    writings,
+)
 from mika.faculties.self.aspirations import Workshop, bearings, excerpt_in, origin, private
 from mika.faculties.self.faculty import SELF, SelfState
-from mika.faculties.self.inner import affinity_text, keeper_of, personal_sources, recovered_personal
+from mika.faculties.self.inner import affinity_text, keeper_of, recovered_personal
 from mika.faculties.self.narrative import known_names
 from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
@@ -105,12 +113,25 @@ class ReadingReview(Outcome):
     extrait: str = Field(min_length=MIN_QUOTE, max_length=300, description=phrase("self.experiment.quote"))
 
 
+@SELF.reducer(c.WORKSHOP_PAUSED)
+def paused(s: SelfState, e, cx) -> SelfState:
+    works = activities.postpone(s.inner.aspirations, e.data, 0, e.at)
+    return replace(s, inner=replace(s.inner, aspirations=works)) if works else s
+
+
 @SELF.reducer(c.EXPERIMENT_STARTED)
 def started(s: SelfState, e, cx) -> SelfState:
     d, inner = e.data, s.inner
     a = next((v for v in inner.aspirations if v.id == d.aspiration), None)
     if not (a and not a.deferred and a.active(e.at) and a.test_question and a.test_question == d.question_ref):
         return s
+    works = inner.aspirations
+    if a.reconsider_at > e.at:
+        return s
+    if d.decision:
+        works = activities.postpone(works, d.decision, a.id, e.at)
+        if not works:
+            return s
     # Une panne ou un redémarrage coûte aussi une tentative. Aucun rattrapage en rafale.
     if d.resume:
         q = a.inquiry
@@ -121,7 +142,8 @@ def started(s: SelfState, e, cx) -> SelfState:
         reserved = replace(a, attempts=a.attempts + 1, attempt=e.seq, due=e.at + DAY, inquiry=None, withheld=False)
     else:
         return s
-    return replace(s, inner=replace(inner, aspirations=tuple(reserved if v == a else v for v in inner.aspirations)))
+    reserved = replace(reserved, reconsider_at=0)
+    return replace(s, inner=replace(inner, aspirations=tuple(reserved if v == a else v for v in works)))
 
 
 @SELF.reducer(c.EXPERIMENT_DEFERRED, c.OBJECTIVE_WITHHELD)
@@ -322,15 +344,6 @@ def locate(review: ReadingReview, expectation: str, pieces: list[str], shown: li
     return i, span
 
 
-def testimony(a: c.AspirationRef, keeper: str, store: Any, view: Any) -> list[str] | None:
-    anchors = project_review.anchors(a)
-    known = recovered_personal(set(anchors), (), keeper, store)
-    if not personal_sources(a.anchors, a.lineage, keeper, known, store, view):
-        return None
-    by_id = {k.id: k.text for k in known}
-    return [by_id[i] for i in anchors] if all(by_id.get(i) for i in anchors) else None
-
-
 def witnesses(a: c.AspirationRef, texts: dict[str, str], memories: list[str]) -> list[str]:
     """Un motif de reprise ou de rapprochement n’autorise pas à recopier les récits qui l’ont inspiré."""
     if not (a.earlier or a.recall_budget or a.inquiry and a.inquiry.outcome):
@@ -483,11 +496,6 @@ def experience_lines(a: c.AspirationRef, show: Callable[[str], str], options: tu
     return lines
 
 
-def waiting(a: c.AspirationRef, frame: Frame) -> c.Inquiry | None:
-    q = a.inquiry
-    return q if q and not q.reviewing and frame.now < q.until and inquiries.current(frame, q) else None
-
-
 async def choose(ctx: Any, lines: list[str], books: tuple[Book, ...],
                  topics: tuple[inquiries.Topic, ...], drafts: list[str]) -> tuple[Pair, VoiceProvenance] | None:
     instruction = phrase("self.experiment.choose") if books or topics else phrase("self.experiment.make")
@@ -624,10 +632,10 @@ class AffinityChoice(BaseModel):
     extrait: str = Field(max_length=360)
 
 
-async def select_affinity(ctx: Any, a: c.AspirationRef, topic: str) -> tuple[Affinity | None, str]:
-    inner, store = ctx.state.inner, ctx.ports["store"]
-    options = [(n, text) for n in inner.life.affinities if n.fits(a)
-               and (text := affinity_text(inner, inner.keeper, store, ctx.frame, n))]
+async def select_affinity(ctx: Any, a: c.AspirationRef, topic: str, *,
+                          options: tuple[tuple[Affinity, str], ...] | None = None) -> tuple[Affinity | None, str]:
+    if options is None:
+        options = activities.affinities(ctx.state.inner, a, ctx.ports["store"], ctx.frame)
     if len(options) == 1:
         return options[0]
     if options:
@@ -652,57 +660,77 @@ class Experiment:
         self.retry: dict[int, int] = {}
         self.rejected: dict[int, tuple[int, ...]] = {}
 
-    def pending(self, state: SelfState, frame: Frame) -> tuple[int, c.AspirationRef] | None:
+    def pending(self, state: SelfState, frame: Frame) -> list[tuple[int, c.AspirationRef]]:
         inner = state.inner
         if not inner.aspirations or inner.keeper != keeper_of(frame) or not available(frame):
-            return None
-        budget = frame.get(c.EXPERIMENT_BUDGET)
-        options = []
-        for a in inner.aspirations:
-            if a.deferred or not a.test_question or not a.active(frame.now) or not budget:
-                continue
-            q = waiting(a, frame)
-            limit = a.limit(budget)
-            if q and q.ready and a.attempts <= limit:
-                due = frame.now  # la deuxième moitié de l'essai est déjà payée
-            elif a.question and a.attempts < limit:
-                due = max(a.due, q.until) if q else a.due
-            else:
-                continue
-            options.append((max(due, self.retry.get(a.id, 0)), a))
-        return min(options, key=lambda pair: (pair[0], pair[1].id), default=None)
+            return []
+        return activities.schedule(inner.aspirations, frame, self.retry)
 
     def next_due(self, state: SelfState, frame: Frame, last_run: int | None) -> int | None:
-        pending = self.pending(state, frame)
-        return max(frame.now, pending[0]) if pending else None
+        return min((max(frame.now, due) for due, _ in self.pending(state, frame)), default=None)
 
     async def run(self, ctx: Any) -> None:
         frame, state, store = ctx.frame, ctx.state, ctx.ports.get("store")
-        pending = self.pending(state, frame)
-        if not pending or pending[0] > frame.now or store is None or ctx.llm is None:
+        ready = [a for due, a in self.pending(state, frame) if due <= frame.now]
+        if not ready or store is None or ctx.llm is None:
             return
-        _, a = pending
         self.retry = {v.id: self.retry[v.id] for v in state.inner.aspirations if v.id in self.retry}
-        self.retry[a.id] = frame.now + DAY
         keeper = state.inner.keeper
-        memories = testimony(a, keeper, store, frame)
-        if memories is None:
-            return
-        resume = waiting(a, frame)
-        refs = a.private_refs()
-        if resume and resume.outcome:
-            refs = (*refs, resume.outcome.result)
-            if resume.objective:
-                refs = (*refs, resume.objective)
-        texts = store.content(refs)
-        if not all(texts.get(r) for r in refs):
-            return
-
-        # refresh() avance la base de la garde. Un retrait depuis le départ doit néanmoins invalider l'essai.
         withdrawals = frame.get(memory_c.WITHDRAWAL_SEQ)
         budget = frame.get(c.EXPERIMENT_BUDGET)
-        topic = texts[a.ref] + "\n" + texts[a.test_question]
-        note, hint = (None, "") if resume else await select_affinity(ctx, a, topic)
+        options = []
+        for candidate in ready:
+            # Éviter les boucles en cas de pièce absente ou d’appel interrompu avant réservation.
+            self.retry[candidate.id] = frame.now + HOUR
+            if option := activities.prepare(candidate, state.inner, store, frame):
+                options.append(option)
+        if not options:
+            return
+        decision = None
+        note, hint = None, ""
+        if len(options) == 1:
+            selected = options[0]
+            if not selected.resume:
+                note, hint = await select_affinity(ctx, selected.work, selected.topic, options=selected.hints)
+        else:
+            # La mise en concurrence ne réserve rien. Un refus technique ne choisit pas à sa place.
+            active = frame.get(c.ASPIRATIONS_FOR(keeper))
+            offered = tuple(o.work.id for o in options)
+
+            def unchanged(view):
+                return (available(view) and keeper_of(view) == keeper
+                        and view.get(memory_c.WITHDRAWAL_SEQ) == withdrawals
+                        and view.get(c.EXPERIMENT_BUDGET) == budget
+                        and view.get(c.ASPIRATIONS_FOR(keeper)) == active
+                        and all(o.work.active(view.now) and activities.waiting(o.work, view) == o.resume
+                                for o in options))
+
+            response = await write(ctx, activities.Choice, "choose_activity", phrase("self.activity.tool"),
+                                   phrase("self.activity.system"), activities.menu(options, frame), optional=True)
+            if not response or not response[0].valid(options):
+                return
+            view = await ctx.refresh()
+            if not unchanged(view) or any(activities.prepare(o.work, ctx.state.inner, store, view) != o for o in options):
+                return
+            choice, voice = response
+            decision = c.ActivityDecision(options=offered, minutes=choice.minutes, voice=voice)
+            if not choice.piste:
+                try:
+                    draft = c.WORKSHOP_PAUSED.draft(**decision.model_dump())
+                    await ctx.emit(draft, guard=Guard("temps de réflexion", reads=(memory_c.WITHDRAWAL_SEQ,),
+                                                      predicate=unchanged))
+                except Superseded:
+                    return
+                for i in offered:
+                    self.retry.pop(i, None)
+                return
+            selected = options[choice.piste - 1]
+            if choice.affinite:
+                note, hint = selected.hints[choice.affinite - 1]
+
+        a, resume, texts, memories = selected.work, selected.resume, selected.texts, selected.memories
+        refs = tuple(texts)
+        topic = selected.topic
         affinity_seen = note.revision if note else 0
         book: Book | None = None
         past: Result | None = None
@@ -710,8 +738,8 @@ class Experiment:
 
         def current(view):
             # Une arrivée à raconter plus tard ne modifie pas l'essai déjà lancé.
-            unchanged = any(replace(v, moment=a.moment) == a for v in view.get(c.ASPIRATIONS_FOR(keeper)))
-            return (available(view) and keeper_of(view) == keeper and unchanged
+            same = any(replace(v, moment=a.moment) == a for v in view.get(c.ASPIRATIONS_FOR(keeper)))
+            return (available(view) and keeper_of(view) == keeper and same
                     and view.get(memory_c.WITHDRAWAL_SEQ) == withdrawals
                     and view.get(c.EXPERIMENT_BUDGET) == budget
                     and (not note or (note.revision, note.consulted) in view.get(c.AFFINITIES_AVAILABLE)
@@ -723,13 +751,17 @@ class Experiment:
 
         try:
             draft = c.EXPERIMENT_STARTED.draft(aspiration=a.id, question_ref=a.test_question,
-                                               resume=resume.id if resume else 0)
+                                               resume=resume.id if resume else 0, decision=decision)
             commit = await ctx.emit(draft, guard=Guard("question privée", reads=(memory_c.WITHDRAWAL_SEQ,),
-                                                       predicate=current))
+                                                       predicate=lambda v: current(v) and (not decision or unchanged(v))))
         except Superseded:
             return
+        if decision:
+            for i in decision.options:
+                self.retry.pop(i, None)
+        self.retry[a.id] = frame.now + DAY
         reserved = next((v for v in ctx.frame.get(c.ASPIRATIONS_FOR(keeper)) if v.attempt == commit.seqs[0]), None)
-        if not reserved or testimony(reserved, keeper, store, ctx.frame) != memories:
+        if not reserved or activities.testimony(reserved, keeper, store, ctx.frame) != memories:
             return
         self.rejected = {v.attempt: self.rejected[v.attempt] for v in state.inner.aspirations
                          if v.attempt in self.rejected}
@@ -743,7 +775,7 @@ class Experiment:
             return (current(view) and store.content(refs) == texts
                     and (not note or affinity_text(state.inner, keeper, store, view, note) == hint)
                     and (not source or recollection.read(source, keeper, view, store) == past)
-                    and testimony(a, keeper, store, view) == memories)
+                    and activities.testimony(a, keeper, store, view) == memories)
 
         def show(ref: str) -> str:
             return quoted(neutral(texts[ref]))

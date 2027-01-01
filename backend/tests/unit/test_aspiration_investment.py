@@ -55,12 +55,11 @@ async def competing():
          "Que ressentiront deux personnes en lisant cette histoire ?"),
         (27, 18, "La phrase de conclusion pourrait tout expliquer à la place des objets.", OPEN),
     ):
-        due, a = Experiment().pending(state, frame)
-        assert a.id == target
+        due, a = next((when, v) for when, v in Experiment().pending(state, frame) if v.id == target)
         frame.now = max(frame.now, due)
         answer = REVIEW | dict(bilan=assessment, suite=follow)
         _, (data,) = await run(Experiment(), frame, db, state, pair=PAIR if not a.attempts else QUIET,
-                               review=answer, seq=seq)
+                               review=answer, seq=seq, activity=target)
         state = apply(state, db, frame, data, seq=seq + 1)
         frame.works = state.inner.aspirations
     frame.now += HOUR
@@ -79,7 +78,7 @@ async def test_two_questions_compete_for_one_attempt_without_a_priority_order(re
         assert prompt.count("ceder=14") == 2 and OPEN in prompt and "deux personnes" in prompt
         chosen = next(a for a in after.inner.aspirations if a.id == recipient)
         assert sum(a.limit(2) for a in after.inner.aspirations) == 6 and chosen.limit(2) == 3
-        assert Experiment().pending(after, frame) == (chosen.due, chosen)
+        assert Experiment().pending(after, frame) == [(chosen.due, chosen)]
         assert not transfers(after.inner.aspirations, 2)
     assert prompts[0] == prompts[1]
 
@@ -197,7 +196,7 @@ async def test_a_transferred_attempt_can_use_a_local_reading_and_keeps_the_same_
     current = after.inner.aspirations[0]
     assert current.comparison.reading == 34 and not current.comparison.searched
     assert current.known_documents == {252, 659} and current.paused and current.attempts == 3
-    assert not list(opportunities(frame, current, 2)) and Experiment().pending(after, frame) is None
+    assert not list(opportunities(frame, current, 2)) and not Experiment().pending(after, frame)
 
 
 async def test_hidden_donor_and_its_private_reason_cannot_escape_through_the_story():

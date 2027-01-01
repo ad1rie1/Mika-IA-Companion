@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
-from mika.faculties.self.experiments import waiting
+from mika.faculties.self.activities import waiting
 from mika.faculties.self.faculty import SelfState
 from mika.faculties.self.inner import affinity_text, keeper_of, personal_sources
 from mika.faculties.self.inspect_timeline import Milestone, timeline, versions
@@ -24,6 +24,8 @@ def _stage(a: c.AspirationRef, frame: Frame, budget: int) -> tuple[Badge, str, W
     """La date est une disponibilité, jamais la promesse qu’une tentative aura lieu."""
     if not budget:
         return Badge("Suspendu", "warn", "off"), "L’atelier est désactivé.", None
+    if a.reconsider_at > frame.now and not a.deferred and a.test_question:
+        return Badge("En attente", "", "later"), "Elle a choisi de réexaminer cette piste à partir du", When(a.reconsider_at)
     if (q := waiting(a, frame)) and a.attempts <= a.limit(budget):
         if q.project_trial:
             if q.outcome:

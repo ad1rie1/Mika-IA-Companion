@@ -8,12 +8,14 @@ from types import SimpleNamespace as NS
 
 import pytest
 
+from mika.contracts import affect as affect_c
 from mika.contracts import body as body_c
 from mika.contracts import memory as mc
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
 from mika.faculties.identity import IdentityParams
 from mika.faculties.self import SelfParams, SelfState, recollection
+from mika.faculties.self.autobiography import _affinities
 from mika.faculties.self.experiments import Experiment, compared, started
 from mika.faculties.self.inner import _sources_withdrawn, inner_changes
 from mika.kernel.clock import DAY, HOUR, US
@@ -21,6 +23,7 @@ from mika.kernel.events import Content, Origin
 from mika.kernel.guards import Superseded
 from mika.ports.llm import LLMResponse, ToolCall
 from mika.sim.clock import run_virtual
+from mika.vocab.affect import Emotion
 from tests.fixtures.memory import event
 from tests.fixtures.mika import at_paris, boot, build
 from tests.unit.test_aspirations import Workshop, advance, idea
@@ -42,6 +45,12 @@ class Quiet(Workshop):
     withdrawals = 0
 
     def get(self, key):
+        if key == affect_c.MOOD:
+            return NS(felt=Emotion.CURIOUS, felt_intensity=0.4)
+        if key == body_c.ENERGY:
+            return 0.63
+        if key == c.AFFINITIES_AVAILABLE:
+            return _affinities(self.reserved, None)
         if key == c.WORK_HISTORY:
             return recollection.history(self.reserved, None)
         if key == c.EXPERIMENT_BUDGET:
@@ -68,8 +77,9 @@ def response(name, data):
     return LLMResponse("", tool_calls=(ToolCall("test", name, data),), stop="tool_use")
 
 
-async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=0, withdraw=0, seq=15):
+async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=0, withdraw=0, seq=15, activity=None):
     calls, events = [], []
+    ready = [a for due, a in process.pending(state, frame) if due <= frame.now]
 
     async def call(req):
         calls.append(req)
@@ -81,6 +91,9 @@ async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=
         return response(name.name, pair if len(calls) == 1 else review)
 
     async def ask(req):
+        if req.tools[0].name == "choose_activity":
+            i, target = next((i, a) for i, a in enumerate(ready, 1) if a.id == activity)
+            return response("choose_activity", dict(piste=i, extrait=db.texts[target.ref], affinite=0, minutes=1))
         # Ces scénarios isolent le choix et la comparaison. L’ancien bilan ne suggère rien.
         assert req.tools[0].name == "recall_work"
         return response("recall_work", dict(bilan=0, extrait=""))

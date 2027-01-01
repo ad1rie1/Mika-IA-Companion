@@ -135,6 +135,7 @@
 - 0447 — Relire ses essais
 - 0457 — D’un essai à l’autre
 - 0458 — Plusieurs affinités
+- 0459 — Choisir son essai
 - 0448 — Après un essai
 - 0449 — Avec le recul
 - 0450 — Pour elle-même

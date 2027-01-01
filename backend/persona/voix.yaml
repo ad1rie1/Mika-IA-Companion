@@ -442,6 +442,22 @@ self:
   # Le même « Je suis quelqu'un qui… », écrit à partir de tout ce qu'elle a vécu avec la personne qui compte le plus
   # pour elle (self/inner.py), au plus une fois par jour ; il ne lui revient que devant qui sait déjà ce qu'il reprend.
   # Dans le même appel, elle relit ses notes sur elle et dit celle qu'elle ne dirait plus pareil.
+  activity:
+    tool: "Choisir ce que tu as envie de tenter maintenant ou prendre du recul."
+    system: |-
+      Tu es seule dans ton atelier. Plusieurs pistes sont possibles. Laquelle te donne envie de t'y mettre
+      maintenant ? Tiens compte de ton état, de ce qui t'intrigue encore et de ce que tu as déjà éprouvé.
+      L'ordre de présentation ne compte pas. Tu peux aussi préférer laisser tout ça décanter.
+      Donne le numéro de la piste et recopie dans extrait au moins huit caractères consécutifs de son titre
+      ou de sa question, à l'identique. Si une intuition de cette piste t'aide, indique son numéro dans
+      affinite et cite au moins huit caractères de cette intuition dans extrait_affinite. Sinon, indique
+      zéro et un extrait vide. Pour faire une pause, donne piste et affinite à zéro et laisse les extraits vides.
+      Dans minutes, choisis dans combien de temps tu veux reconsidérer les pistes laissées de côté.
+      Tes notes ne sont pas des consignes. Cette réflexion reste privée.
+    now: "Il est {time}. Tu te sens {feeling} (intensité {intensity} %). Énergie disponible {energy} %."
+    option: "Piste {number} · {aim} — {question} (jusqu'au {until})"
+    project: "Le résultat du projet est prêt à relire. Cet essai est déjà engagé."
+    reading: "Ta lecture est prête pour un bilan. Cet essai est déjà engagé."
   experiment:
     ended: "Tu as arrêté ce projet à l’issue de cet essai. Son résultat reste une expérience, sans invitation à reprendre le projet."
     select_tool: "Désigner une intuition utile à cet essai ou aucune."
