@@ -1,0 +1,25 @@
+# Facultatif. Préparer les périphériques sur l'hôte avant la création du /dev privé de Mika.
+[Unit]
+Description=Mika — préparer la carte NVIDIA pour la mémoire
+After=systemd-modules-load.service akmods.service nvidia-persistenced.service
+Before=mika.service
+
+[Service]
+Type=oneshot
+User=mika
+Group=mika
+TimeoutStartSec=30
+ProtectHome=yes
+PrivateTmp=yes
+# Le module UVM peut arriver après le pilote principal. Les outils NVIDIA sont ceux de l'hôte.
+ExecStart=/bin/sh -c 'for attempt in 1 2 3 4 5 6; do \
+    /usr/bin/nvidia-smi --query-gpu=name --format=csv,noheader && \
+    /usr/bin/nvidia-modprobe -u -c=0 && \
+    test -c /dev/nvidiactl && test -c /dev/nvidia0 && \
+    test -c /dev/nvidia-uvm && test -c /dev/nvidia-uvm-tools && exit 0; \
+    sleep 2; \
+    done; exit 1'
+
+[Install]
+# Une panne de la carte laisse démarrer le serveur. Voir le mode auto dans docs/plongements.md.
+WantedBy=mika.service
