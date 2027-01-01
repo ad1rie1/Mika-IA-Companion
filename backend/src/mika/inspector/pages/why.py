@@ -249,11 +249,20 @@ def focus_summary(ui: Any, trace: Mapping[str, Any] | None) -> str:
     if not focus:
         return ""
     status = focus.get("status")
-    if status == "selected":
-        selected = [f"{ui.names.section(k)} · ligne {line}" for k, line in focus.get("selected", ())]
-        return " · ".join(selected) + f" (sur {focus['options']} éléments)"
-    if status == "present":
-        return "Elle est restée sur le fil de la conversation."
+    if status in ("selected", "present"):
+        def rows(key: str) -> str:
+            return " · ".join(f"{ui.names.section(k)} · ligne {line}" for k, line in focus.get(key, ()))
+        parts = [rows("selected") + f" (sur {focus['options']} éléments)" if status == "selected"
+                 else "Elle est restée sur le fil de la conversation."]
+        if focus.get("lingering"):
+            echoes = " · ".join(f"{ui.names.section(k)} · ligne {line} ({strength} %)"
+                                for k, line, strength in focus["lingering"])
+            parts.append(f"Attention restante des échanges précédents — {echoes}")
+        if focus.get("linger"):
+            parts.append("Elle souhaite garder en tête — " + rows("linger"))
+        if focus.get("release"):
+            parts.append("Elle laisse retomber — " + rows("release"))
+        return " · ".join(parts)
     why = {"timeout": "délai écoulé", "invalid": "choix non valide", "budget": "place insuffisante"}
     return f"Contexte conservé tel quel ({why.get(status, 'lecture indisponible')})."
 

@@ -297,6 +297,8 @@ class SectionBody:
     #: ce que vaut ce qu'il montre (ADR 0128), comme ``ToolResult.floor`` et ``unkept`` : ce que l'énoncé emporte
     floor: int = 0
     unkept: bool = False
+    #: Repères par ligne pour les rubriques sans fragments. Aucun droit de rappel ni effet sur la provenance.
+    landmarks: tuple[tuple[int, tuple[str, ...]], ...] = ()
 
 
 def audible(body: SectionBody, audience_level: int, witness_level: int | None = None,
@@ -346,6 +348,8 @@ class Focus:
     #: Si la liste choisie est vide, où indiquer ce choix et en quels termes.
     alone: tuple[str, str]
     seconds: int
+    anchors: tuple[tuple[str, ...], ...] = ()
+    lingering: tuple[tuple[int, int], ...] = ()  # numéro local, intensité en pourcentage
 
 
 @dataclass(frozen=True, slots=True)
@@ -364,8 +368,8 @@ class ChatPrompt:
     #: Début exact de chaque corps volatil, après coupe. Ne jamais rechercher une ligne par son texte.
     offsets: tuple[tuple[str, int], ...] = field(default=(), compare=False, repr=False)
 
-    #: Lignes rattachées à un fragment sourcé et entier, hors intertitres et consignes.
-    sourced: tuple[tuple[str, int], ...] = field(default=(), compare=False, repr=False)
+    #: Repères des seules lignes rendues en entier, hors intertitres et consignes.
+    sourced: tuple[tuple[tuple[str, int], tuple[str, ...]], ...] = field(default=(), compare=False, repr=False)
 
     def chat_messages(self) -> list[dict[str, str]]:
         msgs: list[dict[str, str]] = []
@@ -652,12 +656,16 @@ class Composer:
             cursor += len(self.render_block(b.spec, b.body, b.text))
             offsets.append((b.spec.key, cursor - len(b.text)))
             cursor += 2  # les deux sauts de ligne entre sections
-            if (b.body.fragments and not b.spec.untrusted and not b.trimmed
-                    and b.text == _fragments(b.spec, b.body.fragments)):
+            if b.spec.untrusted or b.trimmed:
+                continue
+            if (b.body.landmarks and not b.body.fragments and isinstance(b.body.content, str)
+                    and b.text == neutral(b.body.content) and b.text.count("\n") == b.body.content.count("\n")):
+                sourced.extend(((b.spec.key, n), refs) for n, refs in b.body.landmarks if refs)
+            if b.body.fragments and b.text == _fragments(b.spec, b.body.fragments):
                 line = 1
                 for part in b.body.fragments:
                     if part.provenance and not part.heading:
-                        sourced.append((b.spec.key, line))
+                        sourced.append(((b.spec.key, line), part.provenance))
                     line += 1 + part.text.count("\n")
         prompt = replace(prompt, bodies=tuple((b.spec.key, b.text) for b in (*stable, *volatile)),
                          offsets=tuple(offsets), sourced=tuple(sourced))

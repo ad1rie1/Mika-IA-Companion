@@ -31,6 +31,7 @@ from pydantic import BaseModel
 
 from mika.contracts import attention as c
 from mika.contracts import identity as identity_c
+from mika.contracts import memory as memory_c
 from mika.contracts import presence as presence_c
 from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
@@ -137,7 +138,9 @@ async def _texts(s: AttentionState, frame: Frame, ports: Mapping[str, Any]) -> d
     return store.content([t.text_ref for t in thoughts[: (SHOWN + SIGNALS_SHOWN) * 3] if t.text_ref])
 
 
-def _lines(frame: Frame, enrich: Mapping[str, Any], *, foreign: bool, limit: int) -> list[str]:
+def _lines(
+    frame: Frame, enrich: Mapping[str, Any], *, foreign: bool, limit: int,
+) -> tuple[list[str], list[tuple[int, tuple[str, ...]]]]:
     """Ses pensées, une par ligne : ce qu'elle ressent, quand, si ça revient — et le texte, ses mots à elle, ou, venu
     d'ailleurs (``foreign``), cité en dessous."""
     texts = enrich.get("thoughts") or {}
@@ -145,7 +148,8 @@ def _lines(frame: Frame, enrich: Mapping[str, Any], *, foreign: bool, limit: int
     person = frame.get(identity_c.PERSON(ep.target)) if ep is not None and ep.target else None
     tz = frame.env.tz_of(frame.root)
     name_of = _name_of(frame)
-    lines = []
+    lines, landmarks = [], []
+    row = 1
     for t in frame.get(c.THOUGHTS):
         if t.foreign != foreign:
             continue
@@ -158,19 +162,24 @@ def _lines(frame: Frame, enrich: Mapping[str, Any], *, foreign: bool, limit: int
             lines.append(phrase("attention.thoughts.noticed_line", when=when, feeling=feeling(t.emotion),
                                 strength=strength) + "\n" + cited(text, NOTICED_CITED, note=False))
         else:
+            if not hidden(t, person):
+                sources = t.lineage.sources if t.lineage else ()
+                refs = (f"thought:{t.id}", *(memory_c.provenance_of(i) for i in sources))
+                landmarks.append((row, refs))
             said = " ".join(shown(t, text, person, name_of, name=named(t, person, aud)).split())
             lines.append(phrase("attention.thoughts.line", when=when, feeling=feeling(t.emotion), strength=strength,
                                 said=said))
+            row += 1 + lines[-1].count("\n")
         if len(lines) >= limit:
             break
-    return lines
+    return lines, landmarks
 
 
 @ATTENTION.section("thoughts", zone=Zone.VOLATILE, episodes=CONVERSATIONAL, trim_rank=50,
                    tags=[Tag.AFFECTIVE], title=phrase("attention.thoughts.title"), reads=[c.THOUGHTS])
 def _thoughts(s: AttentionState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody | None:
-    lines = _lines(frame, enrich, foreign=False, limit=SHOWN)
-    return SectionBody("\n".join(lines)) if lines else None
+    lines, landmarks = _lines(frame, enrich, foreign=False, limit=SHOWN)
+    return SectionBody("\n".join(lines), landmarks=tuple(landmarks)) if lines else None
 
 
 @ATTENTION.section("noticed", zone=Zone.VOLATILE, episodes=CONVERSATIONAL, trim_rank=40,
@@ -178,7 +187,7 @@ def _thoughts(s: AttentionState, frame: Frame, enrich: Mapping[str, Any]) -> Sec
 def _noticed(s: AttentionState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBody | None:
     """Ce qu'un signal venu d'ailleurs lui a laissé en tête : ce qu'elle en ressent, à elle ; le texte, cité
     (``kernel.prompt.cited``), jamais ses mots ni une consigne — l'avertissement dit une fois, en tête."""
-    lines = _lines(frame, enrich, foreign=True, limit=SIGNALS_SHOWN)
+    lines, _ = _lines(frame, enrich, foreign=True, limit=SIGNALS_SHOWN)
     return SectionBody(UNTRUSTED_NOTE + "\n" + "\n".join(lines)) if lines else None
 
 

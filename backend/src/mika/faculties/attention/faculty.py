@@ -590,6 +590,13 @@ class Late:
 
 
 @dataclass(frozen=True, slots=True)
+class Lingering:
+    person: str
+    sources: tuple[str, ...]
+    at: int
+
+
+@dataclass(frozen=True, slots=True)
 class AttentionState:
     outgoing: FrozenDict[int, c.Outgoing] = field(default_factory=FrozenDict)
     thoughts: FrozenDict[int, Thought] = field(default_factory=FrozenDict)
@@ -622,6 +629,8 @@ class AttentionState:
     anticipated: FrozenDict[int, int] = field(default_factory=FrozenDict)
     #: les souvenirs qui lui sont revenus d'eux-mêmes (quand, lequel), les plus récents (ADR 0098)
     reminisced: tuple[tuple[int, int], ...] = ()
+    lingering: tuple[Lingering, ...] = ()
+    focus_revoked: int = 0  # une lecture en vol ne peut rétablir un repère retiré
 
 
 #: v5 : une conversation close (« bonne nuit ») n'est pas « sans réponse » ; le délai de réponse court sur les
@@ -680,11 +689,14 @@ def derive(t: Temperament, overrides: Any = None) -> AttentionParams:
 ATTENTION = Faculty("attention", state=AttentionState, init=lambda p: AttentionState(), params=AttentionParams,
                     # 21 : ce que lui fait un silence, le modèle le dit (``silence_felt``, ADR 0393)
                     # 22 : une source devenue une confidence laisse la pensée, fermée aux autres (ADR 0401)
-                    derive=derive, state_version=26,  # un blocage sans preuve ne crée pas de frustration (ADR 0438)
+                    # 26 : un blocage sans preuve ne crée pas de frustration (ADR 0438)
+                    derive=derive, state_version=27,  # continuité de l’attention (ADR 0456)
                     retired_params=("marking_intensity", "marking_valence", "marking_min_intensity",
                                     "unanswered_felt", "unanswered_intensity"))
 #: les manques dont on retient la dernière pensée (les plus récents)
 MISSING_KEPT = 64
+#: Repères récents pour toutes les conversations réunies.
+FOCUS_KEPT = 64
 #: les souvenirs revenus retenus (un même souvenir ne revient pas tant qu'il y est)
 REMINISCED_KEPT = 60
 #: les écrans ouverts retenus au plus (des connexions jamais fermées : un transport qui ne le dit pas)
@@ -703,8 +715,46 @@ def params(p: AttentionParams | None) -> AttentionParams:
     return p if p is not None else AttentionParams()
 
 
+def remaining(at: int, now: int, p: AttentionParams) -> float:
+    return 0.5 ** (max(0, now - at) / p.half_life_us)
+
+
 def current(t: Thought, now: int, p: AttentionParams) -> float:
-    return t.intensity * 0.5 ** (max(0, now - t.touched_at) / p.half_life_us)
+    return t.intensity * remaining(t.touched_at, now, p)
+
+
+def lingering(s: AttentionState, person: str, now: int, p: AttentionParams) -> dict[tuple[str, ...], int]:
+    return {item.sources: round(100 * strength) for item in s.lingering
+            if item.person == person and (strength := remaining(item.at, now, p)) >= p.fade_below}
+
+
+@ATTENTION.reducer(rt.UTTERANCE, rt.EPISODE_ENDED, reads=[identity_c.PERSON])
+def _focused(s: AttentionState, e, cx) -> AttentionState:
+    """L’attention est intérieure. Elle n’attend aucun reçu et ne crée aucune envie d’écrire."""
+    d = e.data
+    change = d.focus
+    if (not change or change.basis < s.focus_revoked or not d.target or not is_identifiable(d.target)
+            or d.kind not in (Kind.REPLY, Kind.INITIATIVE)):
+        return s
+    if isinstance(d, rt.Utterance):
+        if not d.visible or d.room or d.mode or d.strand or d.unkept:
+            return s
+    elif d.outcome != "abstained":
+        return s
+    person = cx.facts.get(identity_c.PERSON(d.target))
+    p = params(cx.params)
+    # Ni la simple présence d’une option ni sa sélection pour parler ne remettent son âge à zéro.
+    latest = [Lingering(person, sources, e.at) for sources in change.linger]
+    others = []
+    for item in s.lingering:
+        if remaining(item.at, e.at, p) < p.fade_below:
+            continue
+        if item.person != person:
+            others.append(item)
+        elif item.sources not in change.release and item.sources not in change.linger:
+            latest.append(item)
+    kept = sorted(latest[:p.max_thoughts] + others, key=lambda x: -x.at)
+    return replace(s, lingering=tuple(kept[:FOCUS_KEPT]))
 
 
 def _alive(s: AttentionState, now: int, p: AttentionParams) -> FrozenDict[int, Thought]:
@@ -1087,7 +1137,9 @@ def _heard_from(s: AttentionState, e, cx) -> AttentionState:
         late = late.delete(person)  # elle écrit, mais ce n'est plus une réponse à son initiative
     # qu'elle avait lu sa dernière initiative reste vrai : la conversation qui s'ouvre le sait
     fresh = Exchange(last_in=e.at, last_out=before.last_out, seen_at=before.seen_at)
-    return replace(s, exchanges=s.exchanges.set(person, fresh),
+    p = params(cx.params)
+    return replace(s, lingering=tuple(item for item in s.lingering if remaining(item.at, e.at, p) >= p.fade_below),
+                   exchanges=s.exchanges.set(person, fresh),
                    outgoing=s.outgoing.without(lambda k: s.outgoing[k].person == person),
                    thoughts=thoughts, late=late, last_contact=e.at, glad=s.glad.delete(person),
                    pending=tuple(q for q in s.pending if not (q.origin == c.UNANSWERED and q.person == person)))
@@ -1207,8 +1259,14 @@ def _sources_withdrawn(s: AttentionState, e, cx) -> AttentionState:
     (ADR 0082). Devenue une confidence (un sujet délicat), elle la garde en tête : la pensée ne se dit plus qu'à qui
     la lui a dite (ADR 0401) — ce qui compte le plus pour lui s'effaçait de sa tête. Remplacée, contestée, une source
     laisse la pensée : c'est son histoire."""
-    gone = {w.item: w.reason for w in memory_c.withdrawals(e.type.name, e.data, e.seq)
-            if w.reason in memory_c.PRIVATE_REASONS}
+    withdrawals = memory_c.withdrawals(e.type.name, e.data, e.seq)
+    removed = {memory_c.provenance_of(w.item) for w in withdrawals}
+    if e.type.name == memory_c.RESOLVED.name:
+        removed.add(memory_c.provenance_of(e.data.event))
+    if removed:
+        s = replace(s, focus_revoked=e.seq, lingering=tuple(
+            item for item in s.lingering if removed.isdisjoint(item.sources)))
+    gone = {w.item: w.reason for w in withdrawals if w.reason in memory_c.PRIVATE_REASONS}
     if not gone:
         return s
     thoughts = s.thoughts
@@ -1651,7 +1709,8 @@ def _without_person(s: AttentionState, person: str) -> AttentionState:
     def drop(k: object) -> bool:
         return key_concerns(k, person)
 
-    return replace(s, outgoing=s.outgoing.without(lambda k: person in (s.outgoing[k].person, s.outgoing[k].address)),
+    return replace(s, lingering=tuple(item for item in s.lingering if item.person != person),
+                   outgoing=s.outgoing.without(lambda k: person in (s.outgoing[k].person, s.outgoing[k].address)),
                    exchanges=s.exchanges.without(drop), eased=s.eased.without(drop), glad=s.glad.without(drop),
                    missing=s.missing.without(drop), late=s.late.without(drop),
                    expectations=s.expectations.without(drop),
@@ -1661,9 +1720,9 @@ def _without_person(s: AttentionState, person: str) -> AttentionState:
 @ATTENTION.reducer(identity_c.EXPIRED)
 def _stranger_expired(s: AttentionState, e, cx) -> AttentionState:
     """Une inconnue de passage oubliée : plus rien d'attendu d'elle, plus de fil avec elle."""
-    return _without_person(s, e.data.person)
+    return _without_person(replace(s, focus_revoked=e.seq), e.data.person)
 
 
 @ATTENTION.reducer(SUBJECT_FORGOTTEN)
 def _person_forgotten(s: AttentionState, e, cx) -> AttentionState:
-    return _without_person(s, e.data.subject)
+    return _without_person(replace(s, focus_revoked=e.seq), e.data.subject)

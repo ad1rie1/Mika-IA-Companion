@@ -76,7 +76,7 @@
 - 0385 — Un secret, c'est ce qu'on lui a demandé de taire ; ce qui lui ressemble n'en crée pas un autre
 - 0386 — En relisant un téléphone, elle voit ce qu'elle en a déjà gardé ; la nuit ne fond plus deux souvenirs
 - 0387 — Une croyance pèse ce qu'elle a jugé, et dure en proportion
-- 0388 — La nuit renforce le souvenir d'où vient une pensée ; elle n'en écrit pas une copie
+- 0388 — La nuit renforce le souvenir d’origine
 - 0404 — Le suivi par sujet
 
 ## Identité et divulgation
@@ -140,6 +140,7 @@
 - 0453 — Style
 - 0093 — Les facettes de l’émotion
 - 0455 — L’attention sélective
+- 0456 — La continuité de l’attention
 - 0373 — Sa seconde couleur déclarée se dit telle qu'elle l'a déclarée
 - 0375 — Ce qu'une relation a installé de sombre colore encore son matin
 - 0393 — Trace des événements marquants et du silence

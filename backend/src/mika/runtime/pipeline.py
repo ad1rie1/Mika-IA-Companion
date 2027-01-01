@@ -213,6 +213,7 @@ class _Live:
     held: list[str] = field(default_factory=list)
     #: la trace de l'épisode, remplie au fil des phases (vide tant qu'il n'est pas composé)
     seen: dict[str, Any] = field(default_factory=dict)
+    focus: rt.FocusChange | None = None
     loop: LoopResult = field(default_factory=lambda: LoopResult(text=""))
     settled: bool = False
     superseded: Superseded | None = None
@@ -495,10 +496,10 @@ class EpisodeRunner:
                     plan = call(policy.focus, frame, prompt, composed.trace, label="choix du premier plan")
                     if plan is not None and not isinstance(plan, Failed):
                         picked = await acall(highlight, gateway, llm_req, prompt, composed.trace, plan,
-                                             composed.room_chars, ep.seen, label="lecture du premier plan")
+                                             composed.room_chars, ep.seen, frame.seq, label="lecture du premier plan")
                         self._check_preempted(ep)
                         if picked is not None and not isinstance(picked, Failed):
-                            prompt, trace = picked
+                            prompt, trace, ep.focus = picked
                             report.trace = trace
                             llm_req = replace(llm_req, messages=tuple(
                                 Message(m["role"], m["content"]) for m in prompt.chat_messages()))
@@ -537,10 +538,12 @@ class EpisodeRunner:
                                                 markdown=ep.mode is not None and ep.mode.markdown)
                 if policy.max_paragraphs:
                     text = first_paragraphs(text, policy.max_paragraphs)
-                if not text.strip() or is_silence(text):
+                silent = is_silence(text)
+                if not text.strip() or silent:
                     outcome, detail = self._unspoken(ep, loop, tools)
                     wait = outcome == Outcome.ABSTAINED and loop.text.strip() == "[SILENCE] [WAIT]"
-                    await self._settle(ep, outcome, detail=detail, wait_for_change=wait)
+                    await self._settle(ep, outcome, detail=detail, wait_for_change=wait,
+                                       silence=outcome == Outcome.ABSTAINED and silent and loop.stop == "end")
                     return
                 # la seconde passe : le texte seul, rendu naturel au vu du fil, sans rien y ajouter ; ses balises
                 # restent celles du premier jet (ce qu'elle ressent ne change pas), et ses outils ne se refont pas —
@@ -735,6 +738,7 @@ class EpisodeRunner:
                 attachments=_attached(req, loop), about=req.about,
                 mode=req.mode if ep.mode is not None else "", strand=req.strand,
                 floor=max(loop.floor, trace.floor), unkept=loop.unkept or trace.unkept,
+                focus=None if loop.unkept or trace.unkept else ep.focus,
             )],
             emitter="runtime", correlation=eid, origin=Origin.KERNEL, basis=basis,
             guard=guard, holder=eid,
@@ -978,7 +982,7 @@ class EpisodeRunner:
         return text, annotations
 
     async def _settle(self, ep: _Live, outcome: Outcome, failure: Superseded | None = None,
-                      detail: str = "", *, wait_for_change: bool = False) -> None:
+                      detail: str = "", *, wait_for_change: bool = False, silence: bool = False) -> None:
         """Le règlement, une fois et une seule : ``episode.ended`` — avec, pour une réponse, les messages
         qu'il laisse sans réponse pour de bon (``unanswered``)."""
         if ep.settled:
@@ -986,6 +990,7 @@ class EpisodeRunner:
         ep.settled = True
         ep.report.outcome = outcome
         ep.report.detail = str(failure) if failure else detail
+        pending = self.mind.inflight(ep.id) if silence and ep.focus and not ep.loop.unkept and not ep.cancel else None
         self.mind.untrack(ep.id)
         req = ep.req
         unanswered = None
@@ -997,10 +1002,20 @@ class EpisodeRunner:
             guard=failure.guard if failure else None, changed=failure.changed if failure else (),
             unanswered=unanswered, wait_for_change=wait_for_change,
         )
-        await acall(
-            lambda: self.mind.append([draft], emitter="runtime", correlation=ep.id, origin=Origin.KERNEL),
-            label="régler l'épisode",
-        )
+
+        async def finish() -> None:
+            # Un silence voulu peut laisser une impression. Si la garde est tombée, régler le tour seul.
+            if pending is not None:
+                silent = replace(draft, data=draft.data.model_copy(update={"focus": ep.focus}))
+                try:
+                    await self.mind.append([silent], emitter="runtime", correlation=ep.id, origin=Origin.KERNEL,
+                                           basis=pending.basis, guard=pending.guard, holder=pending.holder)
+                    return
+                except Superseded:
+                    pass
+            await self.mind.append([draft], emitter="runtime", correlation=ep.id, origin=Origin.KERNEL)
+
+        await acall(finish, label="régler l'épisode")
         await self._show_done(ep, outcome)
 
 

@@ -7,28 +7,33 @@ import json
 from dataclasses import replace
 from typing import Any
 
+from mika.contracts.runtime import FocusChange
 from mika.kernel.prompt import ChatPrompt, ComposeTrace, Focus
 from mika.ports.llm import DEADLINE_AT, LLMGateway, LLMRequest, Message, json_object
 from mika.runtime.tools import release
 from mika.vocab.episodes import Role
 
 MAX_TOKENS = 96
-SCHEMA = json_object(focus={"type": "array", "items": {"type": "integer"}})
+NUMBERS = {"type": "array", "items": {"type": "integer"}}
+SCHEMA = json_object(focus=NUMBERS, linger=NUMBERS, release=NUMBERS)
 
 
-def choices(text: str, count: int) -> list[int] | None:
+def choices(text: str, count: int) -> tuple[list[int], list[int], list[int]] | None:
     """Liste vide = choix du fil seul. Une sortie ambiguë laisse le prompt intact."""
     try:
         pairs = json.loads(text, object_pairs_hook=lambda pairs: tuple(pairs))
     except (ValueError, RecursionError):
         return None
-    if not isinstance(pairs, tuple) or len(pairs) != 1 or pairs[0][0] != "focus":
+    if not isinstance(pairs, tuple):
         return None
-    ids = pairs[0][1]
-    if (not isinstance(ids, list) or len(ids) > 2
-            or any(type(i) is not int or not 1 <= i <= count for i in ids) or len(set(ids)) != len(ids)):
+    data = dict(pairs)
+    if len(data) != len(pairs) or set(data) not in ({"focus"}, {"focus", "linger", "release"}):
         return None
-    return ids
+    for ids in data.values():
+        if (not isinstance(ids, list) or len(ids) > 2
+                or any(type(i) is not int or not 1 <= i <= count for i in ids) or len(set(ids)) != len(ids)):
+            return None
+    return data["focus"], data.get("linger", []), data.get("release", [])
 
 
 def mark(prompt: ChatPrompt, trace: ComposeTrace, plan: Focus, ids: list[int]) -> tuple[ChatPrompt, ComposeTrace]:
@@ -59,7 +64,8 @@ def mark(prompt: ChatPrompt, trace: ComposeTrace, plan: Focus, ids: list[int]) -
 
 
 async def highlight(gateway: LLMGateway, request: LLMRequest, prompt: ChatPrompt, trace: ComposeTrace,
-                    plan: Focus, limit: int, seen: dict[str, Any]) -> tuple[ChatPrompt, ComposeTrace] | None:
+                    plan: Focus, limit: int, seen: dict[str, Any],
+                    basis: int = 0) -> tuple[ChatPrompt, ComposeTrace, FocusChange | None] | None:
     """Même voix et même échéance. L'appel ne peut ni agir ni faire perdre une pièce du contexte."""
     log: dict[str, Any] = {"options": len(plan.options), "status": "unavailable"}
     seen["focus"] = log
@@ -91,10 +97,27 @@ async def highlight(gateway: LLMGateway, request: LLMRequest, prompt: ChatPrompt
         return None
     finally:
         release(gateway, read.call_id)
-    ids = choices(response.text, len(plan.options)) if response.stop == "end" and not response.tool_calls else None
-    if ids is None:
+    decision = choices(response.text, len(plan.options)) if response.stop == "end" and not response.tool_calls else None
+    if decision is None:
         log["status"] = "invalid"
         return None
+    ids, linger, release_ids = decision
+    previous = dict(plan.lingering)
+    if (not set(linger) <= set(ids) or not set(release_ids) <= previous.keys()
+            or any(i > len(plan.anchors) or not plan.anchors[i - 1] for i in linger + release_ids)):
+        log["status"] = "invalid"
+        return None
+    change = None
+    if linger or release_ids:
+        keep = tuple(dict.fromkeys(plan.anchors[i - 1] for i in linger))
+        drop = tuple(dict.fromkeys(plan.anchors[i - 1] for i in release_ids))
+        if not set(keep).isdisjoint(drop):
+            log["status"] = "invalid"
+            return None
+        change = FocusChange(basis=basis, linger=keep, release=drop)
+        log.update(linger=[plan.options[i - 1] for i in linger], release=[plan.options[i - 1] for i in release_ids])
+    if previous:
+        log["lingering"] = [(*plan.options[i - 1], strength) for i, strength in plan.lingering]
     result = mark(prompt, trace, plan, ids)
     log.update(status="selected" if ids else "present", selected=[plan.options[i - 1] for i in ids])
-    return result
+    return *result, change

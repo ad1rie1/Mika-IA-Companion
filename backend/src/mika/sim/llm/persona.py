@@ -274,7 +274,7 @@ class PersonaSimLLM:
             self.fail[req.role] -= 1
             raise ConnectionError(f"panne simulée ({req.role})")
         if req.role == "focus":  # la doublure reste sur le fil, sans préjuger des associations du modèle
-            return self._out(req, '{"focus": []}')
+            return self._out(req, '{"focus": [], "linger": [], "release": []}')
         if req.role == "extract":
             return self._extract(req)
         if req.role == "journal":

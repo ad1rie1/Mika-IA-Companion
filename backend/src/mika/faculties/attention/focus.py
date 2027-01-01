@@ -6,7 +6,7 @@ import json
 from itertools import zip_longest
 
 from mika.contracts import agency
-from mika.faculties.attention.faculty import params
+from mika.faculties.attention.faculty import lingering, params
 from mika.kernel.frame import Frame
 from mika.kernel.prompt import ChatPrompt, ComposeTrace, Focus
 from mika.vocab.episodes import Kind
@@ -29,7 +29,8 @@ def focus(frame: Frame, prompt: ChatPrompt, trace: ComposeTrace) -> Focus | None
         return None
     if ep.kind == Kind.INITIATIVE and not agency.spontaneous(*agency.reasons_and_subject(ep.attrs)):
         return None
-    seconds = params(frame.env.params_of("attention", frame.root)).focus_seconds
+    p = params(frame.env.params_of("attention", frame.root))
+    seconds = p.focus_seconds
     if not seconds:
         return None
     rendered = dict(prompt.bodies)
@@ -39,13 +40,14 @@ def focus(frame: Frame, prompt: ChatPrompt, trace: ComposeTrace) -> Focus | None
         return None
 
     # Tour à tour, une ligne par rubrique. Une liste fournie ne masque pas les autres.
+    sources = dict(prompt.sourced)
     groups = []
     for key, body in prompt.bodies:
         if key not in available or key not in OPTIONS:
             continue
         lines = []
         for n, line in enumerate(body.split("\n"), 1):
-            if key in FRAGMENTS and (key, n) not in prompt.sourced:
+            if key in FRAGMENTS and (key, n) not in sources:
                 continue
             if line.strip() and len(line) <= MAX_LINE:
                 lines.append((key, n, line))
@@ -72,18 +74,26 @@ def focus(frame: Frame, prompt: ChatPrompt, trace: ComposeTrace) -> Focus | None
             options.append((key, n))
             choices.append((len(options), titles[key].strip(" -\n"), line))
 
-    # À l'étroit, retirer des options entières puis les tours les plus anciens. La dernière
-    # intervention et le contexte principal restent intacts. Deux vrais repères doivent tenir.
-    def enough(picks: list[tuple[str, int]]) -> bool:
-        return sum(key in FRAGMENTS or key in PERSONAL for key, _ in picks) >= 2
+    # Une ligne ne retrouve son passé que devant la même personne, par ses sources exactes.
+    # Pour une association encore présente, le choix entre elle et le seul fil reste ouvert.
+    previous = lingering(frame.state("attention"), aud.person, frame.now, p) if aud.person else {}
+    anchors = [sources.get(key, ()) if aud.person else () for key in options]
 
-    if not enough(options):
+    def enough(count: int) -> bool:
+        return (sum(key in FRAGMENTS or key in PERSONAL for key, _ in options[:count]) >= 2
+                or any(ref in previous for ref in anchors[:count]))
+
+    if not enough(len(options)):
         return None
+    # Les numéros de la lecture suivent les coupes, y compris ceux des options déjà rencontrées.
     while True:
-        question = json.dumps({**data, "options": choices}, ensure_ascii=False)
+        known = tuple((n, previous[ref]) for n, ref in enumerate(anchors, 1) if ref in previous)
+        eligible = [n for n, ref in enumerate(anchors, 1) if ref]
+        question = json.dumps({**data, "options": choices, "eligible": eligible, "lingering": known}, ensure_ascii=False)
         if len(question) <= MAX_READ:
             break
-        if enough(options[:-1]):
+        if enough(len(options) - 1) and not (len(thread) > 1 and anchors[-1] in previous):
+            anchors.pop()
             options.pop()
             choices.pop()
         elif len(thread) > 1:
@@ -91,4 +101,4 @@ def focus(frame: Frame, prompt: ChatPrompt, trace: ComposeTrace) -> Focus | None
         else:
             return None
     return Focus(phrase("attention.focus.read"), question, tuple(options), phrase("attention.focus.mark") + " ",
-                 ("mood", phrase("attention.focus.alone") + "\n"), seconds)
+                 ("mood", phrase("attention.focus.alone") + "\n"), seconds, tuple(anchors), known)

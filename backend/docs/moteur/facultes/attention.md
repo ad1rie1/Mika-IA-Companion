@@ -7,7 +7,7 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
 | Faculté | `faculties/attention/` |
 | Contrat | `contracts/attention.py` |
 | Outil | `attention_thoughts` |
-| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366, 0374, 0384, 0388, 0393, 0401, 0455 |
+| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366, 0374, 0384, 0388, 0393, 0401, 0455, 0456 |
 
 ## Les règles à ne pas casser
 
@@ -44,6 +44,12 @@ quand plusieurs éléments concrets sont disponibles. La voix peut retenir une �
 un souvenir ou une situation personnelle, ou rester sur le fil. Le contenu déjà admis reste accessible.
 Les informations sensibles exclues, les rubriques rognées et les souvenirs sans source ne sont pas
 proposés. Un rappel dû, un salon et un fil de travail suivent leur circuit habituel.
+
+Mika distingue le premier plan immédiat et ce qui continue de l’occuper (ADR 0456). Un repère
+encore vivant peut à lui seul justifier la lecture. Elle peut le laisser retomber, le raviver
+si quelque chose de nouveau la touche, ou le laisser s’estomper au rythme de ses pensées.
+Le repère reste propre à son interlocuteur et ne se manifeste que si les mêmes sources sont
+rendues à nouveau. Une humeur seule ne laisse aucun repère. Rien ici ne provoque une relance.
 
 Le rôle `focus` utilise le modèle de réponse par défaut. Le réglage **Attention sélective** borne
 la durée de cet appel additionnel. Zéro le désactive. La trace d’épisode, dans l’onglet **Prompt**,

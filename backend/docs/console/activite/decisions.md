@@ -36,6 +36,11 @@ Pourquoi elle parle ou se tait : la destination Décisions, puis les pages qui e
 - Ses onglets : Résumé, Déroulé, Ce qu'elle a dit, Prompt (ses sections, le contexte complet, ses outils, sa réponse
   pas à pas jusqu'à l'autrice ; « Rejouer avec… »), Outils, Appels de modèle, Décision.
 
+- Dans **Prompt**, « Son attention avant de parler » indique les lignes retenues, ce qui subsiste
+  des échanges précédents et ce qu’elle souhaite garder ou laisser retomber. Le pourcentage indique la
+  part d’attention restante selon le temps écoulé. Les choix affichés sont ceux de la lecture préparatoire.
+  Un épisode interrompu peut les afficher sans avoir modifié son attention.
+
 ## Un événement
 
 - Ses repères dans l'en-tête (quand, émis par, son origine, son épisode) ; ses textes titrés en mots

@@ -70,10 +70,12 @@ def test_the_prompt_tab_locates_her_focus_without_copying_the_thought(world):  #
     stop(client, live.kernel)
     _episode(client, live.kernel, "with-focus", trace={
         "compose": {"included": ["thoughts"], "sizes": [["thoughts", 80]], "chars": 80},
-        "focus": {"status": "selected", "options": 4, "selected": [["thoughts", 2]]},
+        "focus": {"status": "selected", "options": 4, "selected": [["thoughts", 2]],
+                  "lingering": [["thoughts", 2, 50]], "linger": [["thoughts", 2]]},
         "outcome": "done"})
     page = drawn(client, "/admin/episode/with-focus?onglet=prompt")
     assert "Son attention avant de parler" in page and "ligne 2 (sur 4 éléments)" in page
+    assert "ligne 2 (50 %)" in page and "souhaite garder en tête" in page
 
 
 def test_the_tools_tab_counts_the_calls_it_shows_from_the_trace_or_else_from_her_speeches(world):  # noqa: F811

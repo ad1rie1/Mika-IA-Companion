@@ -127,6 +127,14 @@ class ToolOutcome(Payload):
     ok: bool
 
 
+class FocusChange(Payload):
+    """Références déjà admises que la voix a choisi de garder en tête ou de laisser aller."""
+
+    basis: int
+    linger: tuple[tuple[str, ...], ...] = ()
+    release: tuple[tuple[str, ...], ...] = ()
+
+
 class Utterance(Payload):
     kind: str
     text: Content
@@ -163,6 +171,7 @@ class Utterance(Payload):
     #: en tirerait). Zéro et faux dans un journal plus ancien.
     floor: int = 0
     unkept: bool = False
+    focus: FocusChange | None = None
 
     def annotation(self, key: str) -> str | None:
         for k, v in self.annotations:
@@ -187,6 +196,9 @@ class EpisodeEnded(Payload):
     #: Le transport l'apprend par la file de sortie (``ports.delivery`` : ``reply_abstained`` si elle s'est
     #: tue, ``reply_failed`` sinon, pour le dernier message du tour).
     unanswered: tuple[int, ...] | None = None
+
+    #: Seulement lors d’un silence explicite, sous la même garde que la parole.
+    focus: FocusChange | None = None
 
     def leaves_unanswered(self, seq: int) -> bool:
         """Cette fin laisse-t-elle le message ``seq`` sans réponse pour de bon ? Dans un journal plus ancien

@@ -259,13 +259,18 @@ def _life(s: MemoryState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBod
     ep = frame.episode
     args = ep.attrs.get("args") if ep and ep.kind == Kind.INITIATIVE else None
     chosen = c.moment_of((args or {}).get("subject"))
+    landmarks = []
+    row = 1 + sum(1 + line.count("\n") for line in lines)
     for m in recall.moments:
         line = _moment_line(m, frame, recall.close)
         if m.event.key == chosen:
             line += phrase("memory.life.chosen")
+        if not m.event.ended_at and not m.event.outcome:
+            landmarks.append((row, (c.provenance_of(m.event.id),)))
         lines.append(line)
+        row += 1 + line.count("\n")
     return SectionBody("\n".join(lines), level=max((m.verdict.level for m in recall.moments), default=0),
-                       provenance=tuple(c.provenance_of(m.event.id) for m in recall.moments),
+                       landmarks=tuple(landmarks), provenance=tuple(c.provenance_of(m.event.id) for m in recall.moments),
                        tied=any(m.verdict.tied for m in recall.moments))
 
 
