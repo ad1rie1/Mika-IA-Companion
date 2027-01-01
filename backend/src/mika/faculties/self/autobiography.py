@@ -12,7 +12,7 @@ from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import self_ as c
 from mika.contracts import social as social_c
-from mika.faculties.self.aspirations import Workshop
+from mika.faculties.self.aspirations import Workshop, excerpt_in
 from mika.faculties.self.company import private_owner
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.inner import keeper_of, recovered_personal, shared_with
@@ -171,8 +171,7 @@ def interpret(view: View, seen: Sequence[Passage], through: int, span: int, name
         k = seen[proof.passage - 1]
         excerpt = " ".join(proof.extrait.split())
         evidence_texts = (k.text, k.observation) if isinstance(k, Result) else (k.text,)
-        if (len(excerpt) < 8 or not any(ch.isalnum() for ch in excerpt) or fold(excerpt) in excerpts
-                or not any(excerpt in " ".join(t.split()) for t in evidence_texts)):
+        if fold(excerpt) in excerpts or not excerpt_in(excerpt, *evidence_texts):
             return ()
         if cited and k.born_at <= cited[-1].born_at:
             return ()

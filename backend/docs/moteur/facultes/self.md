@@ -137,12 +137,14 @@ ce retour permet un abandon explicite. Le filtre de copie intégrale protège l�
 littérale dans un autre champ. Il ne garantit pas la détection des paraphrases. Les numéros
 attestent les occasions et les sources. C’est la voix qui juge le lien, la nouveauté et l’intérêt du projet.
 
-Deux aspirations actives issues de souvenirs distincts peuvent en inspirer une troisième (ADR 0432).
-Mika identifie les deux versions qu’elle vient de relire et formule en privé ce qu’elle cherche à travers
-elles. L’atelier retrouve cette hypothèse au fil des reprises et conserve les droits des deux sources.
-Les essais et les réactions restent attachés à leur propre fil. Aucune piste n’est évincée à l’atelier.
+Deux aspirations indépendantes peuvent en inspirer une troisième (ADR 0432). Mika précise leur lien.
+Chaque fil garde ses droits, ses essais et ses réactions. Aucune piste n’est évincée.
 
-Un nouveau moment à deux, vécu un jour ultérieur, peut nourrir cette découverte et un premier essai.
+Un seul bilan neuf peut aussi lui inspirer un autre cap (ADR 0448). Mika cite son constat ou son
+impression et en donne le motif. Elle peut lui consacrer un essai local pris sur la piste d’origine.
+Sans nouveau moment partagé, le nouveau fil hérite de son échéance et vit des seuls essais cédés.
+
+Un nouveau moment à deux, vécu un jour ultérieur, peut donner un premier essai au rapprochement.
 Sans nouvel échange, deux bilans distincts des versions actuelles peuvent suffire si l’un vient d’arriver.
 Mika sait quand ils viennent du même document et apprécie ce que chacun apporte. Une copie littérale
 ne compte pas double. Reprendre le même cap reste possible dans son propre fil (ADR 0433).
@@ -174,7 +176,7 @@ l’atelier confronte les nouveaux extraits à l’attente dans le second appel 
 de ce second appel survit au redémarrage. Un bilan refusé, une source déjà connue du parcours ou
 une attente devenue caduque ne donnent aucune impression.
 
-Chaque version reçoit des essais, échecs compris. Zéro suspend l’atelier. Décliner les voies proposées
+Chaque version ordinaire reçoit des essais, échecs compris. Zéro suspend l’atelier. Décliner les voies proposées
 suspend la question sans nouvel appel. Sur un bilan neuf, Mika peut céder un essai libre d’une piste en
 pause à une autre épuisée, même pendant son dernier horizon. Le transfert motivé reste local (ADR 0435, 0441).
 Mika peut aussi préciser le motif privé de son aspiration et, si elle est en pause, poser une nouvelle

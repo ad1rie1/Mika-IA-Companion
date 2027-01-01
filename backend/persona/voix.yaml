@@ -595,7 +595,7 @@ self:
       personne ne le voyait. Tu peux rapprocher des moments éloignés et leur donner une forme à toi.
       Distingue tes envies des demandes qu’on te fait. Une intuition sincère suffit pour commencer.
       Cite au moins un nouveau moment à deux, sauf si l’atelier te propose de céder un essai, de relier
-      deux bilans, de revoir ton cap ou ton motif après un essai, ou de repenser à ta propre initiative numérotée.
+      deux bilans, de revoir ton cap ou ton motif, de suivre une découverte ou de repenser à ta propre initiative numérotée.
       En ouvrant ou reprenant une piste, tu peux préciser dans appui pourquoi ça compte pour toi et
       ce que tu aimerais pouvoir constater. Une envie peut être encore trop vague pour cela.
       Pour relier deux bilans, garde une intuition dans aspiration avec relier et
@@ -643,11 +643,26 @@ self:
       et tes questions, même si le témoignage est formulé à la première personne.
     imagine: "En repensant à ces moments, qu’aimerais-tu voir exister un jour, même en tout petit ? Tu peux en faire ta propre aspiration, dans tes mots, ou laisser cette question ouverte."
     reason: "Ce qui avait de l’importance pour moi à ce moment-là — {text}"
+    discover: |-
+      Quelque chose dans cet essai t’attire-t-il ailleurs, même si tu laissais cette question de côté ?
+      Si une envie distincte en est née, tu peux lui faire une place avec decouverte={review}, souvenirs=[]
+      et reprendre=0. Dans extrait, cite quelques mots exacts de ton constat ou de ton impression.
+      Dans cap, dis ce que tu voudrais poursuivre. Dans appui, explique à ta façon ce qui t’y attire
+      et ce qui reste incertain. Garde bilan_essai à zéro et partage vide. Tu peux aussi poursuivre
+      ta première envie ou ne rien retenir.
+    redirect: |-
+      Il reste {left} tentative(s) à la piste {aim}. Si tu ouvres une nouvelle piste, qu’aimerais-tu
+      mieux comprendre avec le prochain essai ? Tu peux le laisser à la première en gardant question
+      vide ou le consacrer à la découverte. Dans ce cas, écris dans question ce que tu veux éprouver
+      par l’écriture ou une lecture disponible et fixe delai entre 1 et {days} jours, avant la fin de la piste.
+    idea_only: "Cette découverte peut rester une idée sans essai disponible. Garde question vide."
+    from_discovery: "Ce qui m’a donné cette envie en faisant un autre essai, à reconsidérer — {text}"
     mature: |-
       En relisant ce bilan, qu’est-ce qui compte encore pour toi ? Qu’est-ce qui te ferait changer d’avis ?
       Si tu comprends mieux ton envie ou tes hésitations, tu peux conserver ce qui a changé dans appui
-      avec reprendre={aim}, bilan_essai={review} et souvenirs=[] dans aspiration. Laisse les autres champs
-      vides ou à zéro. Ton temps et tes essais restent les mêmes. Tu peux aussi en rester là.
+      avec reprendre={aim}, bilan_essai={review} et souvenirs=[] dans aspiration. Ce choix garde ton cap
+      actuel. Laisse cap, extrait, ebauche et partage vides et decouverte à zéro. Ton temps et tes essais
+      restent les mêmes. Tu peux aussi en rester là.
     further: |-
       Si ce résultat te donne une nouvelle façon d’éprouver une incertitude, tu peux aussi poser une
       question différente dans question et choisir delai entre 1 et {days} jours. Que pourrais-tu faire
@@ -730,10 +745,12 @@ self:
       connect: "Numéros des deux aspirations relues qui inspirent cette idée neuve si le rapprochement est proposé. Liste vide sinon."
       donate: "0 sauf pour consacrer un essai à une autre question. Indique alors le numéro proposé de la piste qui le cède."
       support: "Pourquoi cette piste m’importe, ce qui me retient ou ce qui justifie mon choix. Sans nom, vide sinon."
+      discovery: "Numéro de la découverte proposée si elle inspire un autre cap, zéro sinon."
+      excerpt: "Pour decouverte seulement, extrait exact de 8 à 240 caractères du constat ou de l’impression. Vide sinon."
       assessment: "Numéro du bilan proposé pour préciser mon motif, zéro sinon."
       project_review: "Numéro du bilan proposé pour revoir ce cap à la suite d’un projet, zéro sinon."
       spoken: "Numéro de ma propre initiative si elle inspire une nouvelle aspiration, zéro sinon."
-      aim_sources: "Numéros des souvenirs à deux. Liste vide pour relier des bilans, revoir un cap ou un motif après un essai ou céder un essai."
+      aim_sources: "Numéros des souvenirs à deux. Liste vide pour suivre une découverte, relier des bilans, revoir un cap ou un motif après un essai ou céder un essai."
       reread: "Choix privé d’une lecture pour une intuition ou une piste en pause, ou null. Incompatible avec aspiration."
       resume: "Numéro d’une des pistes proposées pour ce titre."
       reading: "Numéro entre crochets du titre choisi pour cette question."

@@ -248,6 +248,14 @@ class Motivation(Payload):
     sources: tuple[int, ...] = Field(min_length=1, max_length=6)
 
 
+class Maturation(Payload):
+    """Dernier bilan relu et budget en vigueur. Le motif reste dans le contenu effaçable du récit."""
+
+    aspiration: int = Field(gt=0)
+    assessment: int = Field(gt=0)
+    budget: int = Field(ge=0)
+
+
 class Aspiration(Payload):
     """Le fil d'une aspiration, sans ses mots ni ceux de son travail privé (ADR 0417)."""
 
@@ -256,6 +264,7 @@ class Aspiration(Payload):
     days: int = Field(ge=1, le=90)
     sources: tuple[int, ...] = Field(max_length=6)
     drop: bool = False
+    discovery: Maturation | None = None  # bilan qui a inspiré une autre aspiration (ADR 0448)
     parents: tuple[int, ...] = ()  # deux versions distinctes, sans les confondre avec une reprise
     project_review: int = Field(default=0, ge=0)
     continuation: int = Field(default=0, ge=0)  # bilan dont la question ouverte a retrouvé une occasion
@@ -263,6 +272,11 @@ class Aspiration(Payload):
 
     @model_validator(mode="after")
     def _grounded(self):
+        if self.discovery:
+            if (self.revisits or self.parents or self.drop or self.sources or self.utterance
+                    or self.continuation or self.project_review):
+                raise ValueError("une découverte ouvre son propre fil à partir d’un seul bilan")
+            return self
         if self.continuation and (not self.revisits or self.parents or self.drop or self.utterance or self.project_review):
             raise ValueError("une question reprise appartient à une seule aspiration")
         if self.project_review:
@@ -285,14 +299,6 @@ class Transfer(Payload):
     assessments: tuple[int, int]
     budget: int = Field(gt=0)
     recall: bool = False  # essai cédé à une ancienne question pendant son dernier horizon
-
-
-class Maturation(Payload):
-    """Dernier bilan relu et budget en vigueur. Le motif reste dans le contenu effaçable du récit."""
-
-    aspiration: int = Field(gt=0)
-    assessment: int = Field(gt=0)
-    budget: int = Field(ge=0)
 
 
 class LookedBack(Payload):
@@ -843,13 +849,14 @@ class Inquiry:
 
 @dataclass(frozen=True, slots=True)
 class Inspiration:
-    """L'origine d'une piste, conservée quand ses deux sources évoluent séparément (ADR 0432)."""
+    """L’origine d’une piste, conservée quand ses sources évoluent (ADR 0432 et 0448)."""
 
     parents: tuple[int, ...]
     sources: tuple[int, ...]
     reason: str
     until: int  # date limite de l'intuition tant qu'aucun autre jour vécu ne l'a nourrie
-    documents: tuple[int, ...] = ()  # lectures des deux fils dont les bilans ont inspiré cette piste
+    documents: tuple[int, ...] = ()  # lectures des fils qui ont inspiré cette piste
+    discovery: int = 0  # numéro du bilan si elle a suivi une découverte
 
 
 @dataclass(frozen=True, slots=True)
@@ -905,6 +912,9 @@ class AspirationRef:
 
     def limit(self, budget: int) -> int:
         """Les transferts ne réactivent jamais un atelier désactivé."""
+        if self.inspiration and self.inspiration.discovery and not self.aim.sources:
+            # Avant un nouveau moment vécu, seuls les essais explicitement cédés lui appartiennent.
+            return max(0, self.balance) if budget else 0
         if self.recall_budget:
             budget = min(budget, self.recall_budget)
         return max(0, budget + self.balance) if budget else 0

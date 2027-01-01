@@ -56,7 +56,8 @@ quoi pense-t-elle, que retient-elle. Deux pages seules et trois destinations.
   dernières clôtures d’objectif et aux 80 dernières révisions d’avis. Une mention signale une coupe sur la période.
   La frise ne crée aucune archive de son côté.
 - « Atelier personnel » présente la question, l’échéance, le budget de la version actuelle et ses transferts,
-  les trois derniers essais aboutis du fil, les impressions et les bilans. Une tentative réservée peut rester
+  les trois derniers essais aboutis du fil, les impressions et les bilans. Quand un essai lui a inspiré
+  une nouvelle aspiration, son origine indique le numéro du bilan. Une tentative réservée peut rester
   sans résultat. La version gardée peut être antérieure à la dernière réécriture (ADR 0436).
 - « Élans et hypothèses » montre les motivations acquises avec leur élan et leur retenue au départ et au
   moment de la consultation. Les hypothèses portent le nombre de réactions sur lesquelles elles reposent.

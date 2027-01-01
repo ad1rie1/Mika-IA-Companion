@@ -38,7 +38,7 @@ NEXT = "Et si je suivais le mouvement au lieu d’en figer le dessin ?"
 
 
 @pytest.mark.parametrize("case", ["done", "offline", "proposed", "retry", "blocked", "drop", "declined", "decline_now", "forged", "withdraw", "cancel",
-                                  "mixed", "revise", "wrong", "superseded", "archive", "extra",
+                                  "mixed", "revise", "wrong", "discovery", "superseded", "archive", "extra",
                                   "file", "missing", "changed", "copied", "memory_copy", "memory_quote", "duplicate"])
 def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, case):
     who, moments, outside, inside = "user_1", [], [], []
@@ -103,6 +103,14 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             return response(name, dict(extrait=excerpt, impression=impression, bilan=ASSESSMENT, constat=observation,
                                        suite=NEXT if case in ("done", "offline", "proposed", "retry") else "", abandonner=case == "drop"))
         if ASSESSMENT in prompt:
+            if case == "discovery":
+                match = re.search(r"decouverte=(\d+)", prompt)
+                assert match
+                choice = dict(decouverte=int(match[1]), extrait=observation, souvenirs=[], delai=2,
+                              cap="Imaginer d’autres chemins à travers un lieu.",
+                              appui="Je voudrais explorer le plaisir de me perdre dans une ville imaginaire.",
+                              question="Un détour change-t-il mon envie de connaître la suite du trajet ?")
+                return response(name, dict(recit="Les détours m’intéressent.", aspiration=choice))
             if case in ("revise", "wrong"):
                 pair = re.search(r"reprendre=(\d+), bilan_projet=(\d+)", prompt)
                 assert pair
@@ -123,7 +131,7 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             await kernel.set_params("goals", GoalsParams(seed_curiosity_from=1.0, musings_per_day=1))
             await kernel.set_params("identity", IdentityParams(owners=(who,)))
             await kernel.set_params("self", SelfParams(narrative_min_souvenirs=1, narrative_every_us=HOUR,
-                                                        experiment_budget=2 if case == "retry" else 1))
+                                                        experiment_budget=2 if case in ("retry", "discovery") else 1))
             lived = mc.REMEMBERED.draft(text=Content.of(MEMORY), sensitivity=2,
                                         importance=0.8, heard_by=(who,), about=(who,), told_by=(who,))
             moments.extend((await mind.append([lived], emitter="memory", correlation="vécu", origin=Origin.GENESIS)).seqs)
@@ -220,14 +228,23 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             reflection = autobiography.request(frame, "bilan", seen, 0).messages[0].content
             assert observation in reflection and ("objectif bloqué" in reflection) == (case == "blocked")
             assert all(t not in reflection for t in (FILE_QUOTE, QUOTE, EXPECT, OBSTACLE, ASSESSMENT))
-            latest, = saved.aspirations
+            if case == "discovery":
+                child, latest = saved.aspirations
+                assert child.inspiration.discovery == reviewed.seq and child.anchors == latest.anchors
+                assert child.limit(2) == latest.limit(2) == 1
+                assert not child.experiences and not child.inquiry
+                await asyncio.sleep(2 * DAY / US)
+                assert any(n == "make_pair" and "plaisir de me perdre" in p for n, p in inside)
+                assert len([e for e in events(kernel) if e.type == c.INQUIRED]) == 1
+            else:
+                latest, = saved.aspirations
             assert not latest.inquiry and latest.attempts == (2 if case == "retry" else 1) and not latest.pending_review
             assert isinstance(latest.comparison, c.ProjectExperience) and latest.comparison.project == project.seq
             assert not latest.withheld and latest.comparison.artifact == d.artifact
             source = "dans le fichier nº 1" if case == "file" else "dans le compte rendu du projet"
             assert any(observation in p and source in p for n, p in inside if n == "record_story")
             assert observation not in repr(outside)
-            assert latest.paused == (case in ("blocked", "revise", "wrong", "missing", "file"))
+            assert latest.paused == (case in ("blocked", "revise", "wrong", "missing", "file", "discovery"))
             assert latest.expires_at == a.expires_at and latest.anchors == a.anchors
             if case == "revise":
                 assert latest.previous[0] == a.id and latest.aim.project_review == reviewed.seq

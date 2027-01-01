@@ -554,7 +554,7 @@ def parse(response: LLMResponse) -> Story | None:
     # Avant toute validation, même si deux choix incompatibles ou un délai invalide les font écarter.
     private = tuple(value for key in ("aspiration", "relecture")
                     if isinstance(part := raw.get(key), Mapping)
-                    for name in ("cap", "ebauche", "question", "appui", "attente")
+                    for name in ("cap", "ebauche", "question", "appui", "attente", "extrait")
                     if isinstance(value := part.get(name), str) and value)
     revisions = []
     for item in raw.get("revisions") if isinstance(raw.get("revisions"), list) else []:
@@ -732,6 +732,7 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
         return
     _spoken(inner, keeper, m, store, frame)
     active = tuple(a for a in inner.aspirations if a.active(frame.now))
+    m.workshop.full = len(active) >= CAPACITY
     together = assessed_together(active)
     limit = len(m.lineage.sources) + CAPACITY * budget
     attempts = params(frame.env.params_of("self", frame.root)).experiment_budget
@@ -752,14 +753,13 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
         if not all(texts.get(r) for r in refs):
             continue
         m.workshop.show(a, texts[a.ref], texts[a.sketch] if a.sketch else "", [f.item for f in replies])
-        m.workshop.reflect(a, texts)
+        evidence = m.workshop.reflect(a, texts)
         if a.unfinished and (a.deferred or a.attempts >= a.limit(attempts)) and m.recent_personal:
             m.workshop.recall(a, texts, personal=True)
-        m.workshop.offer_review(a, attempts, frame.now)
+        m.workshop.offer_review(a, attempts, frame.now, inner.life, evidence)
         m.workshop.offer(a, books)
         m.lineage = merged(m.lineage, a.lineage)
         m.through = tuple(dict.fromkeys((*m.through, *a.about)))
-    m.workshop.full = len(active) >= CAPACITY
     if not m.workshop.full:
         for a in sleeping:
             if not m.recent_personal and a.id not in eligible:
@@ -947,7 +947,11 @@ class Confide:
             note = None
         if note and note.appui and (m.workshop.copied(note.appui) or copied(note.appui)):
             note = None  # le prochain essai reçoit son interprétation, pas la copie du souvenir
-        if note and note.bilan_essai:
+        if note and (note.decouverte or note.extrait):
+            if not copied(note.cap) and not copied(note.question):
+                chosen = m.workshop.discover(note, names, frame.now, frame.local(frame.now).date().toordinal())
+            note = None
+        elif note and note.bilan_essai:
             if not copied(note.question):
                 chosen = m.workshop.mature(note, names, frame.now)
             note = None
@@ -977,6 +981,8 @@ class Confide:
 
         def current(view):
             return (keeper_of(view) == keeper
+                    and (not work.aspiration or not work.aspiration.discovery
+                         or view.get(c.EXPERIMENT_BUDGET) == work.aspiration.discovery.budget)
                     and (not m.decisive or view.get(social_c.CHOICE_FOR(keeper)) == m.decisive)
                     and (not state.inner.last_offer or view.get(c.LAST_OFFER) == state.inner.last_offer)
                     and all(a in view.get(c.ASPIRATIONS_FOR(keeper)) for a in m.workshop.shown.values())

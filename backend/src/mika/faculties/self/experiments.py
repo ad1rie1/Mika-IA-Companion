@@ -16,7 +16,7 @@ from mika.contracts import projects as projects_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
 from mika.faculties.self import inquiries, project_review, writings
-from mika.faculties.self.aspirations import Workshop, bearings, private
+from mika.faculties.self.aspirations import Workshop, bearings, origin, private
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.inner import keeper_of, personal_sources, recovered_personal
 from mika.faculties.self.narrative import known_names
@@ -650,11 +650,11 @@ class Experiment:
 
         lines = [phrase("self.experiment.question", text=show(a.test_question))]
         if a.inspiration:
-            lines.append(phrase("self.inner.connection", text=show(a.inspiration.reason)))
+            lines.append(origin(a.inspiration, show(a.inspiration.reason)))
         if a.support:
             lines.append(phrase("self.experiment.support", text=show(a.support)))
         funded = a.test_question == a.funded_question
-        if funded:
+        if funded and a.investment:
             lines.append(phrase("self.experiment.investment", text=show(a.investment)))
 
         names = [*known_names(ctx.frame), ctx.frame.get(identity_c.IDENTITY(keeper)).name]

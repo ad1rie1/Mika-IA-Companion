@@ -65,7 +65,7 @@ def compare(client, kernel, *, rewrite=False):
         aspiration=a.id, question_ref=a.question)], "self").seqs
     result, = append(client, kernel, [c.COMPARED.draft(
         aspiration=a.id, attempt=attempt, question_ref=a.question, author=VOICE, voice=VOICE, about=a.about,
-        original_ref=a.kept.ref if rewrite else "", first=None if rewrite else Content.of(ORIGINAL),
+        anchors=a.anchors, original_ref=a.kept.ref if rewrite else "", first=None if rewrite else Content.of(ORIGINAL),
         second=Content.of("Autre version confidentielle."), passages=((0, 7), (0, 6)),
         observation=Content.of(OBSERVATION), hypothesis=Content.of(HYPOTHESIS), limitation=Content.of(LIMIT),
         keep="b" if rewrite else "a", finding=Content.of(FINDING), assessment=Content.of("Je préfère la fin."),
@@ -145,6 +145,33 @@ def test_the_new_reason_links_to_its_assessment_and_disappears_with_the_source(w
         append(client, kernel, [mc.RETRACTED.draft(item=ids[0])], "memory")
         page = drawn(client, PAGE)
         assert reason not in page and changed not in page and "Motif précisé" not in page
+
+
+def test_a_discovery_shows_its_origin_and_both_sides_of_the_choice(world):  # noqa: F811
+    client, live, _ = world
+    kernel = live.kernel
+    with time_machine.travel(as_datetime(kernel.mind.clock.now())) as clock:
+        ids = life(client, kernel)
+        clock.shift(timedelta(days=1, minutes=2))
+        result = compare(client, kernel)
+        a, = kernel.mind.frame().state("self").inner.aspirations
+        review = c.Maturation(aspiration=a.id, assessment=result, budget=2)
+        aim = "Écrire un carnet des seuils."
+        reason = "Je me demande ce qui me donne envie de franchir une porte."
+        append(client, kernel, [c.INNER_NARRATED.draft(
+            text=Content.of(STORY), keeper="alice", about=a.about, sources=ids, lineage=a.lineage, voice=VOICE,
+            aspiration=c.Aspiration(day=2, days=8, sources=(), revisits=0, discovery=review),
+            comparisons_seen=(result,), aim=Content.of(aim), support=Content.of(reason),
+            question=Content.of("Le son compte-t-il davantage que la lumière ?"))], "self")
+        page = drawn(client, PAGE)
+        origin = f"Découverte personnelle · bilan nº {result}"
+        assert all(t in page for t in (origin, aim, reason, "Solde des transferts +1", "Solde des transferts -1"))
+        assert SECRET not in page and ORIGINAL not in page
+        timeline = frise(client)
+        assert "Aspiration née d’un essai" in timeline and f'href="#essai-{result}">Bilan relu' in timeline
+        append(client, kernel, [mc.RETRACTED.draft(item=ids[0])], "memory")
+        after = drawn(client, PAGE)
+        assert all(t not in after for t in (origin, aim, reason, "Aspiration née d’un essai"))
 
 
 def test_a_reserved_attempt_is_neither_a_result_nor_a_promise(world):  # noqa: F811

@@ -154,6 +154,8 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
             if not meta:
                 continue
             name = "Aspiration reprise" if meta.revisits else "Pistes réunies" if meta.parents else "Nouvelle aspiration"
+            if meta.discovery:
+                name = "Aspiration née d’un essai"
             if meta.continuation:
                 name = "Question reprise"
             if meta.project_review:
@@ -163,6 +165,8 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
                                     before=old if old != title else "", work=a.id, reviewed=reviewed(i)))
         stage, next_step, due = _stage(a, frame, budget)
         origin = "Rapprochement de deux aspirations" if a.inspiration else "Moment partagé"
+        if a.inspiration and a.inspiration.discovery:
+            origin = f"Découverte personnelle · bilan nº {a.inspiration.discovery}"
         if a.aim.utterance:
             origin = "Initiative transmise"
         if a.aim.continuation:

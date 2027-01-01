@@ -421,7 +421,7 @@ self:
       You can connect distant moments and give them a form of your own. Distinguish your own wishes
       from requests. A sincere intuition is enough to start. Cite at least one new moment together.
       You may omit it when invited to reallocate an attempt, connect two assessments or revise your aim
-      based on a project assessment, clarify your reasons after a trial, or reconsider your own numbered initiative.
+      based on a project assessment, clarify your reasons, follow a discovery or reconsider your own numbered initiative.
       When starting or revisiting a path, you can explain in appui why it matters to you and what you would
       like to observe. You may still be unsure about that.
       To connect them, keep a private intuition in aspiration using relier and appui, without a new memory,
@@ -467,11 +467,26 @@ self:
       even when their account is in the first person.
     imagine: "Thinking back on these moments, what would you like to see exist someday, however small? You can make it your own aspiration, in your words, or leave this question open."
     reason: "What mattered to me at that point — {text}"
+    discover: |-
+      Did something in this trial draw you elsewhere, even if you were to set this question aside?
+      If it sparked a distinct wish, you can make room for it with decouverte={review}, souvenirs=[]
+      and reprendre=0. In extrait, quote a few exact words from your observation or impression.
+      In cap, say what you want to pursue. In appui, describe in your own words what draws you
+      to it and what remains uncertain. Keep bilan_essai at zero and partage empty. You can also follow
+      your first wish or let it go.
+    redirect: |-
+      Path {aim} has {left} attempt(s) left. If you start another path, what would you like to understand
+      better with the next attempt? You can leave it with the first by keeping question empty or spend it
+      on the discovery. In that case, write in question what you want to test through writing or an available
+      reading and set delai between 1 and {days} days, before the path expires.
+    idea_only: "This discovery can remain an idea without an available attempt. Keep question empty."
+    from_discovery: "What sparked this wish during another trial, open to reconsideration — {text}"
     mature: |-
       Looking at this assessment, what still matters to you? What would change your mind?
       If you understand your wish or hesitation better, you can save what changed in appui with
-      reprendre={aim}, bilan_essai={review} and souvenirs=[] in aspiration. Leave the other fields
-      empty or at zero. Your time and attempts stay the same. You can also leave it there.
+      reprendre={aim}, bilan_essai={review} and souvenirs=[] in aspiration. This choice keeps your
+      current aim. Leave cap, extrait, ebauche and partage empty and decouverte at zero. Your time
+      and attempts stay the same. You can also leave it there.
     further: |-
       If the result suggests a new way to test an uncertainty, you can also ask a different question in
       question and choose delai between 1 and {days} days. What could you do and observe yourself with
@@ -553,10 +568,12 @@ self:
       connect: "Numbers of the two aspirations you reviewed that inspired this new idea when invited to connect them. Empty otherwise."
       donate: "0 unless you reallocate an attempt to a different question. Then give the suggested number of the path giving it up."
       support: "Why this matters to me, what holds me back or why I made this choice. No names. Empty otherwise."
+      discovery: "Offered discovery number if it inspires another aim, zero otherwise."
+      excerpt: "Only for decouverte, an exact quote of 8 to 240 characters from the observation or impression. Empty otherwise."
       assessment: "Offered assessment number when clarifying my reasons, zero otherwise."
       project_review: "Number of the assessment offered to revise this aim after a project, zero otherwise."
       spoken: "Number of my own initiative if it inspired a new aspiration, zero otherwise."
-      aim_sources: "Shared memory numbers. Empty to connect assessments, revise an aim or a reason after a trial, or reallocate an attempt."
+      aim_sources: "Shared memory numbers. Empty to follow a discovery, connect assessments, revise an aim or a reason after a trial, or reallocate an attempt."
       reread: "A private choice of reading for an intuition or a path on hold, or null. Incompatible with aspiration."
       resume: "Number of one of the paths offered for this title."
       reading: "Number in brackets of the title chosen for that question."

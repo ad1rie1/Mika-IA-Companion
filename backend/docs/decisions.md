@@ -133,6 +133,7 @@
 - 0391 — Récit intime et changements d’avis
 - 0446 — Son regard sur son parcours
 - 0447 — Apprendre de ses essais
+- 0448 — Une envie née d’un essai
 - 0093 — Le modèle lit la personne ; ses émotions ont des facettes
 - 0373 — Sa seconde couleur déclarée se dit telle qu'elle l'a déclarée
 - 0375 — Ce qu'une relation a installé de sombre colore encore son matin
@@ -190,7 +191,7 @@
 - 0438 — Continuité
 - 0439 — Maturation des aspirations
 - 0440 — Relire son propre travail
-- 0441 — Retrouver une question restée ouverte
+- 0441 — Questions en suspens
 - 0442 — La portée d’un essai
 - 0443 — Leur histoire commune
 - 0444 — Mémoire du lien
