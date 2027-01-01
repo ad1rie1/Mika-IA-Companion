@@ -15,7 +15,7 @@ from mika.faculties.identity import IdentityParams
 from mika.faculties.projects.faculty import OBJECTIVE_ADDED
 from mika.faculties.self import SelfParams
 from mika.faculties.self.inner import keeper_of
-from mika.kernel.clock import as_datetime
+from mika.kernel.clock import DAY, as_datetime
 from mika.kernel.events import Content, VoiceProvenance
 from mika.vocab.knowledge import lineage_of
 from mika.vocab.lineage import merged
@@ -434,3 +434,45 @@ def test_a_withheld_proposal_has_no_project_or_assessment_and_cannot_turn_into_a
         assert "Objectif non transmis" in page and "Essai différé" not in page
         append(client, kernel, [mc.RETRACTED.draft(item=ids[0])], "memory")
         assert "Objectif non transmis" not in drawn(client, PAGE)
+
+
+def test_affinity_without_portrait_shows_dates_and_use_but_no_private_evidence(world):  # noqa: F811
+    client, live, _ = world
+    kernel = live.kernel
+    with time_machine.travel(as_datetime(kernel.mind.clock.now())) as clock:
+        ids = life(client, kernel, days=42)
+        mind = kernel.mind
+        client.portal.call(kernel.set_params, "self", SelfParams(experiment_budget=3, narrative_lookback_us=2 * DAY))
+        clock.shift(timedelta(days=1, minutes=2))
+        one = compare(client, kernel)
+        clock.shift(timedelta(days=3))
+        a, = mind.frame().state("self").inner.aspirations
+        attempt, = append(client, kernel, [c.EXPERIMENT_STARTED.draft(
+            aspiration=a.id, question_ref=a.question)], "self").seqs
+        feeling = "Le résultat plus petit me donne une impression de calme."
+        two, = append(client, kernel, [c.COMPARED.draft(
+            aspiration=a.id, attempt=attempt, question_ref=a.question, author=VOICE, voice=VOICE, about=a.about,
+            anchors=a.anchors, medium="calculation", first_program=Content.of("print(23)"), second_program=Content.of("print(57)"),
+            first=Content.of("n00|23"), second=Content.of("n00|57"), passages=((0, 6), (0, 6)),
+            finding=Content.of(feeling), assessment=Content.of("Je reprendrai plus tard."),
+            question=Content.of("Et si je changeais l’échelle ?"))], "self").seqs
+        note = "Quand je varie les dimensions, je me demande si je préfère la retenue."
+        revision, = append(client, kernel, [c.LOOKED_BACK.draft(
+            keeper="alice", through=two, results=(one, two), about=a.about, citations=(), lineage=a.lineage,
+            past=None, present=None, influence=None, wish=None, voice=VOICE,
+            affinity=Content.of(note), affinity_sources=(one, two))], "self").seqs
+        page = drawn(client, PAGE)
+        assert mind.frame().state("self").inner.life.affinity
+        assert all(t in page for t in (note, "Affinité créative", "À confronter à un prochain choix"))
+        card = page.split('id="ev-affinity-title"', 1)[1].split("</section>", 1)[0]
+        assert all(t in card for t in ("Deux écrits", "Calcul"))
+        assert all(t not in card for t in (FINDING, feeling, ORIGINAL, "n00|23", "print(23)"))
+        clock.shift(timedelta(days=2))
+        a, = mind.frame().state("self").inner.aspirations
+        attempt, = append(client, kernel, [c.EXPERIMENT_STARTED.draft(
+            aspiration=a.id, question_ref=a.question)], "self").seqs
+        append(client, kernel, [c.EXPERIMENT_DEFERRED.draft(aspiration=a.id, attempt=attempt,
+               question_ref=a.question, voice=VOICE, about=a.about, affinity_seen=revision)], "self")
+        assert "Relue avant un choix" in drawn(client, PAGE)
+        append(client, kernel, [mc.RETRACTED.draft(item=ids[0])], "memory")
+        assert note not in drawn(client, PAGE)

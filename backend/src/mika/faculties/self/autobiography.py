@@ -6,7 +6,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    field_validator,
+)
 
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
@@ -19,8 +26,9 @@ from mika.faculties.self.inner import keeper_of, recovered_personal, shared_with
 from mika.faculties.self.narrative import complete, known_names, record_story, story_text
 from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
-from mika.faculties.self.records import Life
+from mika.faculties.self.records import Affinity, Life
 from mika.faculties.self.work_memory import Result, passage, results, words
+from mika.kernel.clock import DAY
 from mika.kernel.events import Content, VoiceProvenance
 from mika.kernel.faculty import CatchUp, Zone, schema_of
 from mika.kernel.frame import Frame
@@ -42,10 +50,13 @@ TOOL = "record_self_view"
 type Passage = Known | Result
 
 
-class Glimpse(BaseModel):
+class Quote(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     passage: int = Field(gt=0)
     extrait: str = Field(min_length=8, max_length=240)
+
+
+class Glimpse(Quote):
     regard: str = Field(min_length=1, max_length=240)
 
 
@@ -60,6 +71,32 @@ class View(BaseModel):
 class Reading(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     parcours: View | None
+
+
+class Inclination(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    avant: Quote
+    maintenant: Quote
+    nuance: str = Field(min_length=1, max_length=360)
+
+
+class StudioReading(Reading):
+    affinite: Inclination | None = None
+
+    @field_validator("affinite", mode="wrap")
+    @classmethod
+    def optional_evidence(cls, value: Any, handler: ValidatorFunctionWrapHandler) -> Inclination | None:
+        # Un extrait incomplet dans cette option ne doit pas faire perdre un portrait valide.
+        try:
+            return handler(value)
+        except ValidationError:
+            return None
+
+
+@SELF.fact(c.AFFINITY_AVAILABLE)
+def _affinity(s: SelfState, cx) -> int:
+    note = s.inner.life.affinity
+    return note.revision if note and not note.consulted and not s.inner.masked and not s.inner.stale else 0
 
 
 @SELF.fact(c.LIFE_MOMENTS)
@@ -80,13 +117,28 @@ def _looked_back(s: SelfState, e, cx) -> SelfState:
     if d.keeper != s.inner.keeper or d.through <= life.through:
         return s
     view = None
-    if (d.past and d.present and d.past.ref and d.present.ref and len(d.citations) == (3 if d.influence else 2)
-            and set(d.citations) <= set(life.moments) and set(d.lineage.sources) == life.sources
-            and d.results == tuple(w.id for w in life.work) and d.about == life.about):
+    grounded = (set(d.lineage.sources) == life.sources and d.results == tuple(w.id for w in life.work)
+                and d.about == life.about)
+    if (grounded and d.past and d.present and d.past.ref and d.present.ref
+            and len(d.citations) == (3 if d.influence else 2) and set(d.citations) <= set(life.moments)):
         view = c.SelfView(e.seq, e.at, d.past.ref, d.present.ref, d.influence.ref if d.influence else "",
                           d.wish.ref if d.wish else "", d.citations, d.lineage, life.anchors,
                           tuple((w.id, w.method) for w in life.work), d.about)
-    return replace(s, inner=replace(s.inner, life=replace(life, view=view, through=d.through, at=e.at)))
+    # Une relecture de souvenirs sans nouvel essai ne confirme ni ne retire une affinité.
+    note = life.affinity
+    if any(w.id > life.through for w in life.work):
+        note = None
+        if grounded and d.affinity and d.affinity.ref and len(d.affinity_sources) == 2:
+            work, dates = {w.id: w for w in life.work}, dict(life.moments)
+            i, j = d.affinity_sources
+            if (i in work and j in work and life.through < j <= d.through and i < j < e.seq
+                    and work[i].finding and work[j].finding and work[i].finding != work[j].finding
+                    and set(work[i].pieces).isdisjoint(work[j].pieces)
+                    and dates[j] - dates[i] >= params(cx.params).narrative_lookback_us
+                    and all(set(w.lineage.requirements) <= set(d.lineage.requirements) for w in life.work)):
+                note = Affinity(e.seq, e.at, d.affinity.ref, (i, j), life.anchors, d.lineage, d.about)
+    life = replace(life, view=view, through=d.through, at=e.at, affinity=note)
+    return replace(s, inner=replace(s.inner, life=life))
 
 
 def materials(life: Life, person: str, store: Any, frame: Frame) -> list[Passage]:
@@ -122,11 +174,16 @@ def request(frame: Frame, call_id: str, seen: Sequence[Passage], through: int) -
     system = phrase("self.autobiography.system")
     if any(isinstance(k, Result) for k in seen):
         system += "\n\n" + phrase("self.autobiography.work")
+    model = Reading
+    span = params(frame.env.params_of("self", frame.root)).narrative_lookback_us
+    if affinity_pairs(seen, through, span):
+        system += "\n\n" + phrase("self.autobiography.affinity", days=f"{span / DAY:g}")
+        model = StudioReading
     return LLMRequest(role="narrative", call_id=call_id, persona=persona,
                       system_stable=f"{persona.text}\n\n{system}",
                       messages=(Message("user", "\n".join(lines)),),
-                      tools=(ToolDecl(TOOL, phrase("self.autobiography.tool"), schema_of(Reading)),),
-                      max_tokens=850, lane="background", priority=3)
+                      tools=(ToolDecl(TOOL, phrase("self.autobiography.tool"), schema_of(model)),),
+                      max_tokens=1200 if model is StudioReading else 850, lane="background", priority=3)
 
 
 def _same_passage(left: Passage, right: Passage) -> bool:
@@ -134,6 +191,32 @@ def _same_passage(left: Passage, right: Passage) -> bool:
         values = (k.text, k.observation) if isinstance(k, Result) else (k.text,)
         return {fold(t) for t in values if t}
     return bool(texts(left) & texts(right))
+
+
+def affinity_pairs(seen: Sequence[Passage], through: int, span: int) -> dict[tuple[int, int], tuple[Result, Result]]:
+    """Deux impressions sur des pièces indépendantes. La fréquence d’une méthode ne compte pas."""
+    notes = [(i, k) for i, k in enumerate(seen, 1) if isinstance(k, Result) and k.text and k.sources]
+    return {(i, j): (a, b) for i, a in notes for j, b in notes
+            if a.id < b.id and b.id > through and b.born_at - a.born_at >= span
+            and set(a.sources).isdisjoint(b.sources) and not _same_passage(a, b)}
+
+
+def _original(text: str, seen: Sequence[Passage], names: list[str]) -> bool:
+    private = [k.text for k in seen if k.text]
+    private.extend(t for k in seen if isinstance(k, Result) for t in (k.observation, k.limitation) if t)
+    return (bool(text.strip()) and neutral(text) == text and story_text(text) == text and not mentions(text, names)
+            and not Workshop(sketches=private).copied(text))
+
+
+def support(note: Inclination, seen: Sequence[Passage], through: int, span: int, names: list[str]) -> tuple[int, ...]:
+    pair = affinity_pairs(seen, through, span).get((note.avant.passage, note.maintenant.passage))
+    if not pair or not note.nuance.rstrip().endswith((".", "!", "?", "…")) or not _original(note.nuance, seen, names):
+        return ()
+    left, right = (" ".join(p.extrait.split()) for p in (note.avant, note.maintenant))
+    if (fold(left) == fold(right) or not excerpt_in(left, pair[0].text) or not excerpt_in(right, pair[1].text)
+            or Workshop(sketches=[left, right]).copied(note.nuance)):
+        return ()
+    return pair[0].id, pair[1].id
 
 
 def interpret(view: View, seen: Sequence[Passage], through: int, span: int, names: list[str]) -> tuple[tuple[int, int], ...]:
@@ -159,12 +242,8 @@ def interpret(view: View, seen: Sequence[Passage], through: int, span: int, name
         excerpts.append(fold(excerpt))
     if cited[-1].id <= through or cited[-1].born_at - cited[0].born_at < span:
         return ()
-    private = [k.text for k in seen if k.text]
-    private.extend(t for k in seen if isinstance(k, Result) for t in (k.observation, k.limitation) if t)
-    copied = Workshop(sketches=private).copied
     for text in [*(p.regard for p in evidence), *([view.a_garder] if view.a_garder is not None else [])]:
-        if (not text.strip() or neutral(text) != text or story_text(text) != text or mentions(text, names)
-                or copied(text)):
+        if not _original(text, seen, names):
             return ()
     return tuple((k.id, k.born_at) for k in cited)
 
@@ -202,12 +281,18 @@ class LookBack:
         if not complete(response, TOOL) or not response.tool_calls:
             return
         try:
-            view = Reading.model_validate(response.tool_calls[0].args).parcours
+            model = StudioReading if affinity_pairs(seen, life.through, p.narrative_lookback_us) else Reading
+            reading = model.model_validate(response.tool_calls[0].args)
+            view = reading.parcours
         except ValidationError:
             return
-        citations = ()
-        if view:
+        citations = sources = ()
+        note = reading.affinite if isinstance(reading, StudioReading) else None
+        if view or note:
             names = [*known_names(frame), frame.get(identity_c.IDENTITY(person)).name]
+        if note:
+            sources = support(note, seen, life.through, p.narrative_lookback_us, names)
+        if view:
             citations = interpret(view, seen, life.through, p.narrative_lookback_us, names)
             if not citations:
                 view = None
@@ -222,6 +307,7 @@ class LookBack:
             past=private(view.avant.regard if view else None), present=private(view.maintenant.regard if view else None),
             influence=private(view.influence.regard if view and view.influence else None),
             wish=private(view.a_garder if view else None),
+            affinity=private(note.nuance if note and sources else None), affinity_sources=sources,
             voice=VoiceProvenance(call_id=req.call_id, persona_hash=req.persona.hash, role=req.role, model=response.model)),
             guard=Guard("souvenirs comparés", reads=(c.LIFE_MOMENTS,), predicate=lambda v: keeper_of(v) == person))
 

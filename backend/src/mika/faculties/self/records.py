@@ -65,6 +65,27 @@ class WorkMemory:
 
 
 @dataclass(frozen=True, slots=True)
+class Affinity:
+    """Une lecture possible de ses gestes. Ni trait de caractère, ni poids de décision."""
+
+    revision: int
+    at: int
+    ref: str
+    sources: tuple[int, ...]  # les deux bilans, dans l’ordre
+    anchors: tuple[int, ...]  # les droits portent sur toute la relecture
+    lineage: Lineage
+    about: tuple[str, ...]
+    consulted: int = 0
+
+    def fits(self, a: AspirationRef) -> bool:
+        # Ne jamais ajouter une confidence, une personne ou une dépendance à une autre piste.
+        return (not self.consulted and not self.lineage.internal_only
+                and set(self.lineage.sources) <= set(a.lineage.sources)
+                and set(self.lineage.requirements) <= set(a.lineage.requirements)
+                and set(self.about) <= set(a.about))
+
+
+@dataclass(frozen=True, slots=True)
 class Life:
     """Des repères sans texte. Les preuves citées et les extrémités de la période restent relisibles."""
 
@@ -74,6 +95,14 @@ class Life:
     view: SelfView | None = None
     work: tuple[WorkMemory, ...] = ()
     consulted: int = 0  # dernière lecture proposée à l’atelier, y compris sans suite
+
+    affinity: Affinity | None = None
+
+    def mark_affinity_seen(self, a: AspirationRef, revision: int, seq: int) -> Life:
+        note = self.affinity
+        if note and 0 < revision == note.revision < a.attempt < seq and note.fits(a) and not a.inquiry:
+            return replace(self, affinity=replace(note, consulted=seq))
+        return self
 
     @property
     def episodes(self) -> tuple[int, ...]:
@@ -99,6 +128,8 @@ class Life:
         keep = {min(dates, key=dates.__getitem__), max(dates, key=dates.__getitem__), max(dates)}
         if self.view:
             keep.update(i for i, _ in self.view.citations if i in dates)
+        if self.affinity:
+            keep.update(i for i in self.affinity.sources if i in dates)
         # Couvrir les intervalles les moins représentés, même après des mois très denses.
         while len(keep) < min(12, len(dates)):
             keep.add(max(dates.keys() - keep, key=lambda i: (min(abs(dates[i] - dates[j]) for j in keep), i)))
@@ -111,8 +142,12 @@ class Life:
         view = self.view
         if view and (not ids.isdisjoint(view.lineage.sources) or subject in view.about):
             view = None
+        note = self.affinity
+        if note and (not ids.isdisjoint(note.lineage.sources) or subject in note.about
+                     or not removed.isdisjoint(note.sources)):
+            note = None
         return replace(self, moments=tuple(pair for pair in self.moments if pair[0] not in removed),
-                       work=tuple(w for w in self.work if w.id not in removed), view=view)
+                       work=tuple(w for w in self.work if w.id not in removed), view=view, affinity=note)
 
 
 @dataclass(frozen=True, slots=True)

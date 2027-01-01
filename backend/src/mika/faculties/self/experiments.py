@@ -18,7 +18,7 @@ from mika.contracts import self_ as c
 from mika.faculties.self import inquiries, project_review, studio, writings
 from mika.faculties.self.aspirations import Workshop, bearings, origin, private
 from mika.faculties.self.faculty import SELF, SelfState
-from mika.faculties.self.inner import keeper_of, personal_sources, recovered_personal
+from mika.faculties.self.inner import affinity_text, keeper_of, personal_sources, recovered_personal
 from mika.faculties.self.narrative import known_names
 from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
@@ -141,6 +141,7 @@ def stopped(s: SelfState, e, cx) -> SelfState:
         hold = c.Deferral(a.id, a.question, d.hypothesis.ref if d.hypothesis else "",
                           d.limitation.ref if d.limitation else "")
         held = replace(a, attempt=0, deferral=hold)
+        inner = replace(inner, life=inner.life.mark_affinity_seen(a, d.affinity_seen, e.seq))
     return replace(s, inner=replace(inner, aspirations=tuple(held if v == a else v for v in inner.aspirations)))
 
 
@@ -240,7 +241,8 @@ def compared(s: SelfState, e, cx) -> SelfState:
             memory = WorkMemory(e.seq, method, pieces, finding, appraisal.observation, appraisal.limitation,
                                 d.anchors, a.lineage, a.about, a.id, a.roots, tuple(sorted(updated.known_documents)))
             inner = replace(inner, life=inner.life.add(((e.seq, e.at),), memory))
-    return replace(s, inner=replace(inner, aspirations=remaining))
+    life = inner.life.mark_affinity_seen(a, d.affinity_seen, e.seq)
+    return replace(s, inner=replace(inner, aspirations=remaining, life=life))
 
 
 def available(view: Any) -> bool:
@@ -561,7 +563,7 @@ def protected_texts(a: c.AspirationRef, keeper: str, store: Any) -> list[str]:
 
 async def request_inquiry(ctx: Any, a: c.AspirationRef, topics: tuple[inquiries.Topic, ...], plan: InquiryChoice,
                           author: VoiceProvenance, names: list[str], current: Callable[[Any], bool],
-                          rejected: dict[int, tuple[int, ...]]) -> bool:
+                          rejected: dict[int, tuple[int, ...]], affinity_seen: int, hint: str) -> bool:
     if isinstance(plan, EitherChoice) and plan.projet and plan.recherche:
         return False
     if plan.lecture or plan.a.strip() or plan.b.strip() or not 1 <= plan.topic <= len(topics):
@@ -578,7 +580,7 @@ async def request_inquiry(ctx: Any, a: c.AspirationRef, topics: tuple[inquiries.
         personal = protected_texts(a, keeper_of(ctx.frame), store)
         if not trial or not personal or not all(texts.get(r) for r in a.private_refs()):
             return False
-        objective = proposal(plan.objectif, names, personal, [*texts.values(), plan.attente])
+        objective = proposal(plan.objectif, names, [*personal, hint], [*texts.values(), plan.attente])
         if not objective:
             draft = c.OBJECTIVE_WITHHELD.draft(aspiration=a.id, question_ref=a.question, attempt=a.attempt)
             try:
@@ -591,7 +593,7 @@ async def request_inquiry(ctx: Any, a: c.AspirationRef, topics: tuple[inquiries.
             return False
     draft = c.INQUIRED.draft(aspiration=a.id, question_ref=a.question, attempt=a.attempt, objective=objective,
                              expectation=expectation, topic=topic.key, days=plan.patience,
-                             project_trial=trial,
+                             project_trial=trial, affinity_seen=affinity_seen,
                              voice=author, about=a.about)
     options = goals_c.LOCAL_TOPICS if trial else goals_c.RESEARCH_TOPICS
     guard = Guard("attente privée", reads=(memory_c.WITHDRAWAL_SEQ, options, c.REQUESTED_TOPICS),
@@ -654,6 +656,11 @@ class Experiment:
         if memories is None:
             return
         resume = waiting(a, frame)
+        note = state.inner.life.affinity
+        hint = ""
+        if not resume and note and note.fits(a):
+            hint = affinity_text(state.inner, keeper, store, frame)
+        affinity_seen = note.revision if note and hint else 0
         refs = a.private_refs()
         if resume and resume.outcome:
             refs = (*refs, resume.outcome.result)
@@ -674,6 +681,7 @@ class Experiment:
             return (available(view) and keeper_of(view) == keeper and unchanged
                     and view.get(memory_c.WITHDRAWAL_SEQ) == withdrawals
                     and view.get(c.EXPERIMENT_BUDGET) == budget
+                    and (not hint or view.get(c.AFFINITY_AVAILABLE) == affinity_seen)
                     and (not resume or view.now < resume.until and inquiries.current(view, resume))
                     and (book is None or book.source.available(view)))
 
@@ -697,6 +705,7 @@ class Experiment:
         async def valid() -> bool:
             view = await ctx.refresh()
             return (current(view) and store.content(refs) == texts
+                    and (not hint or affinity_text(state.inner, keeper, store, view) == hint)
                     and testimony(a, keeper, store, view) == memories)
 
         def show(ref: str) -> str:
@@ -734,10 +743,17 @@ class Experiment:
                             lines.extend((UNTRUSTED_NOTE, phrase("self.experiment.avoid",
                                                                 terms=quoted(", ".join(avoid)))))
             options, drafts = writings.menu(a, texts)
-            made = await choose(ctx, context(options), books, topics, drafts)
+            choice = context(options)
+            if note and hint:
+                choice.extend((UNTRUSTED_NOTE, phrase("self.experiment.affinity",
+                               day=frame.local(note.at).date().isoformat(), text=quoted(neutral(hint)))))
+            made = await choose(ctx, choice, books, topics, drafts)
             if not made or not await valid():
                 return
             plan, author = made
+            if hint and any(Workshop(sketches=[hint]).copied(value) for value in plan.model_dump().values()
+                            if isinstance(value, str)):
+                return
             if plan.programme and (not plan.b.strip() or isinstance(plan, Choice) and (plan.lecture or plan.attente.strip())
                                    or isinstance(plan, InquiryChoice) and plan.topic):
                 return
@@ -749,7 +765,7 @@ class Experiment:
                     and not (isinstance(plan, InquiryChoice) and plan.topic)):
                 reasons = reflections(plan, names, [*texts.values(), *memories])
                 draft = c.EXPERIMENT_DEFERRED.draft(aspiration=a.id, attempt=a.attempt, question_ref=a.question,
-                                                     voice=author, about=a.about, **reasons)
+                                                     voice=author, about=a.about, affinity_seen=affinity_seen, **reasons)
                 try:
                     await ctx.emit(draft, guard=Guard("essai différé", reads=(memory_c.WITHDRAWAL_SEQ,), predicate=current))
                 except Superseded:
@@ -777,7 +793,7 @@ class Experiment:
             checked = await study(ctx, context(), books, store, expectation, resume.id, local=resume.local)
             result = c.STUDIED
         elif isinstance(plan, InquiryChoice) and plan.topic:
-            if await request_inquiry(ctx, a, topics, plan, author, names, current, self.rejected):
+            if await request_inquiry(ctx, a, topics, plan, author, names, current, self.rejected, affinity_seen, hint):
                 self.retry.pop(a.id, None)
             return
         elif isinstance(plan, Choice) and plan.lecture:
@@ -801,7 +817,7 @@ class Experiment:
         quotes = (review.extrait_a, review.extrait_b) if isinstance(review, Review) else (review.extrait,)
         if any(q.strip() in text for q in quotes if len(q.strip()) >= MIN_QUOTE for text in memories):
             return
-        protected = Workshop(sketches=memories)
+        protected = Workshop(sketches=[*memories, hint])
         if any(protected.copied(t) or (t.strip() and any(t.strip() in raw for raw in memories))
                for t in review.conclusions()):
             return
@@ -813,7 +829,8 @@ class Experiment:
         detail = reflections(review, names, [*texts.values(), review.impression, review.bilan, review.suite])
         draft = result.draft(aspiration=a.id, question_ref=a.test_question, attempt=a.attempt, anchors=a.anchors,
                              author=author, voice=voice, finding=finding, assessment=assessment, question=question,
-                             delay=review.delai, drop=review.abandonner, about=a.about, **detail, **evidence)
+                             delay=review.delai, drop=review.abandonner, about=a.about, affinity_seen=affinity_seen,
+                             **detail, **evidence)
         try:
             await ctx.emit(draft, guard=Guard("essai privé", reads=(memory_c.WITHDRAWAL_SEQ,), predicate=current))
         except Superseded:

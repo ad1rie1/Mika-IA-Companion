@@ -33,6 +33,22 @@
         <span>{{ label }}<strong>{{ count }}</strong></span></a>
     {% endfor %}
   </div>
+  {% if affinity %}
+    <section class="now-card ev-portrait" aria-labelledby="ev-affinity-title">
+      <header class="now-card-head">
+        <h2 id="ev-affinity-title">Affinité créative</h2>
+        <span class="ev-meta">{{ tab.cell(affinity['usage']) }}</span>
+      </header>
+      <div class="ev-impression">
+        <h3>Son hypothèse du {{ tab.cell(affinity['relecture']) }}</h3>
+        <p>{{ tab.cell(affinity['intuition']) }}</p>
+      </div>
+      <div class="ev-meta">
+        {{ tab.cell(affinity['avant']) }} {{ tab.cell(affinity['début']) }}
+        {{ glyph('arrow') }} {{ tab.cell(affinity['maintenant']) }} {{ tab.cell(affinity['fin']) }}
+      </div>
+    </section>
+  {% endif %}
   {% if portrait %}
     <section class="now-card ev-portrait" aria-labelledby="ev-portrait-title">
       <header class="now-card-head">

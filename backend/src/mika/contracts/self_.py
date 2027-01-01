@@ -320,6 +320,8 @@ class LookedBack(Payload):
     present: Content | None
     influence: Content | None
     wish: Content | None
+    affinity: Content | None = None  # hypothèse privée de l’atelier, distincte du portrait
+    affinity_sources: tuple[int, ...] = ()
     voice: VoiceProvenance
 
 
@@ -400,7 +402,13 @@ class ObjectiveWithheld(Payload):
     attempt: int
 
 
-class ExperimentDeferred(Payload):
+class WorkshopChoice(Payload):
+    """Référence du regard effectivement présenté avant ce choix, sans présumer de son effet."""
+
+    affinity_seen: int = 0
+
+
+class ExperimentDeferred(WorkshopChoice):
     """Choix explicite de laisser la question de côté. Aucun résultat n’en découle."""
 
     aspiration: int
@@ -412,7 +420,7 @@ class ExperimentDeferred(Payload):
     about: tuple[str, ...] = ()  # les anciens reports ne contenaient aucun texte
 
 
-class Inquired(Payload):
+class Inquired(WorkshopChoice):
     """Le sujet déjà public est désigné par sa clé. Seul l’atelier connaît la raison du choix."""
 
     aspiration: int
@@ -427,7 +435,7 @@ class Inquired(Payload):
     objective: Content | None = None  # proposition autonome, jamais le motif privé
 
 
-class ExperimentResult(Payload):
+class ExperimentResult(WorkshopChoice):
     """La version de travail, les deux appels et ce que Mika décide de poursuivre en privé."""
 
     aspiration: int
@@ -645,7 +653,7 @@ DREAMT = event_type("self.dreamt", OWNER, Dreamt, public=True, content=("text",)
                     authored=True)
 NARRATED = event_type("self.narrated", OWNER, Narrated, public=True, content=("text",), subjects=("about",),
                       authored=True)
-LOOKED_BACK = event_type("self.looked_back", OWNER, LookedBack, content=("past", "present", "influence", "wish"),
+LOOKED_BACK = event_type("self.looked_back", OWNER, LookedBack, content=("past", "present", "influence", "wish", "affinity"),
                          subjects=("keeper", "about"), authored=True)
 INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=True,
                             content=("text", "reflection", "trial", "feeling", "aim", "sketch", "opening", "question", "support"),
@@ -715,6 +723,7 @@ class SelfView:
 
 
 SELF_VIEW = FactFamily("self.view_for", arg=str, type=object, time_varying=True)
+AFFINITY_AVAILABLE = FactKey("self.affinity_available", type=int)
 VIEW_SEEN = FactKey("self.view_seen", type=int)
 LIFE_MOMENTS = FactKey("self.life_moments", type=tuple)
 VIEW_PROVENANCE = "autobiography:"

@@ -67,6 +67,7 @@ EVENT_ORIGINS: dict[str, str] = {
 CONTENT_FIELDS: dict[str, str] = {
     "past": "avant", "present": "plus récemment", "influence": "ce qui a pu compter",
     "wish": "ce qu’elle souhaite préserver",
+    "affinity": "ce qui semble lui plaire dans sa façon de créer",
     "question": "la question", "hypothesis": "l'hypothèse", "preference": "la préférence",
     "reflection": "sa réflexion", "hope": "son attente", "lesson": "ce qu'elle en retire",
     "trial": "ce qu'elle aimerait essayer",

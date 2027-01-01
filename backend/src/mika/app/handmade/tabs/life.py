@@ -503,6 +503,7 @@ def _evolution(got: Got) -> dict[str, Any]:
     return {"works": works, "steps": experience, "motives": motives, "trials": got.lines("Hypothèses personnelles"),
             "current": pairs(got.fields("Évolution personnelle")),
             "portrait": pairs(got.fields("Son regard sur elle-même")),
+            "affinity": pairs(got.fields("Affinité créative")),
             "pending": sum(key_of(x["récit"]) == "pending" for x in experience)}
 
 

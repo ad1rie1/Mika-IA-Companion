@@ -130,6 +130,9 @@ def inquired(s: SelfState, e, cx) -> SelfState:
             and a.question == d.question_ref
             and a.attempt and a.attempt == d.attempt and d.about == a.about and d.expectation.ref):
         return s
+    if d.affinity_seen:
+        life = s.inner.life.mark_affinity_seen(a, d.affinity_seen, e.seq)
+        s = replace(s, inner=replace(s.inner, life=life))
     return _update(s, a, c.Inquiry(e.seq, d.topic, d.expectation.ref, d.voice, e.at + d.days * DAY,
                                    project_trial=d.project_trial,
                                    objective=d.objective.ref if d.objective and d.objective.ref and d.project_trial

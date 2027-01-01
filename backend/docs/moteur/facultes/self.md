@@ -66,7 +66,8 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 - Elle peut comparer deux époques à partir de souvenirs directs ou des bilans de ses propres essais
   (`autobiography.py`, ADR 0446, 0447). Un constat ou un ressenti issu d’une comparaison, d’une lecture ou d’un
   objectif de projet peut lui revenir même après la fin de l’aspiration, sans nouvelle conversation.
-  Les limites du bilan accompagnent ses impressions. Deux appuis doivent porter sur des pièces distinctes.
+  Chaque bilan garde ses limites. Deux impressions sur des pièces distinctes peuvent aussi lui suggérer une
+  affinité révisable pour un prochain choix privé de méthode (ADR 0452).
   Sa lecture datée rejoint ses réponses et initiatives privées avec sa propriétaire. Les sources restent révocables.
   Ses centres d’intérêt (`self.interests`) se renouvellent la nuit à partir des pistes examinées par le modèle.
 - Son journal a une version « à raconter », la seule montrée à qui n'en est pas le seul concerné ni ne sait déjà

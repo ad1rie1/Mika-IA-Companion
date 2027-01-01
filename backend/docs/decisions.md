@@ -125,7 +125,7 @@
 - 0047 — Le cœur, le soi et la conversation
 - 0053 — Ce qu'elle se raconte d'elle-même est vrai
 - 0372 — Qui peut entendre son journal
-- 0374 — Ce qu'elle lit pour quelqu'un, cette personne le sait déjà
+- 0374 — Lire pour quelqu’un
 - 0058 — Les liens dans la durée
 - 0088 — Ce qu'elle sait d'elle
 - 0089 — Ce qui la passionne
@@ -136,6 +136,7 @@
 - 0448 — Après un essai
 - 0449 — Avec le recul
 - 0450 — Pour elle-même
+- 0452 — Affinités créatives
 - 0093 — Le modèle lit la personne ; ses émotions ont des facettes
 - 0373 — Sa seconde couleur déclarée se dit telle qu'elle l'a déclarée
 - 0375 — Ce qu'une relation a installé de sombre colore encore son matin

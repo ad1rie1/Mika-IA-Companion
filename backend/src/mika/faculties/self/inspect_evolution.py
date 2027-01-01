@@ -6,7 +6,7 @@ from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
 from mika.faculties.self.experiments import waiting
 from mika.faculties.self.faculty import SelfState
-from mika.faculties.self.inner import keeper_of, personal_sources
+from mika.faculties.self.inner import affinity_text, keeper_of, personal_sources
 from mika.faculties.self.inspect_timeline import Milestone, timeline, versions
 from mika.faculties.self.work_memory import words
 from mika.kernel.clock import DAY
@@ -71,6 +71,24 @@ def _method(result: c.Comparison | c.Study | c.ProjectExperience) -> Badge:
     return Badge("Deux écrits", "", "writing")
 
 
+_METHODS = {"writing": "Deux écrits", "reading": "Lecture", "blocked": "Projet bloqué",
+            "project": "Projet réalisé", "drawing": "Dessin", "calculation": "Calcul"}
+
+
+def _affinity(s: SelfState, frame: Frame, ctx: InspectContext, keeper: str) -> list[Block]:
+    life = s.inner.life
+    note = life.affinity
+    if not note or not (text := affinity_text(s.inner, keeper, ctx.store, frame)):
+        return []
+    methods, dates = {w.id: w.method for w in life.work}, dict(life.moments)
+    first, last = note.sources
+    status = "Relue avant un choix" if note.consulted else "À confronter à un prochain choix"
+    return [Fields((("intuition", text), ("relecture", When(note.at)), ("usage", status),
+                    ("avant", _METHODS[methods[first]]), ("début", When(dates[first])),
+                    ("maintenant", _METHODS[methods[last]]), ("fin", When(dates[last]))),
+                   title="Affinité créative")]
+
+
 def _portrait(frame: Frame, ctx: InspectContext, points: list[Milestone], keeper: str) -> list[Block]:
     view = frame.get(c.SELF_VIEW(keeper)) if keeper else None
     if not view or not personal_sources(view.anchors, view.lineage, keeper, (), ctx.store, frame):
@@ -85,12 +103,10 @@ def _portrait(frame: Frame, ctx: InspectContext, points: list[Milestone], keeper
              ("début", When(view.citations[0][1])), ("fin", When(view.citations[-1][1]))]
     if influence:
         pairs.extend([("influence", influence), ("entre les deux", When(view.citations[1][1]))])
-    methods = {"writing": "Deux écrits", "reading": "Lecture", "blocked": "Projet bloqué",
-               "project": "Projet réalisé", "drawing": "Dessin", "calculation": "Calcul"}
     for i, (seq, _) in enumerate(view.citations):
         if method := dict(view.results).get(seq):
             when = "avant" if not i else "maintenant" if i == len(view.citations) - 1 else "influence"
-            pairs.append(("source " + when, methods[method]))
+            pairs.append(("source " + when, _METHODS[method]))
     if wish:
         pairs.append(("souhait", wish))
         if view.revision == frame.get(c.VIEW_SEEN):
@@ -252,6 +268,7 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
                 ("retours en attente", len(inner.pending_feedback) if visible else None)),
                title="Évolution personnelle"),
         *_portrait(frame, ctx, points, keeper),
+        *_affinity(s, frame, ctx, keeper),
         Table(AIM_COLUMNS, tuple(aims),
               title="Aspirations en cours", empty="Aucune aspiration disponible pour le moment."),
         Table(("fil", "essai", "quand", "méthode", "question", "impression", "bilan", "récit", "période", "projet",

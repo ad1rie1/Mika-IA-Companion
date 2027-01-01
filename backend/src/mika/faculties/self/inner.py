@@ -695,6 +695,21 @@ def personal_sources(sources: tuple[int, ...], lineage: Lineage, keeper: str, to
     return ids <= {k.id for k in (*told, *recovered) if memory_c.personal_episode(k, keeper)}
 
 
+def affinity_text(inner: Inner, keeper: str, store: Any, frame: Frame) -> str:
+    """Ne restituer que son intuition. Les deux impressions et leurs droits doivent toujours être présents."""
+    life = inner.life
+    note = life.affinity
+    if (not note or inner.masked or inner.stale or not keeper or keeper != inner.keeper
+            or not personal_sources(note.anchors, note.lineage, keeper, (), store, frame)):
+        return ""
+    cited = tuple(w for w in life.work if w.id in note.sources)
+    if len(cited) != 2 or not all(w.finding for w in cited):
+        return ""
+    if len(results(cited, dict(life.moments), store)) != 2:
+        return ""
+    return store.content([note.ref]).get(note.ref) or ""
+
+
 def _weigh(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, budget: int) -> None:
     """Seule la version effectivement montrée reçoit le retour, sans le confondre avec une approbation."""
     if inner.keeper != keeper:
