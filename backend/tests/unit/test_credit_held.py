@@ -20,7 +20,7 @@ from mika.adapters.llm.config import LiveGateway
 from mika.adapters.llm.gateway import ACCOUNT_RECHECK_US, CreditHeld, Gateway, SignedOutHeld
 from mika.kernel.clock import MINUTE, ManualClock
 from mika.kernel.episode import Outcome
-from mika.ports.llm import Held, LLMRequest, LLMResponse, Message, OutOfCredit, SignedOut
+from mika.ports.llm import Held, LLMRequest, LLMResponse, Message, OutOfCredit, SignedOut, SpendLimit
 from mika.runtime import health
 from mika.runtime.pipeline import _failed
 from tests.contract.test_llm_backends import FakeAnthropic, bad_request, claude_reply, text
@@ -240,6 +240,19 @@ async def test_a_lost_session_holds_the_background_and_health_says_how_to_come_b
     clock.advance(ACCOUNT_RECHECK_US)
     assert (await live.call(ask(n=2))).text == "revenue"
     assert live.signed_out() == [] and live.held("match", 2) == "" and llm_check(live, clock).state == health.OK
+
+
+async def test_health_distinguishes_a_spending_cap_from_a_prepaid_balance():
+    clock = ManualClock(0)
+    backend = Scripted("oa", SpendLimit(), LLMResponse("ok"))
+    live = served(clock, {"oa": backend}, {"reply": "oa", "match": "oa"})
+    with pytest.raises(CreditHeld):
+        await live.call(ask())
+    assert live.spend_limited() == [("oa", 0)] and not live.out_of_credit()
+    clock.advance(ACCOUNT_RECHECK_US)
+    assert "plafond atteint" in llm_check(live, clock).summary
+    assert (await live.call(ask(n=1))).text == "ok" and not live.spend_limited()
+    assert llm_check(live, clock).state == health.OK
 
 
 async def test_a_new_reason_starts_its_own_clock():

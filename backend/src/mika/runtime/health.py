@@ -221,8 +221,9 @@ def _llm(kernel: Kernel) -> Check:
     speaker = _asked(serving, REPLY_ROLE, label="fournisseur de « répondre »") or ""
     broke = dict(_asked(getattr(gateway, "out_of_credit", None), label="crédit des modèles") or ())
     out = dict(_asked(getattr(gateway, "signed_out", None), label="connexion des modèles") or ())
+    limited = dict(_asked(getattr(gateway, "spend_limited", None), label="plafond des modèles") or ())
     got = _asked(getattr(gateway, "failing", None), REPLY_ROLE, now, FAILING_WINDOW_US, label="santé des modèles")
-    if got and got[0] not in broke and got[0] not in out:
+    if got and got[0] not in broke and got[0] not in out and got[0] not in limited:
         backend, since, cause = got
         return Check("llm", DEGRADED, f"le fournisseur « {backend} » ne répond pas ({cause}) depuis "
                                       f"{_span(now - since)} : ses réponses échouent",
@@ -231,6 +232,12 @@ def _llm(kernel: Kernel) -> Check:
         return _signed_out(out, speaker, now)
     if broke:
         return _no_credit(broke, speaker, now)
+    if limited:
+        name, since = min(limited.items(), key=lambda kv: (kv[1], kv[0]))
+        return Check("llm", DEGRADED, f"plafond atteint chez « {name} » depuis {_span(now - since)}. "
+                     "Vérifie les limites du compte, du projet ou de la clé. Les appels de fond reprendront "
+                     "dès qu'un appel réussira.",
+                     tuple(f"« {n} » a atteint son plafond depuis {_span(now - s)}" for n, s in sorted(limited.items())))
     got = _asked(getattr(gateway, "holding", None), label="retenue des modèles")
     if got:
         # elle répond, mais sa vie de fond est suspendue : travailler, rêver, relire la nuit (ADR 0127)

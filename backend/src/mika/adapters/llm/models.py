@@ -18,9 +18,10 @@ from urllib.parse import quote
 
 import httpx
 
+from mika.adapters.api_endpoint import api_base
 from mika.adapters.listing import LIMIT, ListingFailed, fetch_json, http_client
 from mika.adapters.llm.codex import CodexBackend, CodexError
-from mika.adapters.llm.config import BackendSpec, LLMConfig, ModelLimits, tokens_fr
+from mika.adapters.llm.config import BackendSpec, LLMConfig, ModelLimits, text_model, tokens_fr
 
 #: ce que ``claude --model`` comprend sans rien demander ; vide : le modèle par défaut de la CLI
 CLAUDE_CODE_MODELS = ("fable", "haiku", "opus", "sonnet")
@@ -46,11 +47,17 @@ def _anthropic_headers(spec: BackendSpec) -> dict[str, str]:
 
 
 def _bearer(spec: BackendSpec) -> dict[str, str]:
-    return {"Authorization": f"Bearer {spec.api_key}"} if spec.api_key else {}
+    key = spec.api_key.strip()
+    return {"Authorization": f"Bearer {key}"} if key else {}
 
 
 def _openai_base(spec: BackendSpec) -> str:
-    return (spec.base_url or "https://api.openai.com/v1").rstrip("/")
+    if spec.native_openai and not spec.api_key.strip():
+        raise ListingFailed("Il faut une clé pour l'API OpenAI.")
+    try:
+        return api_base(spec.base_url)
+    except ValueError as exc:
+        raise ListingFailed(str(exc)) from None
 
 
 def _ollama_host(spec: BackendSpec) -> str:
@@ -108,7 +115,8 @@ async def list_models(spec: BackendSpec, *,
         raise ListingFailed("Il faut une clé d'API pour lister les modèles.")
     url, headers, shape = _endpoint(spec)
     async with http_client(client) as http:
-        return _entries(await fetch_json(http, url, headers), shape)
+        found = _entries(await fetch_json(http, url, headers), shape)
+        return [(n, limits) for n, limits in found if text_model(n)] if spec.native_openai else found
 
 
 async def model_limits(spec: BackendSpec, *, client: httpx.AsyncClient | None = None) -> ModelLimits:

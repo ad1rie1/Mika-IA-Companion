@@ -14,12 +14,17 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 
+from mika.adapters.api_endpoint import undated
 from mika.ports.imaging import ImageResult
 
 log = logging.getLogger("mika.imaging.pricing")
 
 #: dollars par million de jetons : (texte en entrée, image en entrée, image en sortie)
 TOKEN_PRICES_PER_MILLION: Mapping[str, tuple[float, float, float]] = {
+    "gpt-image-2.6-flare": (5.0, 8.0, 30.0),
+    "gpt-image-2.6-sunburst": (5.0, 8.0, 30.0),
+    "gpt-image-2.5-flare": (5.0, 8.0, 30.0),
+    "gpt-image-2.5-sunburst": (5.0, 8.0, 30.0),
     "gpt-image-1": (5.0, 10.0, 40.0),
     "gpt-image-1-mini": (2.0, 2.5, 8.0),
 }
@@ -39,8 +44,13 @@ _unpriced_warned: set[str] = set()
 def _key(table: Mapping[str, object], model: str) -> str | None:
     if model in table:
         return model
-    dated = [k for k in table if model.startswith(f"{k}-20")]
-    return max(dated, key=len) if dated else None
+    dated = undated(model)
+    return dated if dated in table else None
+
+
+def known_price(model: str) -> bool:
+    name = model.strip().lower()
+    return _key(TOKEN_PRICES_PER_MILLION, name) is not None or _key(PER_IMAGE, name) is not None
 
 
 def price_usd(result: ImageResult, *, kind: str) -> float:

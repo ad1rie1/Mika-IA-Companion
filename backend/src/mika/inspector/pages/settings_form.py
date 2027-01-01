@@ -51,6 +51,7 @@ from pydantic import BaseModel, ValidationError
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
+from mika.adapters.api_endpoint import KEY_CHANGED
 from mika.inspector import render
 from mika.inspector.catalog import Builtin, Command, Panel, SettingsPage, SettingsSection, SettingsTab
 from mika.inspector.formview import field_view
@@ -334,7 +335,7 @@ class SettingsForms:
         self.sections = {s.key: s for s in sections}
         self.rubrics = {t.key: t for t in tabs}
         #: jeton → (échéance, {chemin: secret}) : les secrets d'une entrée neuve, le temps de la finir
-        self._stash: dict[str, tuple[int, dict[str, str]]] = {}
+        self._stash: dict[str, tuple[int, dict[str, str], tuple[str, ...]]] = {}
         self._rubric_order = [t.key for t in tabs]
         #: page → (section, page), dans l'ordre du sous-menu
         self.pages: dict[str, tuple[SettingsSection, SettingsPage]] = {}
@@ -703,8 +704,7 @@ class SettingsForms:
         flat = forms.flatten(current)
         token = data.get(STASH, "")
         now = ui.now()
-        lists = _with_kept(fields, lists, self._stash_get(token, now))
-        values, errors = forms.parse(fields, lists, current=flat, load=_yaml_load)
+        values, errors, scope = self._parse(s, fields, flat, lists, token, now)
         errors = {**errors, **forms.within(fields, values)}
         new = None
         if not errors:
@@ -713,17 +713,17 @@ class SettingsForms:
             errors = _choice_errors(s, current, new)
         if errors or new is None:
             return None, {s.key: self._hold(State(values=values, errors=errors, messages=[
-                ("danger", "Rien n'a été enregistré : corrige les champs signalés.")]), fields, token, now)}, 400
+                ("danger", "Rien n'a été enregistré : corrige les champs signalés.")]), fields, token, now, scope)}, 400
         if data.get(PREVIEW) and s.preview is not None:
             return None, {s.key: self._hold(State(values=values, preview=list(s.preview(ui, new))), fields, token,
-                                            now)}, 200
+                                            now, scope)}, 200
         if new == current:
             self._stash.pop(token, None)
             return self._done(ui, page, "info", "Rien n'a changé."), {}, 303
         response, states, status = await self._commit(ui, s, new, by, page, s.key, State(values=values),
                                                       f"{pg.title} : enregistré." if s.pages else "")
         if response is None:
-            self._hold(states[s.key], fields, token, now)
+            self._hold(states[s.key], fields, token, now, scope)
         else:
             self._stash.pop(token, None)
         return response, states, status
@@ -759,10 +759,9 @@ class SettingsForms:
         flat = forms.flatten(entry) if entry is not None else _defaults(fields)
         token = data.get(STASH, "")
         now = ui.now()
-        lists = _with_kept(fields, lists, self._stash_get(token, now))
-        values, errors = forms.parse(fields, lists, current=flat, load=_yaml_load)
+        values, errors, scope = self._parse(s, fields, flat, lists, token, now)
         wanted = data.get(LOAD, "")
-        if wanted:
+        if wanted and "api_key" not in errors:
             # charger une liste (les modèles d'un fournisseur) n'enregistre rien, entrée neuve ou non : le
             # fournisseur n'est interrogé que sur ce bouton, avec ce qui vient d'être tapé
             return await self._load_new(s, path, old, data, fields, flat, values, errors, wanted, now)
@@ -791,7 +790,7 @@ class SettingsForms:
                       back=back_to(data.get(BACK, "")))
         if errors or record is None:
             state.messages = [("danger", "Rien n'a été enregistré : corrige les champs signalés.")]
-            return None, {s.key: self._hold(state, fields, token, now)}, 400
+            return None, {s.key: self._hold(state, fields, token, now, scope)}, 400
         section_flat = forms.flatten(current)
         plain = section_flat[path]
         if keyed:
@@ -816,7 +815,7 @@ class SettingsForms:
             # bandeau ne les recopie pas
             state.record_errors = errors
             state.messages = [("danger", "Rien n'a été enregistré : corrige ce qui est signalé ci-dessous.")]
-            return None, {s.key: self._hold(state, fields, token, now)}, 400
+            return None, {s.key: self._hold(state, fields, token, now, scope)}, 400
         subject = f"{s.key}/{path}/{name}"
         message = f"« {name} » enregistré." if keyed else "Enregistré."
         if renamed:
@@ -828,7 +827,7 @@ class SettingsForms:
         response, states, status = await self._commit(ui, s, new, by, page, subject, state, message,
                                                       back_to(data.get(BACK, "")))
         if response is None:
-            self._hold(states[s.key], fields, token, now)
+            self._hold(states[s.key], fields, token, now, scope)
         else:
             self._stash.pop(token, None)
         return response, states, status
@@ -844,7 +843,7 @@ class SettingsForms:
         spec = next((f for f in fields if f.path == wanted), None)
         loader = s.loaders.get(spec.loader) if spec is not None else None
         secrets_ = {f.path: str(values[f.path]) for f in fields if f.secret and values.get(f.path)}
-        token = self._stash_put(secrets_, now) if secrets_ else ""
+        token = self._stash_put(secrets_, now, self._scope(s, {**flat, **values})) if secrets_ else ""
         shown = {k: v for k, v in values.items() if k not in secrets_}
         state = State(record=(path, old), record_values={**shown, RECORD_KEY: name},
                       record_errors={k: v for k, v in errors.items() if k != wanted}, back=back_to(data.get(BACK, "")),
@@ -863,21 +862,43 @@ class SettingsForms:
                                    "enregistré.")]
         return None, {s.key: state}, 200
 
-    def _stash_put(self, secrets_: Mapping[str, str], now: int) -> str:
+    @staticmethod
+    def _scope(s: SettingsSection, values: Mapping[str, Any]) -> tuple[str, ...]:
+        return (s.key, *s.key_scope(values)) if s.key_scope else (s.key,)
+
+    def _parse(self, s: SettingsSection, fields: Sequence[forms.FormField], flat: Mapping[str, Any],
+               lists: Mapping[str, list[str]], token: str, now: int
+               ) -> tuple[dict[str, Any], dict[str, str], tuple[str, ...]]:
+        entry = self._stash.get(token)
+        kept = entry[1] if entry and entry[0] > now and entry[2][0] == s.key else {}
+        values, errors = forms.parse(fields, _with_kept(fields, lists, kept), current=flat, load=_yaml_load)
+        merged = {**flat, **values}
+        scope = self._scope(s, merged)
+        if not s.key_scope or not merged.get("api_key"):
+            return values, errors, scope
+        if values.get("api_key") and "".join(lists.get("api_key", ())).strip():
+            return values, errors, scope  # la clé vient d'être saisie pour ce service
+        # Une clé en réserve appartient elle aussi à son hôte. Si le nouveau fournisseur n'a aucun champ
+        # de clé (Codex, Ollama local), oublier la clé de l'ancien au lieu de demander de remplir un champ caché.
+        previous = entry[2] if entry and kept and values.get("api_key") else self._scope(s, flat)
+        if previous != scope:
+            if any(f.path == "api_key" and not forms.visible(f, merged) for f in fields):
+                values["api_key"] = ""
+            else:
+                values.pop("api_key", None)
+                errors["api_key"] = KEY_CHANGED
+        return values, errors, scope
+
+    def _stash_put(self, secrets_: Mapping[str, str], now: int, scope: tuple[str, ...]) -> str:
         self._stash = {k: v for k, v in self._stash.items() if v[0] > now}
         while len(self._stash) >= STASH_MAX:
             self._stash.pop(next(iter(self._stash)))
         token = _secrets.token_urlsafe(18)
-        self._stash[token] = (now + STASH_TTL_S * US, dict(secrets_))
+        self._stash[token] = (now + STASH_TTL_S * US, dict(secrets_), scope)
         return token
 
-    def _stash_get(self, token: str, now: int) -> dict[str, str]:
-        got = self._stash.get(token) if token else None
-        if got is None or got[0] <= now:
-            return {}
-        return dict(got[1])
-
-    def _hold(self, state: State, fields: Sequence[forms.FormField], token: str, now: int) -> State:
+    def _hold(self, state: State, fields: Sequence[forms.FormField], token: str, now: int,
+              scope: tuple[str, ...]) -> State:
         """Un envoi refusé : les secrets tapés passent dans la réserve, sous un nouveau jeton, et sortent des
         valeurs remontrées (un secret ne redescend jamais dans la page). Renvoyer le formulaire corrigé, le
         secret laissé vide, reprend celui tapé — sans quoi « vide : inchangé » garderait l'ancien."""
@@ -886,7 +907,7 @@ class SettingsForms:
         self._stash.pop(token, None)
         for path in typed:
             del values[path]
-        state.stash = self._stash_put(typed, now) if typed else ""
+        state.stash = self._stash_put(typed, now, scope) if typed else ""
         state.stashed = tuple(typed)
         return state
 

@@ -122,6 +122,11 @@ async def test_settings_seal_the_key_and_refuse_a_broken_configuration(tmp_path)
         # un rôle qui n'existe plus est ignoré à la lecture, jamais bloquant
         await settings._put(IMAGING_KEY, {**settings._get(IMAGING_KEY), "routes": {"draw": "oa", "vieux": "oa"}})
         assert images.imaging().routes == {"draw": "oa"}
+        legacy = json.loads(raw)
+        legacy["backends"]["oa"]["base_url"] = "https://tiers.invalid/v1"
+        await settings._put(IMAGING_KEY, legacy)
+        spec = images.imaging().backends["oa"]
+        assert spec.base_url == spec.api_key == "" and images.imaging().problems()
     finally:
         await store.close()
 
@@ -175,6 +180,10 @@ def test_the_command_line_declares_shows_and_makes_a_trial_image(tmp_path, capsy
     assert code == 0 and out["activée"] and out["routes"] == {"draw": "oa"} and KEY not in json.dumps(out)
     code, out = run("backend", "oa", "--kind", "openai", "--model", "gpt-image-1-mini")  # la clé est gardée
     assert code == 0 and out["backends"]["oa"]["api_key"] == "••••"
+    code, out = run("backend", "oa", "--kind", "openai_compatible", "--model", "local",
+                    "--base-url", "http://localhost:8190/v1")
+    assert code == 1 and "adresse a changé" in out["problems"][0]
+    assert run("show")[1]["backends"]["oa"]["kind"] == "openai"
 
     real = config_mod.build_gateway
     monkeypatch.setattr(imaging_cli, "build_image_gateway",
@@ -226,6 +235,31 @@ def test_prices_match_exact_or_dated_ids_never_a_mere_prefix(monkeypatch):
     assert price_usd(ok("dall-e-2", quality="standard", size="512x512"), kind="openai") == pytest.approx(0.018)
     assert price_usd(ok("gpt-image-1", usage=usage), kind="openai_compatible") == 0.0
     assert price_usd(ImageResult("refused", model="gpt-image-1", usage=usage), kind="openai") == 0.0
+
+
+async def test_an_image_client_is_closed_only_after_its_last_request():
+    entered, finish = asyncio.Event(), asyncio.Event()
+    closed = []
+
+    class Backend(FakeImageBackend):
+        async def generate(self, req):
+            entered.set()
+            await finish.wait()
+            return await super().generate(req)
+
+        async def aclose(self):
+            closed.append(self.name)
+
+    live = LiveImaging(build_gateway(ImagingConfig(backends={"oa": openai()}), ManualClock(),
+                                     make=lambda n, s: Backend(n)))
+    task = asyncio.create_task(live.generate(ImageRequest(role="draw", call_id="c", prompt="un chat")))
+    await asyncio.wait_for(entered.wait(), 2)
+    live.set(None)
+    assert not closed
+    finish.set()
+    assert (await task).ok
+    await live.aclose()
+    assert closed == ["oa"]
 
 
 def test_the_live_imaging_can_be_swapped_without_restarting():

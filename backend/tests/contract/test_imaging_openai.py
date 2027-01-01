@@ -105,15 +105,23 @@ async def test_a_compatible_server_gets_pixels_and_nothing_it_might_not_know():
 
 
 async def test_an_edit_sends_each_reference_as_an_image_field():
-    b, seen = backend(ok)
+    b, seen = backend(ok, moderation="low", base_url="https://ancien.invalid/v1")
     refs = (Picture("image/png", PNG), Picture("image/jpeg", b"\xff\xd8\xff\xe0jpeg"))
     await b.generate(req(refs=refs, prompt="mets-lui un chapeau"))
     sent = seen[0]
-    assert str(sent.url).endswith("/images/edits")
+    assert str(sent.url) == "https://api.openai.com/v1/images/edits"
     assert sent.headers["content-type"].startswith("multipart/form-data")
     raw = sent.content
+    assert b'name="moderation"\r\n\r\nlow\r\n' in raw
     assert raw.count(b'name="image[]"') == 2 and b'filename="reference-1.jpg"' in raw
     assert b"mets-lui un chapeau" in raw
+
+
+async def test_image_prices_only_match_known_models_and_their_snapshots():
+    for model, cost in [("gpt-image-2.6-flare-2026-11-01", 0.111), ("gpt-image-2.6-flare-other", 0)]:
+        b, _ = backend(lambda r: ok(r, usage={"input_tokens": 3000, "output_tokens": 3000,
+                          "input_tokens_details": {"text_tokens": 1000, "image_tokens": 2000}}), model=model)
+        assert price_usd(await b.generate(req()), kind="openai") == pytest.approx(cost)
 
 
 async def test_a_moderation_refusal_is_an_answer_not_a_failure():

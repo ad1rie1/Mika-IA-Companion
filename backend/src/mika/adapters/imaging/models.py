@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 
-from mika.adapters.imaging.openai_images import OPENAI_BASE_URL
+from mika.adapters.api_endpoint import OPENAI_BASE_URL, api_base
 from mika.adapters.listing import LIMIT, ListingFailed, fetch_json, http_client
 
 
@@ -24,11 +24,17 @@ def is_image_model(name: str) -> bool:
 async def list_image_models(kind: str, *, api_key: str = "", base_url: str = "",
                             client: httpx.AsyncClient | None = None) -> list[str]:
     """Les identifiants de modèles ; lève ``ListingFailed``."""
+    api_key = api_key.strip()
     if kind == "openai" and not api_key:
         raise ListingFailed("Il faut une clé d'API pour lister les modèles.")
-    if kind in ("openai_compatible", "sdcpp") and not base_url:
+    if kind not in ("openai", "openai_compatible", "sdcpp"):
+        raise ListingFailed("Type de fournisseur d'images inconnu.")
+    if kind in ("openai_compatible", "sdcpp") and not base_url.strip():
         raise ListingFailed("Il faut l'adresse du serveur pour lister ses modèles.")
-    base = OPENAI_BASE_URL if kind == "openai" else base_url.rstrip("/")
+    try:
+        base = OPENAI_BASE_URL if kind == "openai" else api_base(base_url)
+    except ValueError as exc:
+        raise ListingFailed(str(exc)) from None
     if kind == "sdcpp":  # sd-server donne son modèle par sa route compatible
         base = base.removesuffix("/v1") + "/v1"
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}

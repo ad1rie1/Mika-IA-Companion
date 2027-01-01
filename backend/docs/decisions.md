@@ -1,6 +1,6 @@
 # Décisions
 
-**Numéros non attribués :** 0167, 0420.
+**Numéros non attribués :** 0167.
 
 ## Journal et arbitrage
 
@@ -354,6 +354,7 @@
 - 0325 — Un crédit épuisé retient le fond, et la santé lit tous les rôles
 - 0397 — Un compte déconnecté retient le fond, comme un crédit épuisé
 - 0378 — ChatGPT comme moteur, par Codex (son login, ses outils par stdio, dans la cage)
+- 0420 — Une clé par service et par adresse, Responses pour OpenAI
 
 ## Voix
 

@@ -6,8 +6,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from mika.adapters.api_endpoint import key_scope
 from mika.adapters.imaging.config import ImagingConfig
 from mika.adapters.imaging.models import list_image_models
+from mika.adapters.imaging.pricing import known_price
 from mika.adapters.listing import ListingFailed
 from mika.app.domains.imaging.settings import ImagingSettings
 from mika.app.domains.imaging.wiring import NAME, ImagingService
@@ -68,15 +70,17 @@ def sections(live: Any) -> tuple[SettingsSection, ...]:
     def image_facts() -> list[tuple[str, str]]:
         cfg = settings.imaging()
         serving = drawings.gateway.serving(DRAW)
+        unknown = [n for n, b in cfg.backends.items() if b.kind == "openai" and not known_price(b.model)]
+        prices = [("Tarif inconnu, exclu des totaux", ", ".join(unknown))] if unknown else []
         return [("Dessiner", f"servi par « {serving} »" if serving else "désactivé : aucun fournisseur"),
-                ("Fournisseurs", str(len(cfg.backends)))]
+                ("Fournisseurs", str(len(cfg.backends))), *prices]
 
     return (
         SettingsSection("images", "Images", "intelligence", ImagingConfig, settings.imaging, save_images, order=120,
                         description="Les fournisseurs qui génèrent ses images, et lequel sert chaque rôle. Aucun "
                                     "fournisseur : elle n'en génère pas. Les clés sont chiffrées, jamais "
                                     "réaffichées.", loaders={"image_models": image_models}, facts=image_facts,
-                        describe={"routes": image_route},
+                        describe={"routes": image_route}, key_scope=key_scope,
                         pages=(
                             SettingsPage("images-fournisseurs", "Fournisseurs d'images", ("backends",), order=10,
                                          description=(

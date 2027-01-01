@@ -27,6 +27,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Mapped, mapped_column
 
+from mika.adapters.api_endpoint import api_base, transcription_model
 from mika.adapters.llm.config import ROLES, BackendSpec, LLMConfig
 from mika.adapters.web.gate import new_key, token_digest
 from mika.app import authors as authors_m
@@ -315,11 +316,17 @@ class Settings:
     # ── Transcription ──
     def stt(self) -> dict[str, str]:
         data = dict(self._get(STT_KEY) or {})
-        return {"base_url": data.get("base_url", ""), "model": data.get("model", "whisper-1"),
+        return {"base_url": data.get("base_url", ""), "model": data.get("model", ""),
                 "api_key": self.box.open(data.get("api_key_sealed", ""))}
 
-    async def save_stt(self, base_url: str, api_key: str, model: str = "whisper-1") -> None:
-        await self._put(STT_KEY, {"base_url": base_url.strip(), "model": model,
+    def transcription(self) -> dict[str, str]:
+        # Une ancienne fiche sans adresse n'envoyait aucun vocal. Elle reste inactive jusqu'à sa reconfiguration.
+        cfg = self.stt()
+        return cfg if cfg["base_url"].strip() else {}
+
+    async def save_stt(self, base_url: str, api_key: str, model: str = "") -> None:
+        base = api_base(base_url) if base_url.strip() or api_key.strip() else ""
+        await self._put(STT_KEY, {"base_url": base, "model": transcription_model(base, model) if base else model,
                                   "api_key_sealed": self.box.seal(api_key.strip())})
 
     # ── Notifications du téléphone (Firebase, ADR 0077) ──

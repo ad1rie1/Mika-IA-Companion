@@ -192,11 +192,14 @@ class Live:
         if cfg.backends and not problems:
             # les dossiers d'appel de la CLI (prompts privés, jeton de session MCP) hors du dossier de
             # données — donc hors des sauvegardes — et en mémoire (XDG_RUNTIME_DIR)
-            self.gateway.set(build_gateway(cfg, self.kernel.deps.clock, on_trace=self.trace, relay=self.relay,
-                                           relay_base=lambda: self.relay_base,
-                                           work_dir=runtime_dir(self.data) if self.data else None,
-                                           scope=self.data))
-        else:
+            try:
+                gateway = build_gateway(cfg, self.kernel.deps.clock, on_trace=self.trace, relay=self.relay,
+                                        relay_base=lambda: self.relay_base,
+                                        work_dir=runtime_dir(self.data) if self.data else None, scope=self.data)
+            except Exception as exc:  # noqa: BLE001 — un SDK absent ou mal configuré ne doit pas bloquer la console
+                return [f"Impossible d'initialiser les modèles ({type(exc).__name__}). Vérifie les réglages et les SDK."]
+            self.gateway.set(gateway)
+        elif not problems:
             self.gateway.set(None)
         return problems
 
@@ -263,7 +266,7 @@ def build(data: Path, *, persona: Path = PERSONA, web: WebConfig | None = None,
     # ce qu'on lui envoie (ADR 0106) : les octets des pièces jointes, leur index, et de quoi les relire de près
     outside[attachments_c.PORT] = DiskShares(data / "pieces")
     outside[attachments_c.VECTORS] = piece_vectors
-    preprocess = outside["preprocess"] = LocalPreprocessor(gateway, transcribe=whisper(settings.stt))
+    preprocess = outside["preprocess"] = LocalPreprocessor(gateway, transcribe=whisper(settings.transcription))
     # ce que chaque domaine apporte (ADR 0310) : ses adaptateurs, ses ports, ses portes HTTP — sa fiche nomme son
     # câblage, que ce serveur appelle sans le connaître (``app/wiring.py``)
     wiring = Wiring(data=data, settings=settings, clock=clock, bases=bases, ports=outside, store=store, her=her,

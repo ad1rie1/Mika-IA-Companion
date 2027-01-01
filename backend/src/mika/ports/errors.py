@@ -21,6 +21,7 @@ OUTSIDE: Mapping[str, str] = MappingProxyType(spoken({
     "UnconfiguredRole": "aucun modèle configuré",  # adapters/llm/gateway.py
     "MissingPersona": "persona manquante",  # ports/llm.py
     "OutOfCredit": "crédit épuisé",  # ports/llm.py
+    "SpendLimit": "plafond de dépense atteint",
     "CreditHeld": "appel de fond retenu",  # adapters/llm/gateway.py
     "SignedOut": "compte déconnecté",  # ports/llm.py
     "SignedOutHeld": "appel de fond retenu",  # adapters/llm/gateway.py

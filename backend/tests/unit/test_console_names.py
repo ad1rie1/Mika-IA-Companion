@@ -48,7 +48,7 @@ from mika.kernel.inspect import (
 from mika.kernel.registry import Registry
 from mika.ports.agenda import AgendaError
 from mika.ports.errors import OUTSIDE, describe_error
-from mika.ports.llm import MissingPersona, OutOfCredit, SignedOut
+from mika.ports.llm import MissingPersona, OutOfCredit, SignedOut, SpendLimit
 from mika.runtime.state import RUNTIME
 from mika.vocab.episodes import OUTCOME_WORDS, Kind, Role, outcome_words
 
@@ -122,10 +122,11 @@ def test_the_kernel_alone_knows_no_adapter_failure():
 
 
 def test_outside_names_real_failures_of_the_adapters_and_ports():
-    raised = (UnconfiguredRole, MissingPersona, OutOfCredit, CreditHeld, StoreSealed, ListingFailed, ClaudeCodeError,
+    raised = (UnconfiguredRole, MissingPersona, OutOfCredit, SpendLimit, CreditHeld, StoreSealed, ListingFailed, ClaudeCodeError,
               CodexError, CodexQuotaReached, ImapError, AgendaError, SignedOut, SignedOutHeld, ClaudeCodeSignedOut,
               CodexSignedOut)
     assert {kind.__name__ for kind in raised} == set(OUTSIDE)
+    assert describe_error(SpendLimit()) == "plafond de dépense atteint"
     assert describe_error(UnconfiguredRole("reply")) == \
         "aucun modèle configuré : aucun modèle associé au rôle « reply »"
 

@@ -37,6 +37,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from mika.adapters.api_endpoint import OPENAI_BASE_URL, api_base
 from mika.adapters.imaging.errors import ImagingError
 from mika.adapters.imaging.sizes import dimensions, pixels, sniff
 from mika.ports.imaging import (
@@ -52,7 +53,6 @@ from mika.ports.imaging import (
 
 log = logging.getLogger("mika.imaging.openai")
 
-OPENAI_BASE_URL = "https://api.openai.com/v1"
 #: les codes d'erreur d'une modération : un refus, pas une panne
 REFUSAL_CODES = frozenset({"moderation_blocked", "content_policy_violation"})
 GPT_IMAGE_SIZES = {"square": "1024x1024", "portrait": "1024x1536", "landscape": "1536x1024", "wide": "1536x1024"}
@@ -144,12 +144,14 @@ class OpenAIImagesBackend:
                  client: httpx.AsyncClient | None = None) -> None:
         self.name = name
         self.model = model
-        self.base_url = (base_url or OPENAI_BASE_URL).rstrip("/")
+        if compatible and not (base_url or "").strip():
+            raise ValueError("Adresse du serveur d'images manquante.")
+        self.base_url = api_base(base_url) if compatible else OPENAI_BASE_URL
         self.family = family(model, compatible=compatible)
         self.moderation = moderation if moderation in MODERATIONS else "auto"
         self.caps = caps_of(self.family, adult=adult and compatible,
                             local=compatible and is_loopback(self.base_url))
-        self._key = api_key
+        self._key = api_key.strip()
         self._http = client or httpx.AsyncClient(timeout=HTTP_TIMEOUT, follow_redirects=False)
         self._own = client is None
 
@@ -219,7 +221,8 @@ class OpenAIImagesBackend:
         ext = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
         files = [("image[]", (f"reference-{i}.{ext.get(p.mime, 'png')}", p.data, p.mime or "image/png"))
                  for i, p in enumerate(req.refs)]
-        data = {"model": self.model, "prompt": clean_prompt(req.prompt), "n": "1", "size": size, "quality": quality}
+        data = {"model": self.model, "prompt": clean_prompt(req.prompt), "n": "1", "size": size, "quality": quality,
+                "moderation": self.moderation}
         if req.transparent:
             data["background"] = "transparent"
             data["output_format"] = "png"

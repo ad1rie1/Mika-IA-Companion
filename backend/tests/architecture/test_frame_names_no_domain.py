@@ -134,9 +134,11 @@ FRAME_OWNED: dict[str, str] = {
                     CORE_FACULTY),
     # les adaptateurs
     "adapters.addresses": "la règle des adresses publiques (ADR 0228), que partagent plusieurs adaptateurs",
+    "adapters.api_endpoint": "l'adresse associée à une clé pour le texte, les images et les vocaux (ADR 0420)",
     "adapters.cage": "la cage bubblewrap commune (ADR 0020, 0039, 0064) : l'atelier, les apps, les serveurs MCP",
     "adapters.changes": "ce qu'une base tenue à côté du journal dit de ses écritures (ADR 0308) : la machinerie du "
                         "direct, commune à ces bases",
+    "adapters.closing": "la fermeture des clients des deux passerelles après remplacement (ADR 0420)",
     "adapters.database": STORAGE,
     "adapters.jev": "un avis binaire local pour les incarnations qui le demandent après arbitrage",
     "adapters.listing": "ce que propose un fournisseur, lu par la passerelle des modèles et par celle des images",

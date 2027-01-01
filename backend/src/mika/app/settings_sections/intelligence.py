@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
+from mika.adapters.api_endpoint import key_scope
 from mika.adapters.listing import ListingFailed
 from mika.adapters.llm.codex import default_home
 from mika.adapters.llm.config import (
@@ -20,6 +21,7 @@ from mika.adapters.llm.config import (
     tokens_fr,
 )
 from mika.adapters.llm.models import list_models, settle_limits
+from mika.adapters.llm.pricing import known_openai_price
 from mika.app.handmade import ago
 from mika.inspector.catalog import SettingsPage, SettingsSection
 from mika.inspector.render import PREFIX
@@ -75,8 +77,8 @@ def sections(live: Live) -> tuple[SettingsSection, ...]:
         await settings.save_llm(cfg)
         problems = await live.reload_llm()
         if problems:
+            # La passerelle en service n'a pas changé. La reconstruire perdrait ses retenues et ses créneaux.
             await settings.save_llm(previous)
-            await live.reload_llm()
         return problems
 
     async def models(values: Any) -> list[tuple[str, str]]:
@@ -122,7 +124,7 @@ def sections(live: Live) -> tuple[SettingsSection, ...]:
         cut = not served and role in OPTIONAL_ROLES
         # un effort demandé à un fournisseur qui n'en a pas (Ollama, un serveur compatible OpenAI) ne change rien :
         # la ligne le dit, plutôt que de laisser croire au réglage (ADR 0285)
-        idle = bool(cfg.efforts.get(role)) and spec is not None and spec.kind not in THINKING_KINDS
+        idle = bool(cfg.efforts.get(role)) and spec is not None and spec.kind not in THINKING_KINDS and not spec.native_openai
         return {"title": "Ce qui sert vraiment chaque rôle", "key_head": "Rôle", "choice_head": "Son fournisseur",
                 "tone": "" if served or cut else "danger",
                 "cells": [{"head": "Famille", "text": ROLE_FAMILIES.get(role, "—"), "tag": True, "before": True},
@@ -156,6 +158,8 @@ def sections(live: Live) -> tuple[SettingsSection, ...]:
                         ("clé d'API manquante", "warn") if spec.auth == "cle_api" else ("son login (abonnement)", ""))
         elif spec.kind == "codex":
             tags.append(("son login ChatGPT (abonnement)", ""))
+        elif spec.kind == "openai" and not spec.native_openai and not spec.api_key:
+            tags.append(("sans clé", "info"))
         elif spec.kind != "ollama":
             tags.append(("clé d'API définie", "ok") if spec.api_key else ("clé d'API manquante", "warn"))
         if not serves:
@@ -175,6 +179,10 @@ def sections(live: Live) -> tuple[SettingsSection, ...]:
                   else "ce que prévoit son type"),
                  ("Le modèle accepte", accepts),
                  ("Appels en même temps", str(spec.slots) if spec.slots else "selon son type (1 en local, 4 hébergé)")]
+        if spec.kind == "openai":
+            facts.append(("API", "OpenAI Responses" if spec.native_openai else "Chat Completions"))
+            if not spec.native_openai or not known_openai_price(spec.model):
+                facts.append(("Coût", "Tarif inconnu, exclu des totaux"))
         where = spec.base_url or spec.host
         if where:
             facts.append(("Adresse", where))
@@ -248,7 +256,7 @@ def sections(live: Live) -> tuple[SettingsSection, ...]:
                         description="Les fournisseurs de modèles, et lequel sert chaque rôle. Les clés sont "
                                     "chiffrées, jamais réaffichées.", loaders={"models": models}, facts=llm_facts,
                         describe={"backends": describe_backend, "routes": route}, adjust=settle_llm,
-                        beside={"routes": ("efforts",)},
+                        beside={"routes": ("efforts",)}, key_scope=key_scope,
                         pages=(
                             SettingsPage("fournisseurs", "Fournisseurs", ("backends",), order=10, extra=who_replies,
                                          description=(

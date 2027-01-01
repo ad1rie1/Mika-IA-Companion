@@ -788,7 +788,7 @@ def test_price_cache_tokens():
     assert price_usd("claude-fable-5-1", read) == pytest.approx(0.25)
     assert price_usd("claude-mythos-5-1", read) == pytest.approx(0.25)
     assert price_usd("claude-fable-5", read) == pytest.approx(1.0)
-    assert price_usd("gpt-4o", read) == pytest.approx(2.5)  # pas de tarif de cache : tarif d'entrée
+    assert price_usd("gpt-4o", read) == pytest.approx(1.25)  # lecture du cache OpenAI
     with pytest.raises(ValueError):
         price_usd("claude-opus-5", read, cache_ttl="2h")
 
@@ -801,7 +801,7 @@ def test_price_ollama_providers_are_free():
 
 
 def test_price_unknown_model_is_free_and_warned_once(caplog: pytest.LogCaptureFixture):
-    pricing._unpriced_warned.discard("modele-inconnu-x")
+    pricing._unpriced_warned.discard(("openai", "modele-inconnu-x"))
     with caplog.at_level(logging.WARNING, logger="mika.llm.pricing"):
         assert price_usd("modele-inconnu-x", Usage(1_000_000, 1_000_000), provider="openai") == 0.0
         assert price_usd("modele-inconnu-x", Usage(1, 1), provider="openai") == 0.0

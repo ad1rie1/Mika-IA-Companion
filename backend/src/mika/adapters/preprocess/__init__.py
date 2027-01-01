@@ -30,6 +30,7 @@ from typing import Any
 
 import httpx
 
+from mika.adapters.api_endpoint import api_base, transcription_model
 from mika.kernel.language import configured
 from mika.ports.llm import Image, LLMRequest, Message
 from mika.ports.preprocess import Perceived, Studied, Upload, html_text, tidy
@@ -259,12 +260,14 @@ def whisper(config: Callable[[], Mapping[str, str]]) -> Transcriber:
 
     async def transcribe(data: bytes, name: str, mime: str) -> str | None:
         cfg = config()
-        if not cfg.get("base_url") or not cfg.get("api_key"):
+        key = cfg.get("api_key", "").strip()
+        if not key:
             return None
-        async with httpx.AsyncClient(timeout=60.0) as http:
-            resp = await http.post(f"{cfg['base_url'].rstrip('/')}/audio/transcriptions",
-                                   headers={"Authorization": f"Bearer {cfg['api_key']}"},
-                                   data={"model": cfg.get("model") or "whisper-1", "language": configured()},
+        base = api_base(cfg.get("base_url"))
+        async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as http:
+            resp = await http.post(f"{base}/audio/transcriptions",
+                                   headers={"Authorization": f"Bearer {key}"},
+                                   data={"model": transcription_model(base, cfg.get("model", "")), "language": configured()},
                                    files={"file": (name, data, mime)})
             resp.raise_for_status()
             return str(resp.json().get("text") or "")

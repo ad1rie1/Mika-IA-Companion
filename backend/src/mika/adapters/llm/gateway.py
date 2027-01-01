@@ -80,6 +80,7 @@ from mika.ports.llm import (
     MissingPersona,
     OutOfCredit,
     SignedOut,
+    SpendLimit,
     Usage,
 )
 from mika.ports.llm_budget import LLMLimits
@@ -147,7 +148,8 @@ class SignedOutHeld(Held):
 
 #: ce qu'un refus du compte fait au fond de son fournisseur : la raison dite, et le ``Held`` rendu
 _REFUSALS: tuple[tuple[type[AccountRefused], str, type[Held]], ...] = (
-    (OutOfCredit, CREDIT_HELD, CreditHeld), (SignedOut, SIGNED_OUT_HELD, SignedOutHeld))
+    (OutOfCredit, CREDIT_HELD, CreditHeld), (SignedOut, SIGNED_OUT_HELD, SignedOutHeld),
+    (SpendLimit, "plafond de dépense atteint", CreditHeld))
 
 
 @dataclass(frozen=True, slots=True)
@@ -416,6 +418,9 @@ class Gateway:
         """Les fournisseurs dont le compte n'est plus connecté (``SignedOut``, ADR 0397), comme ``out_of_credit``."""
         return self._refused_by(SignedOut)
 
+    def spend_limited(self) -> list[tuple[str, int]]:
+        return self._refused_by(SpendLimit)
+
     def _refused_by(self, kind: type[AccountRefused]) -> list[tuple[str, int]]:
         return [(name, r.since) for name, r in sorted(self._refused.items()) if r.kind is kind]
 
@@ -611,7 +616,7 @@ class Gateway:
         except AccountRefused as exc:
             outcome = f"error:{type(exc).__name__}"
             now = self.clock.now()
-            kind = SignedOut if isinstance(exc, SignedOut) else OutOfCredit
+            kind = next((cls for cls, _, _ in _REFUSALS if isinstance(exc, cls)), OutOfCredit)
             known = self._refused.get(name)
             refusal = self._refused[name] = _Refusal(
                 kind, known.since if known is not None and known.kind is kind else now, now + ACCOUNT_RECHECK_US)

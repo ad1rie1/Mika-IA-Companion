@@ -70,6 +70,8 @@ class Usage:
     output_tokens: int = 0
     cache_read: int = 0
     cache_write: int = 0
+    #: part de cache_write conservée 12 h, facturée séparément par OpenAI
+    cache_write_12h: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,6 +189,10 @@ class OutOfCredit(AccountRefused):
     """Le crédit prépayé du compte est épuisé (l'API d'Anthropic : 400 « Your credit balance is too low »)."""
 
 
+class SpendLimit(AccountRefused):
+    """Un plafond de dépense ou d'utilisation bloque le compte, le projet ou la clé."""
+
+
 class SignedOut(AccountRefused):
     """Le compte n'est plus connecté : la session de la CLI a expiré, ou la clé d'API n'est plus acceptée (ADR 0397)."""
 
@@ -259,6 +265,10 @@ class LLMGateway(Protocol):
 
     def signed_out(self) -> list[tuple[str, int]]:
         """Les fournisseurs dont le compte n'est plus connecté (``SignedOut``, ADR 0397), comme ``out_of_credit``."""
+        ...
+
+    def spend_limited(self) -> list[tuple[str, int]]:
+        """Les fournisseurs dont le compte, le projet ou la clé a atteint son plafond (ADR 0420)."""
         ...
 
     def output_tokens(self, req: LLMRequest) -> int:

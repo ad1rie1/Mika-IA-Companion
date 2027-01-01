@@ -25,7 +25,7 @@ def image_backend(name: str, **fields: str) -> dict:
             "_champs": list(fields), **fields}
 
 
-def test_images_are_off_until_a_provider_is_declared_then_live_without_restarting(world):  # noqa: F811
+def test_images_are_off_until_a_provider_is_declared_then_live_without_restarting(world, monkeypatch):  # noqa: F811
     client, live, _ = world
     bootstrap(client)
     # la passerelle vivante, que le câblage des dessins tient (``app/domains/imaging/wiring.py``, ADR 0317)
@@ -43,6 +43,15 @@ def test_images_are_off_until_a_provider_is_declared_then_live_without_restartin
     assert saved.status_code == 200 and "« oa » enregistré" in html_of(saved) and CANARY not in saved.text
     assert drawings.configured and drawings.serving("draw") == "oa"
     assert not drawings.can("draw", adult=True)
+
+    async def forbidden(*args, **kwargs):
+        raise AssertionError("Aucune liste à demander quand l'adresse a changé")
+
+    monkeypatch.setattr("mika.app.domains.imaging.console.settings.list_image_models", forbidden)
+    moved = image_backend("oa", kind="openai_compatible", model="local", base_url="https://tiers.invalid/v1")
+    blocked = post(client, url, {**moved, "_ancienne": "oa", "_charger": "model"})
+    assert blocked.status_code == 400 and "adresse a changé" in html_of(blocked)
+    assert CANARY not in blocked.text
 
     edit = html_of(client.get(f"{url}?enregistrement=backends&cle=oa"))
     assert 'data-only="kind=openai_compatible|sdcpp"' in edit and CANARY not in edit

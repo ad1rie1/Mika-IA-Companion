@@ -21,6 +21,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from mika.adapters.api_endpoint import OPENAI_BASE_URL, api_base, key_scope, undated
+from mika.adapters.closing import Closing
 from mika.adapters.llm.claude import AUTH_LABELS, THINKING_OUTPUT_TOKENS
 from mika.adapters.llm.gateway import HELD_OUTCOME, TRACES_KEPT, Gateway, LLMTrace, Trial, UnconfiguredRole
 from mika.kernel import forms
@@ -49,11 +51,56 @@ Kind = Literal["claude", "claude_code", "codex", "openai", "ollama", "ollama_clo
 
 
 _KINDS = (("claude", "Claude (Anthropic)"), ("claude_code", "Claude Code (la CLI, son login)"),
-          ("codex", "ChatGPT par Codex (la CLI, son login)"), ("openai", "Compatible OpenAI"), ("ollama", "Ollama (local)"), ("ollama_cloud", "Ollama Cloud"))
+          ("codex", "ChatGPT par Codex (la CLI, son login)"), ("openai", "OpenAI ou serveur compatible"), ("ollama", "Ollama (local)"), ("ollama_cloud", "Ollama Cloud"))
 #: le nom d'un type de fournisseur, pour un opérateur (« Ollama Cloud »)
 KIND_LABELS = {"claude": "Claude, par l'API", "claude_code": "Claude Code (la CLI)",
-               "codex": "ChatGPT par Codex (la CLI)", "openai": "Compatible OpenAI",
+               "codex": "ChatGPT par Codex (la CLI)", "openai": "OpenAI ou serveur compatible",
                "ollama": "Ollama, sur cette machine", "ollama_cloud": "Ollama Cloud"}
+
+
+def text_model(model: str) -> bool:
+    """Écarter les familles spécialisées connues sans figer la liste des modèles de texte à venir."""
+    name = model.strip().lower()
+    return not (name.startswith(("dall-e", "whisper", "tts-", "sora", "babbage-", "davinci-", "gpt-3.5-turbo-instruct"))
+                or any(word in name for word in ("image", "transcribe", "embedding", "moderation",
+                                                 "audio", "realtime", "-tts", "search-preview", "-live-")))
+
+
+def _openai_constraints(model: str, roles: set[str], effort: str, efforts: Mapping[str, str]) -> list[str]:
+    """Limites documentées des modèles connus. /models ne donne pas les capacités d'un modèle inédit."""
+    name = undated(model)
+    problems = []
+    tools = roles & {"reply", "pro", "step", "project", "extract", "profile", "interpret", "narrative"}
+    schemas = roles & {"caption", "match", "portrait", "triage"}
+    if tools and name in ("gpt-4", "gpt-3.5-turbo", "o1-mini"):
+        problems.append(f"les rôles {', '.join(sorted(tools))} demandent des appels d'outils")
+    if schemas and name in ("gpt-4", "gpt-4-turbo", "gpt-3.5-turbo", "o1-mini", "gpt-5.4-pro"):
+        problems.append(f"les rôles {', '.join(sorted(schemas))} demandent des sorties JSON structurées")
+    # Sous-ensemble des niveaux proposés par Mika et acceptés par chaque modèle.
+    allowed = EFFORTS
+    if name in ("gpt-4", "gpt-4-turbo", "gpt-3.5-turbo", "gpt-4o", "gpt-4o-mini",
+                "gpt-4.1", "gpt-4.1-mini", "gpt-4.1-nano"):
+        allowed = ()
+    elif name in ("gpt-5", "gpt-5-mini", "gpt-5-nano", "gpt-5.1"):
+        allowed = ("low", "medium", "high")
+    elif name in ("gpt-5.2", "gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.5"):
+        allowed = ("low", "medium", "high", "xhigh")
+    elif name == "gpt-5.4-pro":
+        allowed = ("medium", "high", "xhigh")
+    elif name == "gpt-5-pro":
+        allowed = ("high",)
+    for source, value in [("fiche", effort), *((r, efforts[r]) for r in sorted(roles & efforts.keys()))]:
+        if value and value not in allowed:
+            problems.append(f"effort « {value} » non pris en charge ({source})")
+    return problems
+
+
+def _detection_key(data: Mapping[str, Any]) -> str:
+    key = f"{data.get('kind')}:{data.get('model')}"
+    kind, url = key_scope(data)
+    if kind == "openai" and url != OPENAI_BASE_URL:
+        return f"{key}@{url}"
+    return key
 
 
 def tokens_fr(n: int) -> str:
@@ -128,8 +175,9 @@ class BackendSpec(BaseModel):
     workspace: Annotated[str, Knob(label="Espace de travail", help="L'identifiant de l'espace de travail (wrkspc_…) "
                                    "quand la clé n'est attachée à aucun (une clé « sk-ant-usr- »). Vide : celui de la "
                                    "clé.", group="Connexion", order=31, only=(("kind", ("claude",)),))] = ""
-    base_url: Annotated[str, Knob(label="Adresse du serveur", help="Seulement pour un serveur compatible OpenAI "
-                                                                   "qui n'est pas OpenAI. Vide : OpenAI.",
+    base_url: Annotated[str, Knob(label="Adresse du serveur", help="Laisse vide pour OpenAI Responses. Indique "
+                                                                   "l'adresse du serveur pour Chat Completions. "
+                                                                   "Si elle change, saisis sa clé ou efface l'ancienne.",
                                   group="Options avancées", order=40, only=(("kind", ("openai",)),))] = ""
     host: Annotated[str, Knob(label="Hôte", help="Vide : http://localhost:11434 en local, https://ollama.com pour "
                                                 "le cloud — il n'y a presque jamais à y toucher.",
@@ -168,20 +216,30 @@ class BackendSpec(BaseModel):
                                     "~/.codex : ses plugins et ses serveurs MCP iraient au modèle). Vide : "
                                     "~/.config/mika/codex. On s'y connecte avec « mika codex login ».",
                                     group="Options avancées", order=110, only=(("kind", ("codex",)),))] = ""
-    effort: Annotated[str, Knob(label="Effort de réflexion", help="Combien le modèle réfléchit avant de répondre "
-                                "(--effort de la CLI ; par l'API, la réflexion adaptative à cet effort). Vide : le "
-                                "défaut de la CLI ou du modèle — par l'API, Opus 5.5 et Haiku 5.5 réfléchissent "
-                                "d'emblée à l'effort moyen, Sonnet 5.5 à l'effort élevé ; les familles d'avant, pas "
-                                "du tout. Un rôle peut demander le sien (Qui sert quoi) : il l'emporte sur celui-ci.",
+    effort: Annotated[str, Knob(label="Effort de réflexion", help="Combien le modèle réfléchit avant de répondre. "
+                                "Laisse vide pour garder le défaut de la CLI ou du modèle. Par l'API, Opus 5.5 et "
+                                "Haiku 5.5 ont un effort moyen, Sonnet 5.5 un effort élevé. OpenAI Responses accepte "
+                                "les niveaux du modèle choisi. Les serveurs compatibles ignorent ce réglage. "
+                                "L'effort choisi dans « Qui sert quoi » pour un rôle est prioritaire.",
                                 choices=tuple(EFFORT_LABELS.items()),
                                 group="Options avancées", order=115,
-                                only=(("kind", ("claude_code", "claude", "codex")),))] = ""
+                                only=(("kind", ("claude_code", "claude", "codex", "openai")),))] = ""
     quota_ceiling: Annotated[float, Knob(label="Réserve d'abonnement", help="Au-delà de cet usage de "
                                          "l'abonnement, ses appels de fond sont suspendus (la conversation "
                                          "n'est jamais retenue). 0,8 = 80 % ; 0 : pas de réserve.", lo=0.0,
                                          hi=1.0, step=0.05, group="Options avancées", order=120,
                                          only=(("kind", ("claude_code", "codex")),))] = \
         Field(default=0.8, ge=0.0, le=1.0)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _active_address(cls, data: Any) -> Any:
+        """Une adresse masquée ne doit pas revenir avec la clé d'un autre service lors d'un changement de type."""
+        if not isinstance(data, Mapping):
+            return data
+        kind = data.get("kind")
+        return {**data, "base_url": data.get("base_url", "") if kind == "openai" else "",
+                "host": data.get("host", "") if kind in ("ollama", "ollama_cloud") else ""}
 
     @model_validator(mode="before")
     @classmethod
@@ -212,7 +270,7 @@ class BackendSpec(BaseModel):
         """Ce qui a été lu d'un modèle ne vaut que pour lui : un autre modèle (ou le même nom chez un autre type de
         fournisseur) oublie sa fenêtre et sa réponse, relues au prochain enregistrement."""
         if isinstance(data, Mapping) and data.get("detected_for") and \
-                data["detected_for"] != f"{data.get('kind')}:{data.get('model')}":
+                data["detected_for"] != _detection_key(data):
             return {**data, "detected_window": 0, "detected_output": 0, "detected_for": ""}
         return data
 
@@ -233,13 +291,18 @@ class BackendSpec(BaseModel):
         return self
 
     @property
+    def native_openai(self) -> bool:
+        url = self.base_url.strip()
+        return self.kind == "openai" and (not url or url.rstrip("/") == OPENAI_BASE_URL)
+
+    @property
     def limits(self) -> LLMLimits:
         return LLMLimits(self.context_tokens, self.max_output_tokens, self.chars_per_token)
 
     @property
     def detection_key(self) -> str:
-        """Ce dont ``detected_for`` garde la trace : le type de fournisseur et le modèle."""
-        return f"{self.kind}:{self.model}"
+        """Les limites d'un modèle chez un serveur compatible appartiennent à ce serveur."""
+        return _detection_key({"kind": self.kind, "model": self.model, "base_url": self.base_url})
 
     def fitted(self, got: ModelLimits) -> tuple[BackendSpec, list[str]]:
         """La fiche avec ce que son fournisseur dit du modèle : sa fenêtre et sa réponse gardées, le contexte et la
@@ -356,6 +419,15 @@ class LLMConfig(BaseModel):
             return data
         return {**data, "routes": {**dict(routes), REPLY: str(next(iter(backends)))}}
 
+    def _provider_for(self, role: Role) -> str:
+        """Même chaîne de repli que la passerelle, avant de construire ses clients."""
+        current: Role | None = role
+        while current is not None:
+            if current in self.routes:
+                return self.routes[current]
+            current = FALLBACKS.get(current)
+        return ""
+
     def problems(self) -> list[str]:
         out = []
         for role, name in self.routes.items():
@@ -374,6 +446,19 @@ class LLMConfig(BaseModel):
         if self.backends and REPLY not in self.routes:
             out.append(f"aucun fournisseur ne sert « {REPLY} » (répondre) : chaque tour échouerait")
         for name, spec in self.backends.items():
+            if spec.kind == "openai":
+                try:
+                    api_base(spec.base_url)
+                except ValueError as exc:
+                    out.append(f"Fournisseur « {name} » — {exc}")
+                if spec.native_openai and not spec.api_key.strip():
+                    out.append(f"le fournisseur OpenAI « {name} » n'a pas de clé")
+                if not spec.model.strip() or spec.native_openai and not text_model(spec.model):
+                    out.append(f"le fournisseur « {name} » demande un modèle de texte utilisable dans Responses")
+                elif spec.native_openai:
+                    roles = {str(r) for r in Role if self._provider_for(r) == name}
+                    for problem in _openai_constraints(spec.model, roles, spec.effort, self.efforts):
+                        out.append(f"OpenAI « {name} » ({spec.model}) — {problem}")
             if spec.kind == "claude_code" and spec.auth == "cle_api" and not spec.api_key:
                 out.append(f"le fournisseur « {name} » (clé d'API) n'a pas de clé")
         return out
@@ -383,7 +468,7 @@ class LLMConfig(BaseModel):
 _FAILURES_FR = (("Connect", "connexion impossible"), ("Timeout", "délai dépassé"),
                 ("Authentication", "clé refusée"), ("Permission", "accès refusé"),
                 ("RateLimit", "limite de débit ou quota atteints"), ("NotFound", "modèle introuvable"),
-                ("Quota", "quota atteint"), ("Credit", "crédit épuisé"))
+                ("SpendLimit", "plafond de dépense atteint"), ("Quota", "quota atteint"), ("Credit", "crédit épuisé"))
 #: les issues qui ne disent rien du fournisseur : l'appel arrêté de ce côté-ci (annulé, préempté par une réponse)
 _NOT_THE_PROVIDER = ("cancelled", "preempted")
 
@@ -435,6 +520,11 @@ def build_backend(name: str, spec: BackendSpec, *, relay: Any = None, relay_base
 
         return ClaudeBackend(spec.api_key, spec.model, cache_ttl=spec.cache_ttl, temperature=spec.temperature,
                              name=name, workspace=spec.workspace, effort=spec.effort)
+    if spec.native_openai:
+        from mika.adapters.llm.openai_responses import OpenAIResponsesBackend  # noqa: PLC0415
+
+        return OpenAIResponsesBackend(spec.api_key, spec.model, temperature=spec.temperature, name=name,
+                                      effort=spec.effort)
     if spec.kind == "openai":
         from mika.adapters.llm.openai_compat import OpenAICompatBackend  # noqa: PLC0415
 
@@ -458,6 +548,8 @@ def price_kind(spec: BackendSpec) -> str:
     """Le tarif d'un fournisseur : Claude Code sur l'abonnement et Codex (ChatGPT) ne se paient pas au jeton."""
     if spec.kind == "claude_code":
         return "claude_code" if spec.auth == "abonnement" else "claude"
+    if spec.kind == "openai" and not spec.native_openai:
+        return "openai_compatible"
     return spec.kind
 
 
@@ -493,6 +585,8 @@ class LiveGateway:
         self._inner = gateway
         #: les passerelles remplacées qui tiennent encore quelque chose (``Gateway.busy``)
         self._retired: list[Gateway] = []
+        self._closing = Closing()
+        self._trials: dict[Gateway, int] = {}
         self.traces: deque[LLMTrace] = deque(maxlen=TRACES_KEPT)
 
     def set(self, gateway: Gateway | None) -> None:
@@ -502,7 +596,12 @@ class LiveGateway:
         self._prune()
 
     def _prune(self) -> None:
-        self._retired = [g for g in self._retired if g.busy()]
+        old = self._retired
+        self._retired = [g for g in old if g is not self._inner and (g.busy() or g in self._trials)]
+        if len(old) != len(self._retired):
+            active = {id(b) for g in (*self._retired, self._inner) if g for b in g.backends.values()}
+            retired = {id(b): b for g in old for b in g.backends.values() if id(b) not in active}
+            self._closing.retire(retired.values())
 
     def _serving(self, req: LLMRequest) -> Gateway | None:
         """La passerelle de ``req`` : celle d'avant qui tient sa boucle ouverte, sinon celle en service."""
@@ -547,6 +646,9 @@ class LiveGateway:
     def signed_out(self) -> list[tuple[str, int]]:
         """Les fournisseurs dont le compte n'est plus connecté (``Gateway.signed_out``, ADR 0397)."""
         return self._inner.signed_out() if self._inner is not None else []
+
+    def spend_limited(self) -> list[tuple[str, int]]:
+        return self._inner.spend_limited() if self._inner is not None else []
 
     def failing(self, role: str, now: int, window_us: int) -> tuple[str, int, str] | None:
         """Le fournisseur de ce rôle ne répond plus : ses derniers appels (dans ``window_us``) ont tous échoué,
@@ -622,7 +724,15 @@ class LiveGateway:
         """Un essai de la console sur le fournisseur ``name`` (voir ``Gateway.try_on``)."""
         if self._inner is None:
             return Trial(name, error="aucun modèle n'est configuré")
-        return await self._inner.try_on(name, req)
+        gateway = self._inner
+        self._trials[gateway] = self._trials.get(gateway, 0) + 1
+        try:
+            return await gateway.try_on(name, req)
+        finally:
+            self._trials[gateway] -= 1
+            if not self._trials[gateway]:
+                del self._trials[gateway]
+            self._prune()
 
     def carries(self, req: LLMRequest) -> bool:
         """Le fournisseur de la boucle de ``req`` tient-il déjà son fil (``Gateway.carries``) ; faux sans passerelle."""
@@ -638,8 +748,7 @@ class LiveGateway:
 
     async def aclose(self) -> None:
         """Arrête ce que les fournisseurs tiennent encore (les CLI de Claude Code), ceux d'avant compris."""
-        for gateway in (*self._retired, self._inner):
-            for backend in (gateway.backends.values() if gateway is not None else ()):
-                close = getattr(backend, "aclose", None)
-                if close is not None:
-                    await close()
+        remaining = {id(b): b for g in (*self._retired, self._inner) if g for b in g.backends.values()}
+        self._retired.clear()
+        self._inner = None
+        await self._closing.finish(remaining.values())

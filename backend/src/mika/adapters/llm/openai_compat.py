@@ -1,4 +1,4 @@
-"""Fournisseur compatible OpenAI (``/chat/completions``) : OpenAI, GLM, vLLM, Groq…
+"""Serveurs compatibles OpenAI (``/chat/completions``) comme GLM, vLLM et Groq.
 
 Contrat :
 
@@ -10,7 +10,7 @@ Contrat :
   résultat vide comme un texte explicite ;
 - déclarations triées par nom : préfixe stable pour le cache automatique ;
 - ``max_tokens`` d'abord ; un 400 qui refuse ce **nom** → ``max_completion_tokens``
-  (un 400 sur sa valeur, « trop grand », ne fait rien changer) ; un 400 qui nomme
+  (un 400 sur sa valeur, « trop grand », ne fait rien changer) ; un 400 qui refuse
   ``temperature`` → sans elle ; chaque refus est mémorisé par modèle
   (``ParamMemo``), une reprise au plus par paramètre ;
 - au premier plan, une seule nouvelle tentative du SDK au lieu de deux ;
@@ -41,6 +41,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from mika.adapters.llm.openai_client import OpenAIClient, raise_if_refused, unsupported
 from mika.kernel.prompt import CONTEXT_FOOTER, CONTEXT_HEADER
 from mika.ports.llm import (
     RAW_ARGS_KEY,
@@ -53,11 +54,6 @@ from mika.ports.llm import (
     Usage,
 )
 from mika.vocab.phrasebook import phrase
-
-try:
-    import openai
-except ImportError:  # pragma: no cover — extra « llm » absent
-    openai = None
 
 log = logging.getLogger("mika.llm.openai")
 
@@ -146,26 +142,6 @@ def new_call_id() -> str:
     return f"call_{uuid.uuid4().hex}"
 
 
-def rejects(exc: BaseException, param: str) -> bool:
-    """Un 400 qui nomme ``param`` : le serveur refuse ce paramètre."""
-    return getattr(exc, "status_code", None) == 400 and param in str(exc)
-
-
-#: ce qu'un serveur dit quand il ne connaît pas un paramètre (et non quand sa valeur déplaît)
-_UNSUPPORTED = ("unsupported", "not supported", "unknown parameter", "unrecognized", "unexpected keyword",
-                "extra inputs are not permitted", "max_completion_tokens")
-
-
-def rejects_name(exc: BaseException, param: str) -> bool:
-    """Un 400 qui refuse le **nom** ``param`` (« Unsupported parameter: 'max_tokens' … use
-    'max_completion_tokens' ») — pas sa valeur (« max_tokens is too large ») : sinon
-    une valeur trop grande faisait changer de paramètre à vie."""
-    text = str(exc).lower()
-    return rejects(exc, param) and any(marker in text for marker in _UNSUPPORTED)
-
-
-#: tentatives du SDK pour un appel au premier plan (sa valeur par défaut : 2)
-FOREGROUND_RETRIES = 1
 #: combien de séquences d'arrêt ``/chat/completions`` accepte
 STOP_MAX = 4
 
@@ -222,11 +198,8 @@ def chat_messages(req: LLMRequest) -> list[dict[str, Any]]:
     return out
 
 
-class OpenAICompatBackend:
+class OpenAICompatBackend(OpenAIClient):
     """Un endpoint ``/chat/completions`` : un appel par requête, aucune boucle."""
-
-    #: il ne sait pas différer des outils (pas de recherche d'outils) : tous partent déclarés
-    defers_tools = False
 
     def __init__(
         self,
@@ -238,16 +211,8 @@ class OpenAICompatBackend:
         name: str = "openai",
         client: Any = None,
     ) -> None:
-        if client is None:
-            if openai is None:
-                raise RuntimeError("OpenAICompatBackend exige le paquet « openai » (extra « llm »).")
-            client = openai.AsyncOpenAI(api_key=api_key or None, base_url=base_url or None)
-        self.name = name
-        self.model = model
-        self.base_url = base_url
-        self.temperature = temperature
+        super().__init__(api_key, model, base_url=base_url, temperature=temperature, name=name, client=client)
         self.memo = ParamMemo()
-        self._client = client
 
     def payload(self, req: LLMRequest) -> dict[str, Any]:
         """Le corps de requête, hors plafond de sortie et ``temperature`` (négociés à l'envoi)."""
@@ -266,10 +231,7 @@ class OpenAICompatBackend:
         return body
 
     async def complete(self, req: LLMRequest) -> LLMResponse:
-        client = self._client
-        with_options = getattr(client, "with_options", None)
-        if req.priority == 0 and callable(with_options):  # la passerelle borne l'appel et journalise ses échecs
-            client = with_options(max_retries=FOREGROUND_RETRIES)
+        client = self.client_for(req.priority)
         return self._read(await self._create(self.payload(req), req.max_tokens, client))
 
     async def _create(self, body: dict[str, Any], max_tokens: int, client: Any = None) -> Any:
@@ -291,23 +253,24 @@ class OpenAICompatBackend:
             try:
                 return await client.chat.completions.create(**kwargs)
             except Exception as exc:
-                if token_param == "max_tokens" and not renamed and rejects_name(exc, "max_tokens"):
+                raise_if_refused(exc)
+                if token_param == "max_tokens" and not renamed and unsupported(exc, "max_tokens"):
                     renamed = True
                     token_param = memo.token_param[self.model] = "max_completion_tokens"
                     log.info("%s refuse « max_tokens » : « max_completion_tokens » mémorisé", self.model)
                     continue
-                if send_temperature and not dropped and rejects(exc, "temperature"):
+                if send_temperature and not dropped and unsupported(exc, "temperature", value=True):
                     dropped, send_temperature = True, False
                     memo.no_temperature.add(self.model)
                     log.info("%s refuse « temperature » : mémorisé, plus jamais envoyée", self.model)
                     continue
-                if send_stop and not unstopped and rejects_name(exc, "stop"):
+                if send_stop and not unstopped and unsupported(exc, "stop"):
                     unstopped, send_stop = True, False
                     memo.no_stop.add(self.model)
                     log.info("%s refuse « stop » : mémorisé, plus jamais envoyé (la réponse s'écrit jusqu'au bout)",
                              self.model)
                     continue
-                if send_format and not unformatted and rejects(exc, "response_format"):
+                if send_format and not unformatted and unsupported(exc, "response_format"):
                     unformatted, send_format = True, False
                     memo.no_format.add(self.model)
                     log.info("%s refuse « response_format » : mémorisé, plus jamais envoyé (la réponse se relit en "
@@ -330,7 +293,7 @@ class OpenAICompatBackend:
             return LLMResponse(text, stop="max_tokens", usage=usage, model=model, truncated_tool_call=True)
         refusal = getattr(msg, "refusal", None)
         if refusal or finish == "content_filter":
-            log.warning("%s refuse de répondre (finish=%s) : %s", model, finish, refusal)
+            log.warning("%s refuse de répondre (finish=%s)", model, finish)
             return LLMResponse(text, stop="refusal", usage=usage, model=model,
                                stop_detail="content_filter" if finish == "content_filter" else "refusal")
         calls = tuple(

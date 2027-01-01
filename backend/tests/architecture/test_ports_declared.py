@@ -72,6 +72,7 @@ IMPLEMENTATIONS: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
         ("adapters/llm/codex.py", "CodexBackend"),
         ("adapters/llm/ollama.py", "OllamaBackend"),
         ("adapters/llm/openai_compat.py", "OpenAICompatBackend"),
+        ("adapters/llm/openai_responses.py", "OpenAIResponsesBackend"),
         ("sim/llm/scripted.py", "ScriptedLLM"),
         ("sim/llm/persona.py", "PersonaSimLLM"),
         ("sim/sonde.py", "Blocking"),

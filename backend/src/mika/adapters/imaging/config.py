@@ -14,8 +14,10 @@ from collections import deque
 from collections.abc import Callable, Mapping
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
+from mika.adapters.api_endpoint import api_base
+from mika.adapters.closing import Closing
 from mika.adapters.imaging.gateway import TRACES_KEPT, ImageGateway, ImageTrace, UnconfiguredImageRole
 from mika.adapters.imaging.openai_images import OpenAIImagesBackend, is_loopback
 from mika.adapters.imaging.sdcpp import DEFAULT_STEPS, SdCppBackend
@@ -75,6 +77,13 @@ class ImageBackendSpec(BaseModel):
                                                       "ailleurs).", lo=0, hi=8, group="Options avancées",
                                order=50)] = Field(default=0, ge=0, le=8)
 
+    @field_validator("base_url")
+    @classmethod
+    def _address(cls, value: str, info: ValidationInfo) -> str:
+        if info.data.get("kind") == "openai":
+            return ""
+        return value.strip().rstrip("/")
+
     @property
     def local(self) -> bool:
         return self.kind in _SERVERS and is_loopback(self.base_url)
@@ -131,10 +140,15 @@ class ImagingConfig(BaseModel):
                 out.append(f"le fournisseur d'images « {name} » se replie sur un inconnu : {spec.fallback}")
             elif spec.fallback == name:
                 out.append(f"le fournisseur d'images « {name} » ne peut pas être son propre repli")
-            if spec.kind == "openai" and not spec.api_key:
+            if spec.kind == "openai" and not spec.api_key.strip():
                 out.append(f"le fournisseur d'images « {name} » (OpenAI) n'a pas de clé")
-            if spec.kind in _SERVERS and not spec.base_url.startswith(("http://", "https://")):
-                out.append(f"le fournisseur d'images « {name} » n'a pas d'adresse de serveur (http://…/v1)")
+            if spec.kind in _SERVERS:
+                try:
+                    if not spec.base_url:
+                        raise ValueError
+                    api_base(spec.base_url)
+                except ValueError:
+                    out.append(f"le fournisseur d'images « {name} » n'a pas d'adresse de serveur valide (http://…/v1)")
             if not spec.model.strip():
                 out.append(f"le fournisseur d'images « {name} » n'a pas de modèle")
         return out
@@ -144,7 +158,7 @@ def build_backend(name: str, spec: ImageBackendSpec) -> ImageBackend:
     if spec.kind == "sdcpp":
         return SdCppBackend(spec.base_url, name=name, model=spec.model, adult=spec.adult,
                             steps={"draft": spec.steps_draft, "normal": spec.steps_normal, "high": spec.steps_high})
-    return OpenAIImagesBackend(spec.api_key, spec.model, base_url=spec.base_url or None,
+    return OpenAIImagesBackend(spec.api_key, spec.model, base_url=spec.base_url if spec.kind == "openai_compatible" else None,
                                compatible=spec.kind == "openai_compatible", moderation=spec.moderation,
                                adult=spec.adult, name=name)
 
@@ -167,10 +181,18 @@ class LiveImaging:
 
     def __init__(self, gateway: ImageGateway | None = None) -> None:
         self._inner = gateway
+        self._closing = Closing()
+        self._busy: dict[ImageGateway, int] = {}
         self.traces: deque[ImageTrace] = deque(maxlen=TRACES_KEPT)
 
     def set(self, gateway: ImageGateway | None) -> None:
-        self._inner = gateway
+        old, self._inner = self._inner, gateway
+        if old is not None and old is not gateway and old not in self._busy:
+            self._retire(old)
+
+    def _retire(self, old: ImageGateway) -> None:
+        active = {id(b) for g in (*self._busy, self._inner) if g for b in g.backends.values()}
+        self._closing.retire(b for b in old.backends.values() if id(b) not in active)
 
     @property
     def configured(self) -> bool:
@@ -201,10 +223,17 @@ class LiveImaging:
     async def generate(self, req: ImageRequest) -> ImageResult:
         if self._inner is None:
             return ImageResult(UNCONFIGURED, reason="aucun fournisseur d'images n'est branché")
-        return await self._inner.generate(req)
+        gateway = self._inner
+        self._busy[gateway] = self._busy.get(gateway, 0) + 1
+        try:
+            return await gateway.generate(req)
+        finally:
+            self._busy[gateway] -= 1
+            if not self._busy[gateway]:
+                del self._busy[gateway]
+                if gateway is not self._inner:
+                    self._retire(gateway)
 
     async def aclose(self) -> None:
-        for backend in (self._inner.backends.values() if self._inner is not None else ()):
-            close = getattr(backend, "aclose", None)
-            if close is not None:
-                await close()
+        self.set(None)
+        await self._closing.finish(())

@@ -184,6 +184,8 @@ class SettingsSection:
     #: les chargeurs qui reçoivent aussi le nom de l'entrée (sous ``_cle`` ; vide pour une entrée neuve) : ce qu'ils
     #: lisent dépend de l'entrée enregistrée (les dossiers d'une boîte, sur son serveur, avec sa connexion)
     named_loaders: tuple[str, ...] = ()
+    #: La destination de la clé d'API, vérifiée aussi avant de charger une liste avec une clé en réserve.
+    key_scope: Callable[[Mapping[str, Any]], tuple[str, str]] | None = None
     commands: tuple[Command, ...] = ()
     facts: Callable[[], Sequence[tuple[str, str]]] | None = None
     blocks: Callable[[], Sequence[Any]] | None = None

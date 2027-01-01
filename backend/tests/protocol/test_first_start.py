@@ -96,6 +96,17 @@ def test_configured_means_reply_resolves_and_problems_name_what_would_break():
     assert any("aucun fournisseur ne sert « reply »" in p for p in problems)
 
 
+def test_the_cli_requires_a_new_key_or_explicit_removal_on_provider_change(tmp_path, capsys):
+    line = ["--data", str(tmp_path / "v2"), "llm", "backend", "oa", "--model", "gpt-5.4", "--kind"]
+    assert cli.main([*line, "openai", "--api-key", "temoin"]) == 0
+    assert cli.main([*line, "openai", "--base-url", "https://api.openai.com/v1/"]) == 0
+    target = [*line, "openai", "--base-url", "https://tiers.invalid/v1"]
+    assert cli.main(target) == 1
+    assert cli.main([*line, "claude"]) == 1
+    assert cli.main([*target, "--api-key", ""]) == 0
+    assert "temoin" not in capsys.readouterr().out
+
+
 def test_the_cli_sets_the_effort_of_a_role_and_gives_it_back_to_its_provider(tmp_path, capsys):
     """ADR 0285 : ``mika llm effort low polish triage`` règle l'effort de ces rôles ; « defaut » le rend à la fiche de
     leur fournisseur ; déclarer ou router un fournisseur ensuite ne l'efface pas ; un rôle ou un effort qui n'existe

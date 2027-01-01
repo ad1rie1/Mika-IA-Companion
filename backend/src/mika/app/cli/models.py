@@ -15,6 +15,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from mika.adapters.api_endpoint import KEY_CHANGED, key_scope
 from mika.adapters.llm.claude import AUTHS
 from mika.adapters.llm.claude_code import FORBIDDEN, ClaudeCodeBackend, ClaudeCodeError
 from mika.adapters.llm.cli_session import runtime_dir
@@ -57,6 +58,8 @@ async def llm_command(data: Path, args: argparse.Namespace) -> dict[str, object]
             previous = backends.get(args.name)
 
             def kept(value, attr, default):  # type: ignore[no-untyped-def]
+                if previous and previous.kind != args.kind and attr in ("host", "base_url"):
+                    return value if value is not None else default
                 return value if value is not None else (getattr(previous, attr) if previous else default)
 
             # une option omise garde la valeur déclarée, l'adresse comprise : la remettre à vide en gardant
@@ -86,6 +89,9 @@ async def llm_command(data: Path, args: argparse.Namespace) -> dict[str, object]
                 detected_output=previous.detected_output if previous else 0,
                 detected_for=previous.detected_for if previous else "",
             )
+            if (previous and previous.api_key and args.api_key is None
+                    and key_scope(previous.model_dump()) != key_scope(backends[args.name].model_dump())):
+                return {"ok": False, "problems": [KEY_CHANGED]}
         elif args.llm_cmd == "route":
             for role in args.roles:
                 routes[role] = args.name
@@ -270,7 +276,7 @@ def add_models(sub) -> None:  # type: ignore[no-untyped-def]
     lb.add_argument("--kind", required=True, choices=["claude", "claude_code", "codex", "openai", "ollama",
                                                       "ollama_cloud"])
     lb.add_argument("--model", required=True)
-    lb.add_argument("--api-key", default=None, help="laissé vide : la clé actuelle est gardée")
+    lb.add_argument("--api-key", default=None, help='omettre pour conserver la clé au même endroit, "" pour effacer')
     lb.add_argument("--workspace", default=None,
                     help="claude : l'espace de travail (wrkspc_…) d'une clé qui n'y est pas attachée (omis : l'actuel)")
     lb.add_argument("--base-url", default=None, help="openai : un serveur compatible (omis : l'adresse actuelle)")
@@ -287,7 +293,7 @@ def add_models(sub) -> None:  # type: ignore[no-untyped-def]
     lb.add_argument("--codex-home", default=None,
                     help="codex : son dossier, où il garde son login (vide : ~/.config/mika/codex)")
     lb.add_argument("--effort", default=None, choices=list(EFFORTS),
-                    help="claude_code, claude, codex : l'effort de réflexion (vide : le défaut de la CLI ; omis : la "
+                    help="claude_code, claude, codex, OpenAI : l'effort de réflexion (vide : le défaut de la CLI ; omis : la "
                          "valeur actuelle)")
     # juste après ``llm`` : la commande des domaines qui sont des passerelles de fournisseurs (``BESIDE_MODELS``,
     # ADR 0317) — ``mika images``

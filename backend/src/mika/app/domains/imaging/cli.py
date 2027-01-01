@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 
+from mika.adapters.api_endpoint import KEY_CHANGED, key_scope
 from mika.adapters.imaging.config import ImageBackendSpec, ImagingConfig
 from mika.adapters.imaging.config import build_gateway as build_image_gateway
 from mika.adapters.system import RealClock
@@ -35,6 +36,8 @@ async def images_command(data: Path, args: argparse.Namespace) -> dict[str, obje
             previous = backends.get(args.name)
 
             def kept(value, attr, default):  # type: ignore[no-untyped-def]
+                if previous and previous.kind != args.kind and attr in ("host", "base_url"):
+                    return value if value is not None else default
                 return value if value is not None else (getattr(previous, attr) if previous else default)
 
             backends[args.name] = ImageBackendSpec(
@@ -42,6 +45,9 @@ async def images_command(data: Path, args: argparse.Namespace) -> dict[str, obje
                 base_url=kept(args.base_url, "base_url", ""), fallback=kept(args.fallback, "fallback", ""),
                 adult=kept(args.adult, "adult", False), moderation=kept(args.moderation, "moderation", "auto"),
                 slots=kept(args.slots, "slots", 0))
+            if (previous and previous.api_key and args.api_key is None
+                    and key_scope(previous.model_dump()) != key_scope(backends[args.name].model_dump())):
+                return {"ok": False, "problems": [KEY_CHANGED]}
         elif args.images_cmd == "route":
             for role in args.roles:
                 routes[role] = args.name
@@ -101,7 +107,7 @@ def add(sub) -> None:  # type: ignore[no-untyped-def]
     ib.add_argument("name")
     ib.add_argument("--kind", required=True, choices=["openai", "sdcpp", "openai_compatible"])
     ib.add_argument("--model", required=True)
-    ib.add_argument("--api-key", default=None, help="laissé vide : la clé actuelle est gardée")
+    ib.add_argument("--api-key", default=None, help='omettre pour conserver la clé au même endroit, "" pour effacer')
     ib.add_argument("--base-url", default=None, help="sdcpp : http://127.0.0.1:8190 ; openai_compatible : jusqu'à /v1")
     ib.add_argument("--fallback", default=None, help="le fournisseur qui prend le relais d'une panne")
     ib.add_argument("--adult", action=argparse.BooleanOptionalAction, default=None,

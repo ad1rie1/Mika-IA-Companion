@@ -384,6 +384,73 @@ def test_a_new_provider_picks_its_model_from_the_list_before_anything_is_saved(w
     assert "local" not in client.portal.call(live.settings.llm).backends
 
 
+def test_a_saved_or_pending_key_never_follows_the_address_of_a_model_list(world, monkeypatch):  # noqa: F811
+    client, live, _ = world
+    bootstrap(client)
+    seen = []
+
+    async def models(spec):
+        seen.append((spec.base_url, spec.api_key))
+        return [("gpt-5.4", ModelLimits())]
+
+    monkeypatch.setattr("mika.app.settings_sections.intelligence.list_models", models)
+    url = f"{BASE}/fournisseurs"
+    first = backend("oa", kind="openai", model="gpt-5.4", api_key=CANARY_KEY)
+    assert post(client, url, first).status_code == 200
+    other = "https://tiers.invalid/v1"
+    move = {**backend("oa", base_url=other), "_ancienne": "oa"}
+    for action in ({"_charger": "model"}, {}):
+        blocked = post(client, url, {**move, **action})
+        assert blocked.status_code == 400 and "adresse a changé" in html_of(blocked)
+        assert CANARY_KEY not in blocked.text
+    assert client.portal.call(live.settings.llm).backends["oa"].base_url == ""
+    loaded = post(client, url, {**first, "_cle": "neuf", "_charger": "model"})
+    token = re.search(r'name="_reserve" value="([^"]+)"', html_of(loaded)).group(1)
+    changed = backend("neuf", kind="openai", model="gpt-5.4", base_url=other, api_key="")
+    assert post(client, url, {**changed, "_reserve": token, "_charger": "model"}).status_code == 400
+    assert seen == [("", CANARY_KEY)]
+    cleared = {**changed, "_ancienne": "oa", "_cle": "oa", "_effacer": "api_key"}
+    assert post(client, url, {**cleared, "_charger": "model"}).status_code == 200
+    assert seen[-1] == (other, "")
+    local = {**backend("oa", kind="ollama", model="local"), "_ancienne": "oa"}
+    assert post(client, url, local).status_code == 200
+    assert not client.portal.call(live.settings.llm).backends["oa"].api_key
+
+
+def test_a_client_initialization_error_preserves_the_active_gateway_and_settings(world, monkeypatch):  # noqa: F811
+    client, live, _ = world
+    bootstrap(client)
+    monkeypatch.setattr(live, "fixed", False)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError(CANARY_KEY)
+
+    monkeypatch.setattr("mika.app.server.build_gateway", broken)
+    new = backend("oa", kind="openai", model="gpt-5.4", api_key=CANARY_KEY)
+    blocked = post(client, f"{BASE}/fournisseurs", new)
+    assert blocked.status_code == 400 and "initialiser les modèles" in html_of(blocked)
+    assert CANARY_KEY not in blocked.text
+    assert not client.portal.call(live.settings.llm).backends
+    assert client.portal.call(live.gateway.serving, "reply") == "fake"
+
+
+def test_the_transcription_key_is_bound_to_its_service_too(world):  # noqa: F811
+    from mika.app.settings import STT_KEY
+
+    client, live, _ = world
+    bootstrap(client)
+    settings = live.settings
+    client.portal.call(settings._put, STT_KEY, {"api_key_sealed": settings.box.seal(CANARY_STT), "base_url": ""})
+    assert not client.portal.call(settings.transcription)
+    url = f"{BASE}/transcription"
+    form = {"_section": "transcription", "_champs": ["api_key", "base_url", "model"]}
+    assert post(client, url, {**form, "api_key": CANARY_STT, "model": "gpt-transcribe"}).status_code == 200
+    cfg = client.portal.call(settings.transcription)
+    assert cfg["base_url"] == "https://api.openai.com/v1" and cfg["model"] == "gpt-transcribe"
+    assert post(client, url, {**form, "base_url": "https://tiers.invalid/v1"}).status_code == 400
+    assert client.portal.call(settings.transcription) == cfg
+
+
 def test_saving_a_provider_reads_its_model_window_and_lowers_never_raises(world):  # noqa: F811
     """ADR 0136 : à l'enregistrement, la fenêtre du modèle est lue chez son fournisseur ; un contexte plus grand y
     est ramené et la page le dit ; au-delà pour le même modèle, refusé ; un autre modèle est relu."""

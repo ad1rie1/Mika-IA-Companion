@@ -20,7 +20,10 @@ async def outside_command(data: Path, args: argparse.Namespace) -> dict[str, obj
 
     async def run(settings: Settings, store) -> dict[str, object]:  # type: ignore[no-untyped-def]
         if args.stt_cmd == "set":
-            await settings.save_stt(args.base_url, args.api_key, args.model)
+            try:
+                await settings.save_stt(args.base_url, args.api_key, args.model)
+            except ValueError as exc:
+                return {"ok": False, "problems": [str(exc)]}
         cfg = settings.stt()
         return {"base_url": cfg["base_url"], "model": cfg["model"], "api_key": "…" if cfg["api_key"] else ""}
 
@@ -28,8 +31,9 @@ async def outside_command(data: Path, args: argparse.Namespace) -> dict[str, obj
 
 
 def _run_outside(args: argparse.Namespace) -> int:
-    print(json.dumps(asyncio.run(outside_command(args.data, args)), ensure_ascii=False, indent=2))
-    return 0
+    result = asyncio.run(outside_command(args.data, args))
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if result.get("ok", True) else 1
 
 
 def _run_sensors(args: argparse.Namespace) -> int:
@@ -48,7 +52,7 @@ def add_plugins(sub) -> None:  # type: ignore[no-untyped-def]
     sts = stsub.add_parser("set")
     sts.add_argument("base_url")
     sts.add_argument("api_key")
-    sts.add_argument("--model", default="whisper-1")
+    sts.add_argument("--model", default="", help="gpt-transcribe chez OpenAI, whisper-1 ailleurs")
     se = sub.add_parser("sensors", help="le jeton des appareils (POST /api/perceptions)")
     sesub = se.add_subparsers(dest="sensors_cmd", required=True)
     sesub.add_parser("token", help="un jeton neuf (l'ancien ne vaut plus), montré une fois")

@@ -6,10 +6,10 @@ from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING, Annotated, Any
-from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
+from mika.adapters.api_endpoint import api_base, key_scope
 from mika.app.console import FACULTY_LABELS, NAVIGATION
 from mika.app.domains import DOMAINS
 from mika.app.handmade.tabs import settings as drawn_settings
@@ -47,10 +47,12 @@ SERVICES = (("Transcription vocale", "Le service qui transcrit les messages voca
 class SttSettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    base_url: Annotated[str, Knob(label="Adresse du service", help="Un service compatible OpenAI (vide : OpenAI).",
+    base_url: Annotated[str, Knob(label="Adresse du service",
+                                  help="Si tu saisis une clé sans adresse, les vocaux seront envoyés à OpenAI. "
+                                       "Pour activer une ancienne fiche sans adresse, saisis https://api.openai.com/v1.",
                                   advanced=False, order=10)] = ""
-    model: Annotated[str, Knob(label="Modèle", help="Le modèle de transcription chez ce service (whisper-1 chez "
-                                              "OpenAI).", advanced=False, order=20)] = "whisper-1"
+    model: Annotated[str, Knob(label="Modèle", help="Par défaut, gpt-transcribe chez OpenAI et whisper-1 ailleurs.",
+                                              advanced=False, order=20)] = ""
     api_key: Annotated[str, Knob(label="Clé d'API", help="Chiffrée, jamais réaffichée. Vide : inchangée.",
                                  secret=True, advanced=False, order=30)] = ""
 
@@ -60,10 +62,7 @@ class SttSettings(BaseModel):
         url = url.strip()
         if not url:
             return url
-        parts = urlsplit(url)
-        if parts.scheme not in ("http", "https") or not parts.hostname or " " in url:
-            raise ValueError("une adresse http(s) complète (https://api.exemple.org/v1), ou vide pour OpenAI")
-        return url
+        return api_base(url)
 
 
 def sections(live: Live) -> tuple[SettingsSection, ...]:
@@ -74,7 +73,7 @@ def sections(live: Live) -> tuple[SettingsSection, ...]:
         return tolerant(SttSettings, base_url=got["base_url"], model=got["model"], api_key=got["api_key"])
 
     async def save_stt(cfg: SttSettings) -> list[str]:
-        await settings.save_stt(cfg.base_url, cfg.api_key, cfg.model or "whisper-1")
+        await settings.save_stt(cfg.base_url, cfg.api_key, cfg.model)
         return []
 
     async def new_token() -> tuple[str, str]:
@@ -84,7 +83,7 @@ def sections(live: Live) -> tuple[SettingsSection, ...]:
     return (
         # Transcription et Appareils : dans Ses sens, derrière sa roue (ADR 0206), avec ses flux suivis (leur rubrique :
         # app/domains/senses/console/settings.py)
-        SettingsSection("transcription", "Transcription", "plugins", SttSettings, stt, save_stt, order=30,
+        SettingsSection("transcription", "Transcription", "plugins", SttSettings, stt, save_stt, order=30, key_scope=key_scope,
                         description="Pour entendre les messages vocaux (un service compatible Whisper).",
                         pages=(SettingsPage("transcription", "Transcription vocale", description=(
                             "Le service qui transcrit les messages vocaux qu'on lui envoie (compatible Whisper). "

@@ -12,7 +12,7 @@ et trace chaque appel. Les dessins ont la leur, de la même forme.
 | Registre des appels | `adapters/llm/calls.py` |
 | Passerelle d'images | `adapters/imaging/`, port `ports/imaging.py`, domaine `app/domains/imaging/` |
 | Commandes | `mika llm`, `mika images`, `mika claude-code`, `mika codex` (`docs/moteur/commandes.md`) |
-| Décisions | 0026, 0061, 0072, 0073, 0112, 0127, 0136, 0142, 0239, 0267, 0285, 0307, 0317, 0325, 0378 |
+| Décisions | 0026, 0061, 0072, 0073, 0112, 0127, 0136, 0142, 0239, 0267, 0285, 0307, 0317, 0325, 0378, 0420 |
 
 ## Les règles à ne pas casser
 
@@ -51,11 +51,16 @@ et trace chaque appel. Les dessins ont la leur, de la même forme.
 
 - Une sortie JSON par un schéma (`LLMRequest.output_schema`) ; les lecteurs relisent toujours du texte (ADR 0267).
 - L'effort de réflexion (`LLMRequest.effort`, ADR 0285) : celui de l'appelant, sinon celui du rôle
-  (`LLMConfig.efforts`), sinon celui de la fiche. Seuls les fournisseurs Claude et Codex le lisent.
+  (`LLMConfig.efforts`), sinon celui de la fiche. Claude, Codex et OpenAI Responses le lisent.
 
 ## Les fournisseurs
 
-- Claude (l'API, par le SDK Anthropic), compatibles OpenAI, Ollama, Ollama Cloud.
+- **OpenAI** (ADR 0420) utilise Responses avec `store=false` et une clé explicite. Une adresse personnalisée
+  sélectionne Chat Completions. Changer de service ou d'adresse demande de saisir ou d'effacer la clé, y compris
+  pour charger la liste des modèles. Un passage à un type sans champ de clé enlève la clé de la fiche en console.
+  Les limites et les efforts acceptés dépendent du modèle. Les contrôles portent sur les restrictions connues,
+  car la liste des modèles ne donne pas toutes leurs capacités.
+- Claude (l'API, par le SDK Anthropic), Ollama, Ollama Cloud.
 - **Claude Code** (ADR 0026, 0072, 0112) : ses outils passent par deux serveurs MCP relais (`mika`, `mika_plus`,
   sur `/mcp/relais`, en boucle locale), et le runtime les exécute. Son prompt système ne reçoit que la zone stable ;
   la CLI y ajoute son identité d'agent et son environnement, qu'aucun réglage ne retire.

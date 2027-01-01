@@ -50,7 +50,7 @@ et reprends le même dossier pour toutes les commandes du moteur.
 | Ollama (local) | Démarre Ollama et vérifie avec `ollama list` qu'un modèle est installé. L'hôte par défaut est `http://localhost:11434` sur la machine du moteur. |
 | Ollama Cloud | Renseigne ta clé d'API Ollama. L'hôte par défaut est `https://ollama.com`. |
 | Claude (Anthropic) | Renseigne la clé d'API Anthropic et, si nécessaire, l'identifiant de l'espace de travail. |
-| Compatible OpenAI | Renseigne la clé d'API. Pour un autre serveur, indique sa base d'API dans **Options avancées › Adresse du serveur**, par exemple `http://localhost:8080/v1`. |
+| OpenAI ou serveur compatible | Pour OpenAI (Responses), renseigne la clé et laisse l'adresse vide. Pour un serveur compatible (Chat Completions), indique son adresse dans **Options avancées › Adresse du serveur**, par exemple `http://localhost:8080/v1`. En changeant de service, saisis sa clé ou efface l'ancienne. |
 | Claude Code | Utilise la connexion de la CLI `claude` ou choisis la connexion par clé d'API. |
 | ChatGPT par Codex | Utilise la connexion ChatGPT dédiée à Mika, avec la CLI `codex`. |
 

@@ -8,6 +8,7 @@ génération d'images est désactivée.
 
 from __future__ import annotations
 
+from mika.adapters.api_endpoint import OPENAI_BASE_URL
 from mika.adapters.imaging.config import ImageBackendSpec, ImagingConfig
 from mika.app.settings import SettingsPart
 from mika.ports.imaging import ROLES as IMAGE_ROLES
@@ -25,7 +26,12 @@ class ImagingSettings(SettingsPart):
         data = self._get(IMAGING_KEY) or {}
         backends = {}
         for name, spec in (data.get("backends") or {}).items():
-            backends[name] = ImageBackendSpec.model_validate(self._opened(spec, SEALED))
+            opened = self._opened(spec, SEALED)
+            # Une ancienne adresse masquée a pu recevoir la clé. Sa destination est ambiguë, la redemander.
+            if opened.get("kind") == "openai" and str(opened.get("base_url", "")).strip().rstrip("/") not in (
+                    "", OPENAI_BASE_URL):
+                opened["api_key"] = ""
+            backends[name] = ImageBackendSpec.model_validate(opened)
         routes = {r: b for r, b in dict(data.get("routes") or {}).items() if r in IMAGE_ROLES}
         return ImagingConfig(backends=backends, routes=routes)
 
