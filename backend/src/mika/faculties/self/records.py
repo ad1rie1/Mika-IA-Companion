@@ -46,6 +46,9 @@ class WorkMemory:
     anchors: tuple[int, ...]
     lineage: Lineage
     about: tuple[str, ...]
+    aspiration: int = 0
+    roots: tuple[int, ...] = ()
+    documents: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +60,7 @@ class Life:
     at: int = 0
     view: SelfView | None = None
     work: tuple[WorkMemory, ...] = ()
+    consulted: int = 0  # dernière lecture proposée à l’atelier, y compris sans suite
 
     @property
     def episodes(self) -> tuple[int, ...]:
@@ -129,6 +133,32 @@ class Inner:
     feedback_through: int | None = None
     pending_feedback: tuple[int, ...] = ()
     life: Life = Life()
+
+    def perspective(self, now: int) -> tuple[WorkMemory, ...]:
+        """Même vérification à la présentation du souhait et au rejeu de la décision."""
+        view = self.life.view
+        if (self.masked or self.stale or not view or not view.wish or view.revision <= self.life.consulted
+                or len(view.citations) not in (2, 3) or not set(view.citations) <= set(self.life.moments)
+                or not view.anchors or not set(view.anchors) <= set(view.lineage.sources)
+                or view.lineage.internal_only):
+            return ()
+        # Le premier examen d'un bilan a déjà sa propre occasion de choix.
+        ids = dict(view.citations)
+        if any(r.pending and r.id in ids for a in self.aspirations if a.active(now) for r in a.experiences):
+            return ()
+        methods = dict(view.results)
+        work = {w.id: w for w in self.life.work}
+        if any(i not in work if i in methods else i not in view.anchors for i in ids):
+            return ()
+        cited = tuple(work[i] for i in ids if i in methods)
+        for w in cited:
+            if (not 0 < w.aspiration < w.id < view.revision or not w.roots or w.method != methods[w.id]
+                    or not (w.finding or w.observation) or not set(w.anchors) <= set(view.anchors)
+                    or w.lineage.internal_only or not set(w.lineage.sources) <= set(view.lineage.sources)
+                    or not set(w.lineage.requirements) <= set(view.lineage.requirements)
+                    or not set(w.about) <= set(view.about)):
+                return ()
+        return cited
 
     @property
     def trial_ref(self) -> str:

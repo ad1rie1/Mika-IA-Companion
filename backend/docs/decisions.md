@@ -131,9 +131,10 @@
 - 0089 — Ce qui la passionne
 - 0090 — Qui elle devient
 - 0391 — Récit intime et changements d’avis
-- 0446 — Son regard sur son parcours
-- 0447 — Apprendre de ses essais
-- 0448 — Une envie née d’un essai
+- 0446 — Se relire
+- 0447 — Relire ses essais
+- 0448 — Après un essai
+- 0449 — Avec le recul
 - 0093 — Le modèle lit la personne ; ses émotions ont des facettes
 - 0373 — Sa seconde couleur déclarée se dit telle qu'elle l'a déclarée
 - 0375 — Ce qu'une relation a installé de sombre colore encore son matin

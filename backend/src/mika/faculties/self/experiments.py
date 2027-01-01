@@ -225,7 +225,7 @@ def compared(s: SelfState, e, cx) -> SelfState:
                 method = "blocked" if result.status == projects_c.BLOCKED else "project"
                 pieces = (f"closing:{result.closing}",)
             memory = WorkMemory(e.seq, method, pieces, finding, appraisal.observation, appraisal.limitation,
-                                d.anchors, a.lineage, a.about)
+                                d.anchors, a.lineage, a.about, a.id, a.roots, tuple(sorted(updated.known_documents)))
             inner = replace(inner, life=inner.life.add(((e.seq, e.at),), memory))
     return replace(s, inner=replace(inner, aspirations=remaining))
 

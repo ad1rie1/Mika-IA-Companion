@@ -15,6 +15,7 @@ from mika.contracts import self_ as c
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.records import Inner, Life
 from mika.faculties.self.studies import Book
+from mika.faculties.self.work_memory import Result, passage
 from mika.faculties.self.writings import drawing
 from mika.kernel.clock import DAY
 from mika.kernel.events import Content
@@ -110,6 +111,12 @@ def discovery(a: c.AspirationRef, life: Life, review: c.Maturation) -> bool:
         for w in life.work))
 
 
+def can_lend(a: c.AspirationRef | None, review: c.Maturation) -> bool:
+    """Un ancien constat reste utile même si sa version n’a plus la main sur le budget."""
+    return bool(a and a.id == review.aspiration and a.comparison and a.comparison.id == review.assessment
+                and not (a.pending_review or a.attempt or a.inquiry or a.withheld))
+
+
 def can_redirect(a: c.AspirationRef, budget: int, due: int) -> bool:
     return not a.recall_budget and not a.deferred and a.attempts < a.limit(budget) and a.active(due)
 
@@ -184,6 +191,8 @@ def transfers(works: tuple[c.AspirationRef, ...], budget: int,
 
 
 def origin(inspiration: c.Inspiration, reason: str) -> str:
+    if inspiration.perspective:
+        return phrase("self.inner.from_perspective", text=reason)
     if inspiration.discovery:
         return phrase("self.inner.from_discovery", text=reason)
     return phrase("self.inner.connection", text=reason)
@@ -228,7 +237,9 @@ class Workshop:
     aims: dict[int, str] = field(default_factory=dict)
     assessments: dict[int, str] = field(default_factory=dict)
     reviews: dict[int, c.Maturation] = field(default_factory=dict)
-    discoveries: dict[int, tuple[c.Maturation, tuple[str, ...]]] = field(default_factory=dict)
+    discoveries: dict[int, tuple[c.Maturation, tuple[str, ...], int]] = field(default_factory=dict)
+    view_seen: int = 0
+    displayed: dict[int, int] = field(default_factory=dict)  # bilan → fil où le constat a déjà été montré
     readings: dict[tuple[int, str, str], int] = field(default_factory=dict)
     reactions: dict[int, set[int]] = field(default_factory=dict)
     sketches: list[str] = field(default_factory=list)
@@ -295,6 +306,7 @@ class Workshop:
                     continue
             if isinstance(result, c.Comparison) and result.version > 1:
                 self.lines.append(phrase("self.inner.reworked", before=result.version - 1, after=result.version))
+            self.displayed[result.id] = a.id
             if result == a.comparison:
                 evidence = tuple(texts[r] for r in (result.finding, result.appraisal.observation) if r)
             self.lines.extend(bearings(result, lambda r: quoted(neutral(texts[r]))))
@@ -318,6 +330,7 @@ class Workshop:
         """Une question reste reconnaissable sans devenir une tâche à exécuter."""
         last = a.experiences[-1]
         if a.id in self.resting:
+            self.displayed[last.id] = a.id
             if a.paused:
                 self.sketches.extend(texts.values())
                 self.lines.append(phrase("self.inner.resting", id=a.id, text=quoted(neutral(texts[a.ref])),
@@ -354,13 +367,35 @@ class Workshop:
             self.lines.append(phrase("self.inner.further", days=days))
 
         if evidence and not self.full and discovery(a, life, review):
-            self.discoveries[review.assessment] = review, evidence
+            self.discoveries[review.assessment] = review, evidence, 0
             self.lines.append(phrase("self.inner.discover", review=review.assessment))
-            if can_redirect(a, budget, now + DAY):
-                self.lines.append(phrase("self.inner.redirect", aim=a.id, left=a.limit(budget) - a.attempts,
-                                         days=(a.expires_at - now - 1) // DAY))
-            else:
-                self.lines.append(phrase("self.inner.idea_only"))
+            self.funding(a, budget, now)
+
+    def funding(self, a: c.AspirationRef | None, budget: int, now: int) -> None:
+        if a and can_redirect(a, budget, now + DAY):
+            self.lines.append(phrase("self.inner.redirect", aim=a.id, left=a.limit(budget) - a.attempts,
+                                     days=(a.expires_at - now - 1) // DAY))
+        else:
+            self.lines.append(phrase("self.inner.idea_only"))
+
+    def reconsider(self, review: c.Maturation, result: Result, day: str, now: int) -> None:
+        """Le souhait n'entre jamais dans les extraits recevables. Pas de second acquittement du bilan."""
+        self.sketches.extend(t for t in (result.text, result.observation, result.limitation) if t)
+        self.lines.append(phrase("self.inner.dated", day=day, review=result.id))
+        if shown := self.displayed.get(result.id):
+            self.lines.append(phrase("self.inner.already_shown", aim=shown))
+            # Une piste endormie a rendu le constat et sa limite, sans l’impression personnelle.
+            if shown in self.resting and result.text:
+                self.lines.append(phrase("self.autobiography.feeling", text=quoted(neutral(result.text))))
+        else:
+            self.lines.append(passage(result))
+        if self.full:
+            return
+        evidence = tuple(t for t in (result.text, result.observation) if t)
+        self.discoveries[result.id] = review, evidence, self.view_seen
+        self.lines.append(phrase("self.inner.late", review=result.id))
+        parent = self.shown.get(review.aspiration)
+        self.funding(parent if can_lend(parent, review) else None, review.budget, now)
 
     def discover(self, note: Direction, names: list[str], now: int, today: int) -> Work:
         offered = self.discoveries.get(note.decouverte)
@@ -368,8 +403,8 @@ class Workshop:
                 or note.relier or note.ceder or note.parole or note.bilan_projet
                 or note.ebauche.strip() or note.partage.strip()):
             return Work()
-        review, evidence = offered
-        parent = self.shown[review.aspiration]
+        review, evidence, perspective = offered
+        parent = self.shown.get(review.aspiration)
         if not excerpt_in(" ".join(note.extrait.split()), *evidence):
             return Work()
         aim, support = private(note.cap, names), private(note.appui, names)
@@ -377,10 +412,12 @@ class Workshop:
         words = [t for t in (note.cap, note.appui, note.question) if t.strip()]
         if not aim or not support or len({_words(t) for t in words}) != len(words) or any(map(self.copied, words)):
             return Work()
-        if note.question.strip() and (not question or note.delai >= note.jours
+        if note.question.strip() and (not question or note.delai >= note.jours or not parent
+                                      or (perspective and not can_lend(parent, review))
                                       or not can_redirect(parent, review.budget, now + note.delai * DAY)):
             return Work()
-        meta = c.Aspiration(revisits=0, day=today, days=note.jours, sources=(), discovery=review)
+        meta = c.Aspiration(revisits=0, day=today, days=note.jours, sources=(), discovery=review,
+                            perspective=perspective)
         return Work(meta, aim, question=question, delay=note.delai, support=support)
 
     def mature(self, note: Direction, names: list[str], now: int) -> Work:
@@ -574,7 +611,7 @@ class Workshop:
         return Work(meta, aim, sketch, opening, question, note.delai, support)
 
 
-def _retains(a: c.AspirationRef, d: c.InnerNarrated) -> bool:
+def _retains(a: c.AspirationRef | c.SelfView, d: c.InnerNarrated) -> bool:
     return (set(a.lineage.sources) <= set(d.lineage.sources)
             and set(a.lineage.requirements) <= set(d.lineage.requirements)
             and set(a.about) <= set(d.about))
@@ -629,29 +666,47 @@ def _reviewed(a: c.AspirationRef, event: Any) -> c.AspirationRef:
     return a
 
 
-def _discovered(active: tuple[c.AspirationRef, ...], current: tuple[c.AspirationRef, ...], life: Life,
+def _discovered(active: tuple[c.AspirationRef, ...], current: tuple[c.AspirationRef, ...], inner: Inner,
                 event: Any, meta: c.Aspiration, review: c.Maturation) -> tuple[c.AspirationRef, ...]:
     """Une seule écriture pour la naissance et l’éventuel essai pris sur le fil d’origine."""
-    d = event.data
+    d, life = event.data, inner.life
     parent = next((a for a in active if a.id == review.aspiration), None)
-    if (len(active) >= CAPACITY or not parent or maturation(parent, review.budget) != review
-            or not discovery(parent, life, review) or not _retains(parent, d)
-            or review.assessment >= event.seq or review.assessment not in d.comparisons_seen
+    if (len(active) >= CAPACITY or review.assessment >= event.seq
             or not d.aim or not d.aim.ref or not d.support or not d.support.ref or d.aim.ref == d.support.ref
             or d.opening or d.sketch or d.selected_reading):
         return current
+    if meta.perspective:
+        view, cited = life.view, inner.perspective(event.at)
+        if (not view or not (meta.perspective == d.view_seen == view.revision < event.seq)
+                or d.keeper != inner.keeper or not _retains(view, d) or d.keeper not in d.about
+                or not any(w.id == review.assessment and w.aspiration == review.aspiration for w in cited)):
+            return current
+        if d.question and (not parent or not can_lend(parent, review) or not _retains(parent, d)
+                           or not discovery(parent, life, review) or review.assessment not in d.comparisons_seen):
+            return current
+        roots = tuple(dict.fromkeys(i for w in cited for i in w.roots))
+        until = parent.expires_at if parent and d.question else event.at + meta.days * DAY
+        source = c.Inspiration(tuple(dict.fromkeys(w.aspiration for w in cited)), view.anchors, d.support.ref,
+                               until, tuple(sorted({key for w in cited for key in w.documents})),
+                               review.assessment, view.revision, tuple(w.id for w in cited))
+    else:
+        if (not parent or maturation(parent, review.budget) != review
+                or not discovery(parent, life, review) or not _retains(parent, d)
+                or review.assessment not in d.comparisons_seen):
+            return current
+        roots = parent.roots
+        source = c.Inspiration((parent.id,), parent.anchors, d.support.ref, parent.expires_at,
+                               tuple(sorted(parent.known_documents)), discovery=review.assessment)
     due, question = 0, ""
     if d.question:
         due = event.at + d.delay * DAY
-        if (not d.question.ref or d.question.ref in (d.aim.ref, d.support.ref) or d.delay >= meta.days
+        if (not parent or not d.question.ref or d.question.ref in (d.aim.ref, d.support.ref) or d.delay >= meta.days
                 or not can_redirect(parent, review.budget, due)):
             return current
         question = d.question.ref
         current = tuple(replace(a, balance=a.balance - 1) if a.id == parent.id else a for a in current)
-    source = c.Inspiration((parent.id,), parent.anchors, d.support.ref, parent.expires_at,
-                           tuple(sorted(parent.known_documents)), discovery=review.assessment)
     child = c.AspirationRef(id=event.seq, ref=d.aim.ref, sketch="", opening="", at=event.at, aim=meta,
-                            lineage=d.lineage, about=d.about, roots=parent.roots, inspiration=source,
+                            lineage=d.lineage, about=d.about, roots=roots, inspiration=source,
                             question=question, due=due, balance=int(bool(question)), funded_question=question)
     return (child, *current)
 
@@ -718,7 +773,7 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
         return _invested(active, current, d, d.transfer, resting(inner, event.at, d.keeper))
     meta = d.aspiration
     if meta and meta.discovery:
-        return _discovered(active, current, inner.life, event, meta, meta.discovery)
+        return _discovered(active, current, inner, event, meta, meta.discovery)
     if meta and meta.utterance and (meta.utterance != inner.last_offer or d.keeper != inner.keeper
             or meta.revisits or meta.drop or meta.parents or meta.project_review or d.opening
             or not d.support or not d.support.ref or not d.question or not d.question.ref):

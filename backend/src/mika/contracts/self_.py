@@ -265,6 +265,7 @@ class Aspiration(Payload):
     sources: tuple[int, ...] = Field(max_length=6)
     drop: bool = False
     discovery: Maturation | None = None  # bilan qui a inspiré une autre aspiration (ADR 0448)
+    perspective: int = Field(default=0, ge=0)  # regard daté ayant rapproché plusieurs moments
     parents: tuple[int, ...] = ()  # deux versions distinctes, sans les confondre avec une reprise
     project_review: int = Field(default=0, ge=0)
     continuation: int = Field(default=0, ge=0)  # bilan dont la question ouverte a retrouvé une occasion
@@ -272,6 +273,8 @@ class Aspiration(Payload):
 
     @model_validator(mode="after")
     def _grounded(self):
+        if self.perspective and not self.discovery:
+            raise ValueError("un regard ne suffit pas à fonder une découverte")
         if self.discovery:
             if (self.revisits or self.parents or self.drop or self.sources or self.utterance
                     or self.continuation or self.project_review):
@@ -346,6 +349,7 @@ class InnerNarrated(Payload):
     keep_trials: tuple[int, ...] | None = None  # essais antérieurs gardés avec leurs droits (None avant 0415)
     feedback_through: int | None = None  # dernière inscription visible à la préparation du récit
     pending_feedback: tuple[int, ...] = ()  # inscriptions encore à examiner
+    view_seen: int = Field(default=0, ge=0)  # souhait réellement présenté à l’atelier
     comparisons_seen: tuple[int, ...] = ()  # impressions réellement présentées au récit intime
     offered_readings: tuple[tuple[int, int, int, int], ...] = ()  # aspiration, séance, lecture, document
     selected_reading: tuple[int, int] | None = None  # aspiration, lecture
@@ -691,6 +695,7 @@ class SelfView:
 
 
 SELF_VIEW = FactFamily("self.view_for", arg=str, type=object, time_varying=True)
+VIEW_SEEN = FactKey("self.view_seen", type=int)
 LIFE_MOMENTS = FactKey("self.life_moments", type=tuple)
 VIEW_PROVENANCE = "autobiography:"
 
@@ -857,6 +862,8 @@ class Inspiration:
     until: int  # date limite de l'intuition tant qu'aucun autre jour vécu ne l'a nourrie
     documents: tuple[int, ...] = ()  # lectures des fils qui ont inspiré cette piste
     discovery: int = 0  # numéro du bilan si elle a suivi une découverte
+    perspective: int = 0  # relecture qui a rapproché les bilans, même après une reprise
+    results: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
-from mika.faculties.self.autobiography import words
 from mika.faculties.self.experiments import waiting
 from mika.faculties.self.faculty import SelfState
 from mika.faculties.self.inner import keeper_of, personal_sources
 from mika.faculties.self.inspect_timeline import Milestone, timeline, versions
+from mika.faculties.self.work_memory import words
 from mika.kernel.clock import DAY
 from mika.kernel.frame import Frame
 from mika.kernel.inspect import Badge, Block, Column, Fields, InspectContext, Meter, Ref, Table, When, pct_fr
@@ -89,6 +89,8 @@ def _portrait(frame: Frame, ctx: InspectContext, points: list[Milestone], keeper
             pairs.append(("source " + when, methods[method]))
     if wish:
         pairs.append(("souhait", wish))
+        if view.revision == frame.get(c.VIEW_SEEN):
+            pairs.append(("atelier", "Souhait relu avant de choisir"))
     return [Fields(tuple(pairs), title="Son regard sur elle-même")]
 
 
@@ -155,7 +157,7 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
                 continue
             name = "Aspiration reprise" if meta.revisits else "Pistes réunies" if meta.parents else "Nouvelle aspiration"
             if meta.discovery:
-                name = "Aspiration née d’un essai"
+                name = "Aspiration née avec le recul" if meta.perspective else "Aspiration née d’un essai"
             if meta.continuation:
                 name = "Question reprise"
             if meta.project_review:
@@ -167,6 +169,9 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
         origin = "Rapprochement de deux aspirations" if a.inspiration else "Moment partagé"
         if a.inspiration and a.inspiration.discovery:
             origin = f"Découverte personnelle · bilan nº {a.inspiration.discovery}"
+        if a.inspiration and a.inspiration.perspective:
+            ids = ", ".join(map(str, a.inspiration.results))
+            origin = f"Relecture nº {a.inspiration.perspective} · bilans {ids} · appui nº {a.inspiration.discovery}"
         if a.aim.utterance:
             origin = "Initiative transmise"
         if a.aim.continuation:

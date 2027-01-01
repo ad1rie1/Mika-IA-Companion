@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -20,6 +20,7 @@ from mika.faculties.self.narrative import complete, known_names, record_story, s
 from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
 from mika.faculties.self.records import Life
+from mika.faculties.self.work_memory import Result, passage, results, words
 from mika.kernel.events import Content, VoiceProvenance
 from mika.kernel.faculty import CatchUp, Zone, schema_of
 from mika.kernel.frame import Frame
@@ -36,19 +37,6 @@ from mika.vocab.privacy import Sensitivity
 from mika.vocab.words import fold
 
 TOOL = "record_self_view"
-
-
-@dataclass(frozen=True)
-class Result:
-    """Le bilan lui-même fait date. Ses motifs et les pièces de travail ne quittent pas l’atelier."""
-
-    id: int
-    born_at: int
-    sources: tuple[str, ...]
-    method: str
-    text: str
-    observation: str
-    limitation: str
 
 
 type Passage = Known | Result
@@ -106,16 +94,13 @@ def materials(life: Life, person: str, store: Any, frame: Frame) -> list[Passage
     found = {k.id: k for k in recovered_personal(set(life.anchors), (), person, store) if k.text}
     if set(found) != set(life.anchors) or not all(shared_with(w.lineage, person, frame) for w in life.work):
         return []
-    refs = {r for w in life.work for r in (w.finding, w.observation, w.limitation) if r}
-    texts = store.content(sorted(refs)) if refs else {}
-    if not all(texts.get(r) for r in refs):
+    work = results(life.work, dict(life.moments), store)
+    if len(work) != len(life.work):
         return []
-    work = {w.id: w for w in life.work}
     seen: list[Passage] = []
     for i, at in life.moments:
-        if w := work.get(i):
-            seen.append(Result(i, at, w.pieces, w.method, texts.get(w.finding, ""),
-                               texts.get(w.observation, ""), texts.get(w.limitation, "")))
+        if i in work:
+            seen.append(work[i])
         elif found[i].born_at == at:
             seen.append(replace(found[i], text=found[i].text[:800]))
         else:
@@ -126,14 +111,7 @@ def materials(life: Life, person: str, store: Any, frame: Frame) -> list[Passage
 def _passage(k: Passage) -> str:
     if isinstance(k, Known):
         return quoted(neutral(k.text))
-    lines = [phrase(f"self.autobiography.methods.{k.method}")]
-    if k.observation:
-        lines.append(phrase("self.autobiography.observation", text=quoted(neutral(k.observation))))
-    if k.text:
-        lines.append(phrase("self.autobiography.feeling", text=quoted(neutral(k.text))))
-    if k.limitation:
-        lines.append(phrase("self.autobiography.limit", text=quoted(neutral(k.limitation))))
-    return "\n".join(lines)
+    return passage(k)
 
 
 def request(frame: Frame, call_id: str, seen: Sequence[Passage], through: int) -> LLMRequest:
@@ -246,14 +224,6 @@ class LookBack:
             wish=private(view.a_garder if view else None),
             voice=VoiceProvenance(call_id=req.call_id, persona_hash=req.persona.hash, role=req.role, model=response.model)),
             guard=Guard("souvenirs comparés", reads=(c.LIFE_MOMENTS,), predicate=lambda v: keeper_of(v) == person))
-
-
-def words(view: c.SelfView, store: Any) -> tuple[str, str, str, str] | None:
-    refs = (view.past, view.present, view.influence, view.wish)
-    texts = store.content([r for r in refs if r])
-    if all(texts.get(r) for r in refs if r):
-        return texts[view.past], texts[view.present], texts.get(view.influence, ""), texts.get(view.wish, "")
-    return None
 
 
 @SELF.enricher("autobiography", episodes=CONVERSATIONAL, deadline_ms=300,

@@ -381,7 +381,7 @@ def story_text(text: str) -> str:
     return cleaned if cleaned != SILENCE_TOKEN and any(ch.isalnum() for ch in cleaned) else ""
 
 
-async def record_story(ctx: Any, *drafts: Draft[Any], guard: Guard | None = None) -> None:
+async def record_story(ctx: Any, *drafts: Draft[Any], guard: Guard | None = None) -> bool:
     """Une source retirée pendant la rédaction annule le récit et les révisions qui en dépendent."""
     try:
         sources = Guard("sources du récit", reads=(memory_c.WITHDRAWAL_SEQ,))
@@ -389,6 +389,8 @@ async def record_story(ctx: Any, *drafts: Draft[Any], guard: Guard | None = None
     except Superseded as exc:
         if not exc.changed and not guard:
             raise
+        return False
+    return True
 
 
 #: ce qui peut la faire changer assez pour qu'elle se raconte de nouveau

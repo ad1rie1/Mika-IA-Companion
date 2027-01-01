@@ -467,6 +467,21 @@ self:
       even when their account is in the first person.
     imagine: "Thinking back on these moments, what would you like to see exist someday, however small? You can make it your own aspiration, in your words, or leave this question open."
     reason: "What mattered to me at that point — {text}"
+    perspective: |-
+      On {day}, looking back on your life, you wanted to keep this — {text}
+      This was your interpretation. The dated results behind it might now make you question that wish,
+      even if it matches what you thought you liked. What do you see when you consider them together?
+      You can change direction, return to an earlier interest or decide nothing.
+    perspective_choice: |-
+      If a distinct wish emerges, choose one of the results below for decouverte.
+      In extrait, quote a few exact words
+      of its observation or impression. Neither the wish nor a limitation counts as evidence.
+      Write your aim in cap and what draws you or makes you hesitate in appui.
+      Keep souvenirs=[], reprendre=0, bilan_essai=0, ebauche and partage empty.
+    dated: "Review {review} from {day}"
+    already_shown: "See the review of direction {aim} shown above."
+    late: "To draw on this review in hindsight, decouverte={review}."
+    from_perspective: "What drew me when I looked back on my experience, open to reconsideration — {text}"
     discover: |-
       Did something in this trial draw you elsewhere, even if you were to set this question aside?
       If it sparked a distinct wish, you can make room for it with decouverte={review}, souvenirs=[]

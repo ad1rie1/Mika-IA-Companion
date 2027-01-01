@@ -61,6 +61,7 @@ from mika.faculties.self.params import SelfParams, params
 from mika.faculties.self.persona import persona_for
 from mika.faculties.self.records import Inner, Life
 from mika.faculties.self.studies import books_from, opportunities
+from mika.faculties.self.work_memory import results, words
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
 from mika.kernel.clock import HOUR
 from mika.kernel.events import Content, Draft, VoiceProvenance
@@ -112,6 +113,11 @@ def _offer_id(s: SelfState, cx) -> int:
     return s.inner.last_offer
 
 
+@SELF.fact(c.VIEW_SEEN)
+def _view_seen(s: SelfState, cx) -> int:
+    return s.inner.life.consulted
+
+
 @SELF.reducer(c.INNER_NARRATED)
 def _narrated(s: SelfState, e, cx) -> SelfState:
     d = e.data
@@ -136,6 +142,8 @@ def _narrated(s: SelfState, e, cx) -> SelfState:
     resumed = {i for a in current for i in (a.id, *a.previous)}
     sleeping = tuple(replace(a, moment=0) for a in resting(s.inner, e.at, d.keeper) if a.id not in resumed)
     life = s.inner.life if d.keeper == s.inner.keeper else Life()
+    if life.view and d.view_seen == life.view.revision and s.inner.perspective(e.at):
+        life = replace(life, consulted=d.view_seen)
     return replace(s, inner=Inner(
         life=life.add(tuple((i, at) for i, at in d.moments if i in d.sources and 0 < at <= e.at)),
         text_ref=d.text.ref or "", at=e.at, keeper=d.keeper, about=d.about, lineage=d.lineage, sources=d.sources,
@@ -780,6 +788,34 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
         m.workshop.lines.append(phrase("self.inner.full"))
 
 
+def _perspective(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, p: SelfParams) -> None:
+    """Une lecture encore actuelle, dans un récit qui aurait eu lieu de toute façon."""
+    life = inner.life
+    view = life.view
+    if not view or inner.keeper != keeper or not (cited := inner.perspective(frame.now)):
+        return
+    limit = len(m.lineage.sources) + p.narrative_max_souvenirs
+    if not _still_personal(view.anchors, view.lineage, keeper, m, store, frame, limit):
+        return
+    parts = words(view, store)
+    read = results(cited, dict(view.citations), store)
+    if not parts or len(read) != len(cited):
+        return
+    shop = m.workshop
+    shop.view_seen = view.revision
+    shop.sketches.extend(t for t in parts if t)
+    shop.lines.append(phrase("self.inner.perspective", day=frame.local(view.at).date().isoformat(),
+                             text=quoted(neutral(parts[3]))))
+    if not shop.full:
+        shop.lines.append(phrase("self.inner.perspective_choice"))
+    for w in cited:
+        item = read[w.id]
+        review = c.Maturation(aspiration=w.aspiration, assessment=w.id, budget=p.experiment_budget)
+        shop.reconsider(review, item, frame.local(item.born_at).date().isoformat(), frame.now)
+    m.lineage = merged(m.lineage, view.lineage)
+    m.through = tuple(dict.fromkeys((*m.through, *view.about, keeper)))
+
+
 def _motivation(note: Wish | None, m: Matter, frame: Frame, keeper: str,
                 since: int) -> tuple[c.Motivation | None, Content | None]:
     if not note:
@@ -925,6 +961,7 @@ class Confide:
         if not m.shared and not seen and not m.workshop.offers:
             self.retry_at = frame.now + p.narrative_every_us  # rien que le récit de tous ne dise déjà
             return
+        _perspective(state.inner, keeper, m, store, frame, p)
         persona = persona_for(frame, "full")
         prompt = prompt_of(m, frame, previous, question, state.inner.at, prior, reviewed.id if reviewed else 0)
         request = LLMRequest(role="narrative", call_id=f"{ctx.run_id}#0", persona=persona,
@@ -967,7 +1004,6 @@ class Confide:
             # rien d'écrit, ou quelqu'un que la matière ne nommait pas : elle réessaiera demain
             self.retry_at = frame.now + p.narrative_every_us
             return
-        self.retry_at = 0
         voice = VoiceProvenance(call_id=request.call_id, persona_hash=persona.hash, role="narrative",
                                 model=response.model)
         reflection, sources = _reflection(story.recul, m, state.inner, frame, keeper)
@@ -981,6 +1017,7 @@ class Confide:
 
         def current(view):
             return (keeper_of(view) == keeper
+                    and (not m.workshop.view_seen or view.get(c.SELF_VIEW(keeper)) == state.inner.life.view)
                     and (not work.aspiration or not work.aspiration.discovery
                          or view.get(c.EXPERIMENT_BUDGET) == work.aspiration.discovery.budget)
                     and (not m.decisive or view.get(social_c.CHOICE_FOR(keeper)) == m.decisive)
@@ -989,8 +1026,14 @@ class Confide:
                     and all(a in view.get(c.RESTING_FOR(keeper)) for a in m.workshop.resting.values())
                     and all(book.source.available(view) for book in m.workshop.offers))
 
-        await record_story(ctx,
+        reads = (c.LAST_OFFER,)
+        if offers or m.workshop.choices or m.workshop.reviews or m.workshop.unfinished or m.workshop.view_seen:
+            reads += (c.EXPERIMENT_BUDGET,)
+        if m.workshop.view_seen:
+            reads += (c.VIEW_SEEN, c.LIFE_MOMENTS, c.SELF_VIEW(keeper))
+        saved = await record_story(ctx,
             c.INNER_NARRATED.draft(
+                view_seen=m.workshop.view_seen,
                 reflection=reflection, reflection_sources=sources,
                 motivation=motivation, feeling=feeling,
                 aspiration=work.aspiration, aim=work.aim, sketch=work.sketch, opening=work.opening,
@@ -1002,14 +1045,14 @@ class Confide:
                 keep_trials=kept, feedback_through=m.feedback_through, pending_feedback=m.pending_feedback,
                 text=Content.of(text, level=int(Sensitivity.PERSONAL)), voice=voice, keeper=keeper,
                 souvenirs=state.souvenirs,
-                about=(*m.through, keeper) if (reflection or work.aspiration or work.selected or work.transfer
-                                                or work.maturation) else m.through,
+                about=tuple(dict.fromkeys((*m.through, keeper))) if (
+                    reflection or work.aspiration or work.selected or work.transfer or work.maturation) else m.through,
                 lineage=m.lineage, sources=tuple(k.id for k in m.told),
                 moments=tuple((i, k.born_at) for i, k in personal.items() if i in m.firsthand and k.born_at <= frame.now),
                 reviewed=tuple(k.id for k in m.notes), knows=tuple(frame.get(c.KNOWS)),
                 interests=tuple((i.key, i.level) for i in frame.get(c.INTERESTS))),
             *reconsidered(story.revisions, m, frame, keeper, voice),
-            guard=Guard("atelier relu",
-                        reads=(c.LAST_OFFER, c.EXPERIMENT_BUDGET) if (
-                            offers or m.workshop.choices or m.workshop.reviews or m.workshop.unfinished) else (c.LAST_OFFER,),
-                        predicate=current))
+            guard=Guard("atelier relu", reads=reads, predicate=current))
+        # Une décision invalidée en vol garde le délai de reprise déjà armé.
+        if saved:
+            self.retry_at = 0

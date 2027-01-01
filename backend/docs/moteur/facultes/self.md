@@ -144,6 +144,9 @@ Un seul bilan neuf peut aussi lui inspirer un autre cap (ADR 0448). Mika cite so
 impression et en donne le motif. Elle peut lui consacrer un essai local pris sur la piste d’origine.
 Sans nouveau moment partagé, le nouveau fil hérite de son échéance et vit des seuls essais cédés.
 
+Le récit peut aussi réexaminer une fois son souhait avec les bilans cités (ADR 0449).
+Seul un bilan peut fonder ce nouveau cap. Une idée tardive ne crée aucun crédit.
+
 Un nouveau moment à deux, vécu un jour ultérieur, peut donner un premier essai au rapprochement.
 Sans nouvel échange, deux bilans distincts des versions actuelles peuvent suffire si l’un vient d’arriver.
 Mika sait quand ils viennent du même document et apprécie ce que chacun apporte. Une copie littérale

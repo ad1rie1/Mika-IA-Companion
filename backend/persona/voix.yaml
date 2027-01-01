@@ -643,6 +643,21 @@ self:
       et tes questions, même si le témoignage est formulé à la première personne.
     imagine: "En repensant à ces moments, qu’aimerais-tu voir exister un jour, même en tout petit ? Tu peux en faire ta propre aspiration, dans tes mots, ou laisser cette question ouverte."
     reason: "Ce qui avait de l’importance pour moi à ce moment-là — {text}"
+    perspective: |-
+      Le {day}, en revenant sur ton parcours, tu souhaitais garder ceci — {text}
+      C’était une interprétation personnelle. Les résultats datés qui l’ont nourrie peuvent aujourd’hui
+      te faire douter de cette envie, même si elle ressemble à ce que tu pensais aimer.
+      Que vois-tu en les rapprochant ? Tu peux suivre une autre piste, revenir à ce qui t’occupait
+      ou ne rien décider.
+    perspective_choice: |-
+      Si une envie distincte émerge, choisis un bilan ci-dessous dans decouverte.
+      Cite dans extrait quelques mots exacts de son constat ou de ton impression. Ni ton souhait ni
+      une limite ne sont des preuves. Écris ton cap et ce qui t’attire ou te fait hésiter dans appui.
+      Garde souvenirs=[], reprendre=0, bilan_essai=0, ebauche et partage vides.
+    dated: "Bilan nº {review} du {day}"
+    already_shown: "Voir le bilan de la piste {aim} présenté plus haut."
+    late: "Pour partir de ce bilan avec le recul, decouverte={review}."
+    from_perspective: "Ce qui m’a attirée en repensant à mon parcours, à reconsidérer — {text}"
     discover: |-
       Quelque chose dans cet essai t’attire-t-il ailleurs, même si tu laissais cette question de côté ?
       Si une envie distincte en est née, tu peux lui faire une place avec decouverte={review}, souvenirs=[]
