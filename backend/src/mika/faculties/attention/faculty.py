@@ -102,6 +102,10 @@ from mika.vocab.temperament import Temperament, around, shift
 class AttentionParams(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    focus_seconds: Annotated[int, Knob(
+        label="Temps de lecture avant de parler (s)", group="Attention sélective", lo=0, hi=15,
+        help="Quand plusieurs éléments se présentent en privé, un appel court peut les départager. "
+             "Zéro désactive cet appel. Si le temps manque, elle conserve le contexte ordinaire.")] = 6
     half_life_us: Annotated[int, Knob(
         label="Demi-vie d'une pensée", group="Pensées", lo=30 * MINUTE, hi=3 * DAY,
         help="Une pensée perd la moitié de son intensité en ce temps. Plus long : des ruminations qui durent des "

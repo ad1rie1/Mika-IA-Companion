@@ -277,6 +277,7 @@ class BackendSpec(BaseModel):
 
 #: les rôles, en français (voix d'abord)
 ROLE_LABELS = {"reply": "répondre (voix)", "initiative": "prendre la parole (voix)", "step": "travailler (voix)",
+               "focus": "choisir ce qui retient son attention (voix)",
                "murmur": "murmurer (voix)", "journal": "tenir son journal (voix)", "dream": "rêver (voix)",
                "narrative": "se raconter (voix)", "extract": "retenir (mémoire)", "validate": "vérifier",
                "profile": "comprendre les gens", "portrait": "se faire une idée de ses contacts (ce qu'elle lit)",

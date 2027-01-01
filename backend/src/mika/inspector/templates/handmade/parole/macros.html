@@ -28,6 +28,9 @@
 {%- endmacro %}
 
 {% macro sections(prompt) -%}
+{% if prompt.kept and prompt.focus %}
+<p class="person-meta"><span class="now-tag close">Son attention avant de parler</span> {{ prompt.focus }}</p>
+{% endif %}
 <ul class="parole-sections">
   {% for r in prompt.rows %}
   <li class="{{ r.tone }}">

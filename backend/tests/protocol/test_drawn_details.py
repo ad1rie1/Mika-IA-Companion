@@ -64,6 +64,18 @@ def _episode(client, kernel, corr: str, *, tools=(), trace=None) -> None:
     client.portal.call(seed)
 
 
+def test_the_prompt_tab_locates_her_focus_without_copying_the_thought(world):  # noqa: F811
+    client, live, _ = world
+    bootstrap(client)
+    stop(client, live.kernel)
+    _episode(client, live.kernel, "with-focus", trace={
+        "compose": {"included": ["thoughts"], "sizes": [["thoughts", 80]], "chars": 80},
+        "focus": {"status": "selected", "options": 4, "selected": [["thoughts", 2]]},
+        "outcome": "done"})
+    page = drawn(client, "/admin/episode/with-focus?onglet=prompt")
+    assert "Son attention avant de parler" in page and "ligne 2 (sur 4 éléments)" in page
+
+
 def test_the_tools_tab_counts_the_calls_it_shows_from_the_trace_or_else_from_her_speeches(world):  # noqa: F811
     """La pastille d'Outils est le chiffre de la tuile « Outils appelés » : les appels de la trace gardée (pas ceux que
     nomment ses paroles), sinon, sans trace, les outils nommés sur ses paroles ; la sous-ligne dit d'où vient le

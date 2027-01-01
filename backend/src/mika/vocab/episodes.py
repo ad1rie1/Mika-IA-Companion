@@ -192,6 +192,7 @@ class Role(enum.StrEnum):
     INITIATIVE = "initiative"
     STEP = "step"
     MURMUR = "murmur"
+    FOCUS = "focus"
     JOURNAL = "journal"
     DREAM = "dream"
     NARRATIVE = "narrative"
@@ -229,12 +230,13 @@ class Role(enum.StrEnum):
     CORRECT = "correct"
 
 
-VOICE_ROLES = frozenset({Role.REPLY, Role.INITIATIVE, Role.STEP, Role.MURMUR, Role.JOURNAL, Role.DREAM,
+VOICE_ROLES = frozenset({Role.REPLY, Role.INITIATIVE, Role.STEP, Role.MURMUR, Role.FOCUS, Role.JOURNAL, Role.DREAM,
                          Role.NARRATIVE, Role.PROJECT, Role.PRO})
 #: Replis quand un rôle n'a pas de modèle : tout ce qui parle retombe sur la
 #: réponse (le seul rôle qu'une installation neuve configure forcément).
 FALLBACKS = {
     Role.INITIATIVE: Role.REPLY, Role.STEP: Role.REPLY, Role.MURMUR: Role.REPLY, Role.JOURNAL: Role.REPLY,
+    Role.FOCUS: Role.REPLY,
     Role.DREAM: Role.REPLY, Role.NARRATIVE: Role.REPLY, Role.PRO: Role.REPLY, Role.CHARACTER: Role.REPLY,
     # un projet travaille d'abord avec le modèle de ses séances ; l'impersonnel, avec celui de ses projets
     Role.PROJECT: Role.STEP, Role.JOB: Role.PROJECT, Role.REVIEW: Role.JOB,

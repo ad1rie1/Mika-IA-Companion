@@ -11,10 +11,13 @@ from __future__ import annotations
 import enum
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from mika.kernel.frame import Audience, Frame
 from mika.kernel.guards import Guard
+
+if TYPE_CHECKING:
+    from mika.kernel.prompt import ChatPrompt, ComposeTrace, Focus
 
 
 class Phase(enum.StrEnum):
@@ -108,6 +111,8 @@ class EpisodePolicy:
     review: Review | None = None
     #: Garde supplémentaire des seuls fragments qui ont tenu dans le prompt.
     provenance_guard: Callable[[Frame, tuple[str, ...]], Guard | None] | None = None
+    #: Une lecture facultative de ce qui a tenu dans le prompt, sous les mêmes gardes.
+    focus: Callable[[Frame, ChatPrompt, ComposeTrace], Focus | None] | None = None
 
 
 @dataclass(frozen=True, slots=True)

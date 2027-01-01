@@ -90,6 +90,7 @@ from mika.ports.llm import (
     ToolDecl,
 )
 from mika.runtime.boundary import Failed, acall, call, describe
+from mika.runtime.focus import highlight
 from mika.runtime.reply_text import first_paragraphs, is_silence, repeats_last, shield, unshield
 from mika.runtime.second_pass import AuthorOf, DraftPolisher, Polisher, Reannotator, SecondPass
 from mika.runtime.state import RUNTIME, turn_upto, unanswered_at_end
@@ -490,6 +491,21 @@ class EpisodeRunner:
                 gateway = self.gateway
                 self._check_preempted(ep)  # désigné avant d'arriver au modèle : il ne l'appelle pas
                 ep.preemptible = True
+                if policy.focus is not None and ep.mode is None and not composed.trace.unkept:
+                    plan = call(policy.focus, frame, prompt, composed.trace, label="choix du premier plan")
+                    if plan is not None and not isinstance(plan, Failed):
+                        picked = await acall(highlight, gateway, llm_req, prompt, composed.trace, plan,
+                                             composed.room_chars, ep.seen, label="lecture du premier plan")
+                        self._check_preempted(ep)
+                        if picked is not None and not isinstance(picked, Failed):
+                            prompt, trace = picked
+                            report.trace = trace
+                            llm_req = replace(llm_req, messages=tuple(
+                                Message(m["role"], m["content"]) for m in prompt.chat_messages()))
+                            composed = replace(composed, prompt=prompt, request=llm_req, trace=trace)
+                            ep.seen["compose"] = to_plain(composed.trace)
+                ep.seen.update(_request(llm_req))
+                self._record(ep, settled=False)
                 watch = self._watcher(ep, persona.name if persona is not None else "")
                 room = composed.room_chars if policy.max_tool_turns is None else None
                 loop = await acall(
@@ -588,7 +604,7 @@ class EpisodeRunner:
 
     async def _compose(self, ep: _Live, frame: Frame, audience: Audience, message: str) -> _Composed:
         """La composition : enrichissements, sections, persona, outils offerts et prompt, puis la requête du premier
-        appel, notée dans la trace (``_record``) avant que rien ne parte. Sans rôle (``policy.role``), pas de
+        appel, dont le relief peut encore changer avant enregistrement. Sans rôle (``policy.role``), pas de
         requête : la composition est tracée, rien ne part au modèle."""
         mind, req, policy = self.mind, ep.req, ep.policy
         eid, report = ep.id, ep.report
@@ -656,8 +672,6 @@ class EpisodeRunner:
                   "audience_level": audience.level, **_deadline_meta(ep)},
         )
 
-        ep.seen.update(_request(llm_req))
-        self._record(ep, settled=False)
         return _Composed(llm_req, tools, persona, prompt, trace, budget.max_chars)
 
     def _effort(self, req: EpisodeRequest) -> str:

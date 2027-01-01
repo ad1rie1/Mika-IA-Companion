@@ -336,6 +336,19 @@ def readable(body: SectionBody | str | None, audience: Any) -> str | None:
 
 
 @dataclass(frozen=True, slots=True)
+class Focus:
+    """Un choix de lignes déjà rendues. Le modèle ne peut fournir que leurs numéros."""
+
+    system: str
+    question: str
+    options: tuple[tuple[str, int], ...]  # section, ligne (à partir de 1)
+    marker: str
+    #: Si la liste choisie est vide, où indiquer ce choix et en quels termes.
+    alone: tuple[str, str]
+    seconds: int
+
+
+@dataclass(frozen=True, slots=True)
 class ChatPrompt:
     system_stable: str
     system_volatile: str = ""
@@ -348,6 +361,11 @@ class ChatPrompt:
     #: le texte rendu de chaque section de la zone stable et de l'état interne (clé, corps sans son titre), dans
     #: l'ordre du prompt : pour qui le relit après l'appel (la seconde passe), sans le reparser
     bodies: tuple[tuple[str, str], ...] = ()
+    #: Début exact de chaque corps volatil, après coupe. Ne jamais rechercher une ligne par son texte.
+    offsets: tuple[tuple[str, int], ...] = field(default=(), compare=False, repr=False)
+
+    #: Lignes rattachées à un fragment sourcé et entier, hors intertitres et consignes.
+    sourced: tuple[tuple[str, int], ...] = field(default=(), compare=False, repr=False)
 
     def chat_messages(self) -> list[dict[str, str]]:
         msgs: list[dict[str, str]] = []
@@ -627,7 +645,22 @@ class Composer:
         prompt = replace(prompt, system_volatile="\n\n".join(
             self.render_block(b.spec, b.body, b.text) for b in volatile))
 
-        prompt = replace(prompt, bodies=tuple((b.spec.key, b.text) for b in (*stable, *volatile)))
+        offsets = []
+        sourced = []
+        cursor = 0
+        for b in volatile:
+            cursor += len(self.render_block(b.spec, b.body, b.text))
+            offsets.append((b.spec.key, cursor - len(b.text)))
+            cursor += 2  # les deux sauts de ligne entre sections
+            if (b.body.fragments and not b.spec.untrusted and not b.trimmed
+                    and b.text == _fragments(b.spec, b.body.fragments)):
+                line = 1
+                for part in b.body.fragments:
+                    if part.provenance and not part.heading:
+                        sourced.append((b.spec.key, line))
+                    line += 1 + part.text.count("\n")
+        prompt = replace(prompt, bodies=tuple((b.spec.key, b.text) for b in (*stable, *volatile)),
+                         offsets=tuple(offsets), sourced=tuple(sourced))
 
         # Ce qui a été réellement rendu : un bloc d'historique dont tous les tours
         # ont été coupés, une section tombée hors budget, ne comptent pas.

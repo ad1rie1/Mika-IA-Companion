@@ -7,7 +7,7 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
 | Faculté | `faculties/attention/` |
 | Contrat | `contracts/attention.py` |
 | Outil | `attention_thoughts` |
-| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366, 0374, 0384, 0388, 0393, 0401 |
+| Décisions | 0043, 0046, 0053, 0058, 0076, 0086, 0098, 0100, 0150, 0154, 0364, 0365, 0366, 0374, 0384, 0388, 0393, 0401, 0455 |
 
 ## Les règles à ne pas casser
 
@@ -36,6 +36,19 @@ Les signaux remarqués (habituation, dosage), ses pensées, ce qu'elle attend de
   d'abord de ce qu'elle a vécu avec quelqu'un, jamais d'une veille ni d'un message lu au téléphone (ADR 0384). Il dit
   son âge, et la nuit ne le renforce pas (ADR 0364, 0388).
 - **« J'ai menti à X » est une gêne devant X seulement**, sans relance.
+
+## Ce qui retient son attention avant de parler
+
+En privé, entre la composition et la rédaction, `faculties/attention/focus.py` propose une lecture
+quand plusieurs éléments concrets sont disponibles. La voix peut retenir une émotion, une pensée,
+un souvenir ou une situation personnelle, ou rester sur le fil. Le contenu déjà admis reste accessible.
+Les informations sensibles exclues, les rubriques rognées et les souvenirs sans source ne sont pas
+proposés. Un rappel dû, un salon et un fil de travail suivent leur circuit habituel.
+
+Le rôle `focus` utilise le modèle de réponse par défaut. Le réglage **Attention sélective** borne
+la durée de cet appel additionnel. Zéro le désactive. La trace d’épisode, dans l’onglet **Prompt**,
+localise le premier plan dans les lignes affichées. L’absence de choix explicite, une indisponibilité
+et une décision de rester sur le fil se distinguent. Aucun choix ne vaut divulgation ni engagement.
 
 ## Ses pensées et ses attentes
 

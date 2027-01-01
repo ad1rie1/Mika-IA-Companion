@@ -27,6 +27,7 @@ from mika.faculties.agency import brief as initiative_brief
 from mika.faculties.agency.commitments import review as review_initiative
 from mika.faculties.attachments import ATTACHMENTS
 from mika.faculties.attention import ATTENTION
+from mika.faculties.attention.focus import focus
 from mika.faculties.body import BODY
 from mika.faculties.expression import EXPRESSION, polish_draft, pro_style
 from mika.faculties.expression import parse as parse_reply
@@ -309,7 +310,7 @@ READING = (
 def policies() -> dict[str, EpisodePolicy]:
     return {
         Kind.REPLY: EpisodePolicy(kind=Kind.REPLY, role=Role.REPLY, priority=0, lane="conversation",
-                                  guard=_reply_guard, provenance_guard=_feedback_guard, max_tokens=1024, deadline_s=180.0,
+                                  guard=_reply_guard, focus=focus, provenance_guard=_feedback_guard, max_tokens=1024, deadline_s=180.0,
                                   tool_bundles=frozenset({"memory", "identity", "goals", "projects", "email", "rss",
                                                           "camera", "forge", "forge_apps", "self", "attention",
                                                           "social", "shares", "attachments", "imaging", "teams",
@@ -317,7 +318,7 @@ def policies() -> dict[str, EpisodePolicy]:
                                                           "vault", "bastion", "bench", "browser", EXTERNAL}),
                                   core_bundles=REPLY_IN_HAND),
         Kind.INITIATIVE: EpisodePolicy(kind=Kind.INITIATIVE, role=Role.INITIATIVE, priority=1, lane="conversation",
-                                       brief=initiative_brief, guard=initiative_guard, review=review_initiative,
+                                       brief=initiative_brief, guard=initiative_guard, focus=focus, review=review_initiative,
                                        provenance_guard=_initiative_sources,
                                        max_tokens=600, deadline_s=180.0,
                                        tool_bundles=frozenset({"memory", "identity", "rss", "forge_apps", "self",

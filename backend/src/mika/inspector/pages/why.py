@@ -236,11 +236,31 @@ def prompt_blocks(ui: Any, trace: dict[str, Any] | None, sections: Sequence[str]
             for k in compose.get("included") or ()]
     rows += [Row((ui.names.section(k), "—", None, Badge(f"coupée : {why}", "muted"), Text(k, "mono")), tone="muted")
              for k, why in compose.get("dropped") or ()]
-    return [Table((Column("section"), Column("caractères", "num"), Column("part"), Column("état"),
+    return [*focus_blocks(ui, trace), Table((Column("section"), Column("caractères", "num"), Column("part"), Column("état"),
                    Column("clé", detail=True)), tuple(rows),
                   title=f"Les sections de son prompt · {prompt_measure(compose)}",
                   caption="Une section rognée a perdu sa fin faute de place ; une coupée n'a pas été montrée. "
                           "Le détail d'une ligne montre ce que la section disait.")]
+
+
+def focus_summary(ui: Any, trace: Mapping[str, Any] | None) -> str:
+    """Désigner les lignes du prompt sans conserver une deuxième copie de leur texte."""
+    focus = (trace or {}).get("focus")
+    if not focus:
+        return ""
+    status = focus.get("status")
+    if status == "selected":
+        selected = [f"{ui.names.section(k)} · ligne {line}" for k, line in focus.get("selected", ())]
+        return " · ".join(selected) + f" (sur {focus['options']} éléments)"
+    if status == "present":
+        return "Elle est restée sur le fil de la conversation."
+    why = {"timeout": "délai écoulé", "invalid": "choix non valide", "budget": "place insuffisante"}
+    return f"Contexte conservé tel quel ({why.get(status, 'lecture indisponible')})."
+
+
+def focus_blocks(ui: Any, trace: Mapping[str, Any] | None) -> list[Any]:
+    summary = focus_summary(ui, trace)
+    return [Fields((("Son attention avant de parler", summary),))] if summary else []
 
 
 def prompt_measure(compose: Mapping[str, Any]) -> str:
@@ -735,7 +755,7 @@ def prompt_view(ui: Any, trace: Mapping[str, Any] | None, sections: Sequence[str
             for k in compose.get("included") or ()]
     rows += [{"label": ui.names.section(k), "key": k, "share": 0, "chars": "—", "text": "",
               "state": f"coupée : {why}", "tone": "muted"} for k, why in compose.get("dropped") or ()]
-    return {"rows": rows, "kept": True, "chars": num_fr(int(compose.get("chars", 0) or 0)),
+    return {"rows": rows, "kept": True, "focus": focus_summary(ui, trace), "chars": num_fr(int(compose.get("chars", 0) or 0)),
             "turns": int(compose.get("history_turns", 0) or 0), "measure": prompt_measure(compose)}
 
 
