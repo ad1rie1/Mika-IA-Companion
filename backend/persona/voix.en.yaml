@@ -6728,7 +6728,9 @@ location:
       already say, check location_where. Compare only with known places and consider accuracy. A single fix proves
       neither movement nor arrival. If they seem to be travelling, wait. Do not volunteer an address or coordinates.
     stale: >-
-      Their last location is too old or incorrectly dated to place them now. Do not infer departure or arrival.
+      Their last location is too old or incorrectly dated to place them now. The location_where tool cannot
+      request a fresh fix. It reads that same point, useful only for a question about the past. It proves
+      neither departure nor arrival.
   bundle: know where the person talking to you is (what their phone has told you about it)
   tools:
     where:

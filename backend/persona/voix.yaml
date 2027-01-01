@@ -8941,8 +8941,9 @@ location:
       la précision. Un point isolé ne prouve ni mouvement ni arrivée. Si elle semble en route, attends. Ne cite
       pas spontanément son adresse ou ses coordonnées.
     stale: >-
-      La dernière position est trop ancienne ou mal datée pour situer la personne maintenant. N'en déduis aucun
-      départ ni aucune arrivée.
+      La dernière position est trop ancienne ou mal datée pour situer la personne maintenant. L’outil
+      location_where ne déclenche pas de nouvelle mesure. Il relit ce même point, utile seulement pour une
+      question sur le passé. Il ne prouve ni départ ni arrivée.
 
   # Le lot d'outils, tel qu'il est décrit dans la liste des outils qu'elle peut charger.
   bundle: savoir où est la personne qui te parle (ce que son téléphone t'en a dit)

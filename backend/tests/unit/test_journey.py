@@ -80,6 +80,29 @@ def test_an_initiative_can_check_a_recent_position_and_shows_the_look(tmp_path):
     assert any(LYON["label"] in (m.content or "") for m in calls[1].messages if m.role == "tool")
 
 
+def test_the_reply_can_look_back_only_while_a_point_is_shared(tmp_path):
+    async def scenario(kernel, llm, deliveries):
+        port = KernelPort(kernel)
+
+        def in_reply():
+            return offered(kernel, conversation(kernel, kind=Kind.REPLY))
+
+        assert not in_reply()
+        await port.locate("user_2", **LYON)
+        assert not in_reply()
+        await port.locate("user_1", **{**LYON, "age_ms": 4 * 3_600_000})
+        assert in_reply()  # le dernier lieu peut répondre à une question sur le passé
+        assert not offered(kernel, conversation(kernel))
+        await port.unlocate("user_1")
+        assert not in_reply()
+        result = await call(kernel, c.WHERE_TOOL, "user_1")
+        assert result.content == phrase("location.tools.where.unknown") and not result.attach
+        await port.locate("user_1", **LYON)
+        assert in_reply()
+
+    live(tmp_path, scenario)
+
+
 def test_consent_withdrawn_while_writing_prevents_sending(tmp_path):
     async def scenario(kernel, llm, deliveries):
         port = KernelPort(kernel)

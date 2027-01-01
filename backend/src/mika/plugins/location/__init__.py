@@ -228,9 +228,12 @@ def initiative_guard(frame: Frame, target: str | None, audience: Audience | None
 
 
 def _available(audience: Any, kind: str, frame: Frame | None) -> bool:
-    if kind == Kind.REPLY:
-        return True
     target = frame.episode.target if frame and frame.episode else None
+    if kind == Kind.REPLY:
+        # Hors épisode la console décrit les droits. Dans le fil, rien à relire sans point partagé.
+        if frame is None or frame.episode is None:
+            return True
+        return bool(target and offered(audience) and target in audience.persons and frame.get(c.FIX(target)))
     return bool(kind == Kind.INITIATIVE and target and target in audience.persons
                 and _proactive(frame.get(c.FIX(target)), frame.now) and not frame.get(c.JOURNEY(target)))
 
@@ -279,7 +282,7 @@ async def location_where(args: WhereArgs, ctx: Any) -> Any:
     if not target or is_work_target(target) or aud is None or not offered(aud) or target not in aud.persons:
         return ToolResult(ok=False, content=phrase("location.tools.where.not_here"))
     if not _available(aud, ep.kind, frame):
-        return ToolResult(ok=False, content=phrase("location.tools.where.unknown"))
+        return ToolResult(ok=ep.kind == Kind.REPLY, content=phrase("location.tools.where.unknown"))
     fix = last_for(ctx.state, frame, target)
     store = ctx.ports.get("store")
     texts = store.content([r for r in (fix.coords_ref, fix.label_ref) if r]) if fix is not None and store else {}
