@@ -27,7 +27,7 @@ from mika.faculties.self.narrative import complete, known_names, record_story, s
 from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
 from mika.faculties.self.records import Affinity, Life
-from mika.faculties.self.work_memory import Result, passage, results, words
+from mika.faculties.self.work_memory import Result, passage, results, style_pair, words
 from mika.kernel.clock import DAY
 from mika.kernel.events import Content, VoiceProvenance
 from mika.kernel.faculty import CatchUp, Zone, schema_of
@@ -80,12 +80,19 @@ class Inclination(BaseModel):
     nuance: str = Field(min_length=1, max_length=360)
 
 
+class Gesture(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    constat_avant: str = Field(min_length=8, max_length=240)
+    constat_maintenant: str = Field(min_length=8, max_length=240)
+    maniere: str = Field(min_length=1, max_length=300)
+
+
 class StudioReading(Reading):
     affinite: Inclination | None = None
 
-    @field_validator("affinite", mode="wrap")
+    @field_validator("affinite", "geste", mode="wrap", check_fields=False)
     @classmethod
-    def optional_evidence(cls, value: Any, handler: ValidatorFunctionWrapHandler) -> Inclination | None:
+    def optional_evidence(cls, value: Any, handler: ValidatorFunctionWrapHandler) -> Inclination | Gesture | None:
         # Un extrait incomplet dans cette option ne doit pas faire perdre un portrait valide.
         try:
             return handler(value)
@@ -93,10 +100,14 @@ class StudioReading(Reading):
             return None
 
 
+class CreativeReading(StudioReading):
+    geste: Gesture | None = None
+
+
 @SELF.fact(c.AFFINITY_AVAILABLE)
 def _affinity(s: SelfState, cx) -> int:
     note = s.inner.life.affinity
-    return note.revision if note and not note.consulted and not s.inner.masked and not s.inner.stale else 0
+    return note.revision if note and (not note.consulted or note.style) and not s.inner.masked and not s.inner.stale else 0
 
 
 @SELF.fact(c.LIFE_MOMENTS)
@@ -136,7 +147,8 @@ def _looked_back(s: SelfState, e, cx) -> SelfState:
                     and set(work[i].pieces).isdisjoint(work[j].pieces)
                     and dates[j] - dates[i] >= params(cx.params).narrative_lookback_us
                     and all(set(w.lineage.requirements) <= set(d.lineage.requirements) for w in life.work)):
-                note = Affinity(e.seq, e.at, d.affinity.ref, (i, j), life.anchors, d.lineage, d.about)
+                style = d.style.ref if style_pair(work[i], work[j]) and d.style and d.style.ref else ""
+                note = Affinity(e.seq, e.at, d.affinity.ref, (i, j), life.anchors, d.lineage, d.about, style=style)
     life = replace(life, view=view, through=d.through, at=e.at, affinity=note)
     return replace(s, inner=replace(s.inner, life=life))
 
@@ -166,6 +178,13 @@ def _passage(k: Passage) -> str:
     return passage(k)
 
 
+def reading_model(seen: Sequence[Passage], through: int, span: int) -> type[Reading]:
+    eligible = affinity_pairs(seen, through, span)
+    if any(style_pair(a, b) for a, b in eligible.values()):
+        return CreativeReading
+    return StudioReading if eligible else Reading
+
+
 def request(frame: Frame, call_id: str, seen: Sequence[Passage], through: int) -> LLMRequest:
     persona = persona_for(frame, "full")
     lines = [phrase("self.autobiography.passage", number=i, day=frame.local(k.born_at).date().isoformat(),
@@ -174,16 +193,23 @@ def request(frame: Frame, call_id: str, seen: Sequence[Passage], through: int) -
     system = phrase("self.autobiography.system")
     if any(isinstance(k, Result) for k in seen):
         system += "\n\n" + phrase("self.autobiography.work")
-    model = Reading
     span = params(frame.env.params_of("self", frame.root)).narrative_lookback_us
-    if affinity_pairs(seen, through, span):
+    model = reading_model(seen, through, span)
+    if model is not Reading:
         system += "\n\n" + phrase("self.autobiography.affinity", days=f"{span / DAY:g}")
-        model = StudioReading
+    if model is CreativeReading:
+        system += "\n\n" + phrase("self.autobiography.gesture")
+        for i, k in enumerate(seen):
+            if isinstance(k, Result) and k.crafted and k.observation:
+                lines[i] += "\n" + (phrase("self.autobiography.guided") if k.style_seen else phrase("self.autobiography.made"))
+                if k.drawing_change:
+                    lines[i] += "\n" + phrase(f"self.autobiography.change.{k.drawing_change}")
     return LLMRequest(role="narrative", call_id=call_id, persona=persona,
                       system_stable=f"{persona.text}\n\n{system}",
                       messages=(Message("user", "\n".join(lines)),),
                       tools=(ToolDecl(TOOL, phrase("self.autobiography.tool"), schema_of(model)),),
-                      max_tokens=1200 if model is StudioReading else 850, lane="background", priority=3)
+                      max_tokens={Reading: 850, StudioReading: 1200, CreativeReading: 1500}[model],
+                      lane="background", priority=3)
 
 
 def _same_passage(left: Passage, right: Passage) -> bool:
@@ -217,6 +243,21 @@ def support(note: Inclination, seen: Sequence[Passage], through: int, span: int,
             or Workshop(sketches=[left, right]).copied(note.nuance)):
         return ()
     return pair[0].id, pair[1].id
+
+
+def gesture_text(gesture: Gesture, note: Inclination, seen: Sequence[Passage], names: list[str]) -> str:
+    """Préciser une affinité déjà validée avec les constats des deux mêmes essais."""
+    a, b = seen[note.avant.passage - 1], seen[note.maintenant.passage - 1]
+    if not isinstance(a, Result) or not isinstance(b, Result) or not style_pair(a, b):
+        return ""
+    left, right = (" ".join(t.split()) for t in (gesture.constat_avant, gesture.constat_maintenant))
+    text = gesture.maniere.strip()
+    if (fold(left) == fold(right) or not excerpt_in(left, a.observation) or not excerpt_in(right, b.observation)
+            or excerpt_in(left, a.text) or excerpt_in(right, b.text)
+            or not text.endswith((".", "!", "?", "…")) or not _original(text, seen, names)
+            or Workshop(sketches=[left, right, note.nuance, note.avant.extrait, note.maintenant.extrait]).copied(text)):
+        return ""
+    return text
 
 
 def interpret(view: View, seen: Sequence[Passage], through: int, span: int, names: list[str]) -> tuple[tuple[int, int], ...]:
@@ -281,17 +322,20 @@ class LookBack:
         if not complete(response, TOOL) or not response.tool_calls:
             return
         try:
-            model = StudioReading if affinity_pairs(seen, life.through, p.narrative_lookback_us) else Reading
+            model = reading_model(seen, life.through, p.narrative_lookback_us)
             reading = model.model_validate(response.tool_calls[0].args)
             view = reading.parcours
         except ValidationError:
             return
         citations = sources = ()
+        style = ""
         note = reading.affinite if isinstance(reading, StudioReading) else None
         if view or note:
             names = [*known_names(frame), frame.get(identity_c.IDENTITY(person)).name]
         if note:
             sources = support(note, seen, life.through, p.narrative_lookback_us, names)
+            if sources and isinstance(reading, CreativeReading) and reading.geste:
+                style = gesture_text(reading.geste, note, seen, names)
         if view:
             citations = interpret(view, seen, life.through, p.narrative_lookback_us, names)
             if not citations:
@@ -307,7 +351,7 @@ class LookBack:
             past=private(view.avant.regard if view else None), present=private(view.maintenant.regard if view else None),
             influence=private(view.influence.regard if view and view.influence else None),
             wish=private(view.a_garder if view else None),
-            affinity=private(note.nuance if note and sources else None), affinity_sources=sources,
+            affinity=private(note.nuance if note and sources else None), affinity_sources=sources, style=private(style),
             voice=VoiceProvenance(call_id=req.call_id, persona_hash=req.persona.hash, role=req.role, model=response.model)),
             guard=Guard("souvenirs comparés", reads=(c.LIFE_MOMENTS,), predicate=lambda v: keeper_of(v) == person))
 

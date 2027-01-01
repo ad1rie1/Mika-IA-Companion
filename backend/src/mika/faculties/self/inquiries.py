@@ -134,7 +134,7 @@ def inquired(s: SelfState, e, cx) -> SelfState:
         life = s.inner.life.mark_affinity_seen(a, d.affinity_seen, e.seq)
         s = replace(s, inner=replace(s.inner, life=life))
     return _update(s, a, c.Inquiry(e.seq, d.topic, d.expectation.ref, d.voice, e.at + d.days * DAY,
-                                   project_trial=d.project_trial,
+                                   project_trial=d.project_trial, style_seen=s.inner.life.style_at(e.seq),
                                    objective=d.objective.ref if d.objective and d.objective.ref and d.project_trial
                                    and d.objective.level == Sensitivity.NONE else ""))
 

@@ -83,10 +83,17 @@ def _affinity(s: SelfState, frame: Frame, ctx: InspectContext, keeper: str) -> l
     methods, dates = {w.id: w.method for w in life.work}, dict(life.moments)
     first, last = note.sources
     status = "Relue avant un choix" if note.consulted else "À confronter à un prochain choix"
-    return [Fields((("intuition", text), ("relecture", When(note.at)), ("usage", status),
-                    ("avant", _METHODS[methods[first]]), ("début", When(dates[first])),
-                    ("maintenant", _METHODS[methods[last]]), ("fin", When(dates[last]))),
-                   title="Affinité créative")]
+    pairs = [("relecture", When(note.at)), ("usage", status),
+             ("avant", _METHODS[methods[first]]), ("début", When(dates[first])),
+             ("maintenant", _METHODS[methods[last]]), ("fin", When(dates[last]))]
+    if note.style:
+        pairs.append(("geste", text))
+        # Afficher seulement les méthodes des essais validés qui ont reçu cette version.
+        after = [_METHODS[w.method] for w in life.work if w.style_seen == note.revision]
+        if after:
+            pairs.append(("essais", " · ".join(after)))
+        text = ctx.store.content([note.ref]).get(note.ref)
+    return [Fields((("intuition", text), *pairs), title="Affinité créative")]
 
 
 def _portrait(frame: Frame, ctx: InspectContext, points: list[Milestone], keeper: str) -> list[Block]:

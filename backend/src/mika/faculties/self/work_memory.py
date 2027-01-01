@@ -23,6 +23,15 @@ class Result:
     text: str
     observation: str
     limitation: str
+    crafted: bool = False
+    style_seen: int = 0
+    drawing_change: c.DrawingChange = ""
+
+
+def style_pair(left: Result | WorkMemory, right: Result | WorkMemory) -> bool:
+    """Le geste exige deux réalisations et au moins un essai sans suggestion de style."""
+    return bool(left.crafted and right.crafted and left.observation and right.observation
+                and left.observation != right.observation and not (left.style_seen and right.style_seen))
 
 
 def results(work: tuple[WorkMemory, ...], dates: dict[int, int], store: Any) -> dict[int, Result]:
@@ -31,7 +40,9 @@ def results(work: tuple[WorkMemory, ...], dates: dict[int, int], store: Any) -> 
     if not all(texts.get(r) for r in refs):
         return {}
     return {w.id: Result(w.id, dates[w.id], w.pieces, w.method, texts.get(w.finding, ""),
-                         texts.get(w.observation, ""), texts.get(w.limitation, "")) for w in work if w.id in dates}
+                         texts.get(w.observation, ""), texts.get(w.limitation, ""), w.crafted, w.style_seen,
+                         w.drawing_change)
+            for w in work if w.id in dates}
 
 
 def passage(k: Result) -> str:

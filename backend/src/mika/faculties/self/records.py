@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from mika.contracts.self_ import AspirationRef, MotivationRef, SelfView, TrialRef
+from mika.contracts.self_ import AspirationRef, DrawingChange, MotivationRef, SelfView, TrialRef
 from mika.vocab.interests import Exploration
 from mika.vocab.lineage import Lineage
 
@@ -62,6 +62,9 @@ class WorkMemory:
     aspiration: int = 0
     roots: tuple[int, ...] = ()
     documents: tuple[int, ...] = ()
+    crafted: bool = False  # comparaison ou extrait du fichier réellement produit
+    style_seen: int = 0
+    drawing_change: DrawingChange = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,10 +79,13 @@ class Affinity:
     lineage: Lineage
     about: tuple[str, ...]
     consulted: int = 0
+    style: str = ""
+    tried: tuple[int, ...] = ()  # racines déjà exposées à cette manière de faire
 
     def fits(self, a: AspirationRef) -> bool:
         # Ne jamais ajouter une confidence, une personne ou une dépendance à une autre piste.
-        return (not self.consulted and not self.lineage.internal_only
+        fresh = not self.consulted or bool(self.style and a.roots and set(a.roots).isdisjoint(self.tried))
+        return (fresh and not self.lineage.internal_only
                 and set(self.lineage.sources) <= set(a.lineage.sources)
                 and set(self.lineage.requirements) <= set(a.lineage.requirements)
                 and set(self.about) <= set(a.about))
@@ -101,8 +107,13 @@ class Life:
     def mark_affinity_seen(self, a: AspirationRef, revision: int, seq: int) -> Life:
         note = self.affinity
         if note and 0 < revision == note.revision < a.attempt < seq and note.fits(a) and not a.inquiry:
-            return replace(self, affinity=replace(note, consulted=seq))
+            tried = (*note.tried, *a.roots) if note.style else ()
+            return replace(self, affinity=replace(note, consulted=seq, tried=tried))
         return self
+
+    def style_at(self, seq: int) -> int:
+        note = self.affinity
+        return note.revision if note and note.style and note.consulted == seq else 0
 
     @property
     def episodes(self) -> tuple[int, ...]:

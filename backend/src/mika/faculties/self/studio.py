@@ -14,6 +14,7 @@ import struct
 import zlib
 from dataclasses import dataclass, field
 
+from mika.contracts.self_ import DrawingChange
 from mika.ports.llm import Image
 
 WIDTH, HEIGHT = 32, 20
@@ -26,10 +27,17 @@ _FUNCTIONS = {"sin": math.sin, "cos": math.cos, "sqrt": math.sqrt, "abs": abs,
               "round": round, "min": min, "max": max}
 
 
+type Stroke = tuple[str, tuple[int, ...], int]
+
+
 @dataclass(frozen=True)
 class Output:
     text: str
-    visual: bool
+    strokes: tuple[Stroke, ...]
+
+    @property
+    def visual(self) -> bool:
+        return bool(self.strokes)
 
     def image(self) -> Image:
         """Agrandir les pixels exacts soumis à la comparaison, sans service de génération."""
@@ -50,7 +58,7 @@ class _Page:
     variables: dict[str, float] = field(default_factory=lambda: {"pi": math.pi})
     pixels: list[list[int]] = field(default_factory=lambda: [[0] * WIDTH for _ in range(HEIGHT)])
     rows: list[str] = field(default_factory=list)
-    visual: bool = False
+    strokes: list[Stroke] = field(default_factory=list)
     remaining: int = 20_000
 
     def spend(self, count: int = 1) -> None:
@@ -92,7 +100,7 @@ class _Page:
         *args, color = map(round, values)
         if any(abs(v) > 128 for v in args):
             raise ValueError
-        self.visual = True
+        self.strokes.append((name, tuple(args), color))
         match name, args:
             case "dot", [x, y]:
                 self.put(x, y, color)
@@ -141,9 +149,24 @@ def render(source: str) -> Output | None:
         page.run(ast.parse(source).body)
     except (ArithmeticError, KeyError, RecursionError, SyntaxError, TypeError, ValueError):
         return None
-    if page.visual:
+    if page.strokes:
         page.rows.extend(f"y{j:02}|" + "".join(map(str, row)) for j, row in enumerate(page.pixels))
-    return Output("\n".join(page.rows), page.visual) if page.rows else None
+    return Output("\n".join(page.rows), tuple(page.strokes)) if page.rows else None
+
+
+def drawing_change(a: Output, b: Output) -> DrawingChange:
+    """Comparer les arguments réellement tracés, sans deviner le geste d’après les pixels."""
+    if len(a.strokes) != len(b.strokes):
+        return ""
+    geometry = color = False
+    for (name, args, ink), (other, values, tint) in zip(a.strokes, b.strokes, strict=True):
+        if name != other:
+            return ""
+        geometry |= args != values
+        color |= ink != tint
+    if geometry == color:  # changements mêlés ou aucune différence
+        return ""
+    return "geometry" if geometry else "color"
 
 
 def evidence(a: str, b: str, left: str, right: str) -> tuple[tuple[int, int], tuple[int, int]] | None:

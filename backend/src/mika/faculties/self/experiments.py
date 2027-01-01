@@ -218,6 +218,7 @@ def compared(s: SelfState, e, cx) -> SelfState:
         if d.keep:
             left, right = result.writings
             kept = {"a": left, "b": right, "aucune": None}[d.keep]
+    life = inner.life.mark_affinity_seen(a, d.affinity_seen, e.seq)
     if d.drop:
         remaining = tuple(v for v in inner.aspirations if v != a)
     else:
@@ -238,10 +239,14 @@ def compared(s: SelfState, e, cx) -> SelfState:
             else:
                 method = "blocked" if result.status == projects_c.BLOCKED else "project"
                 pieces = (f"closing:{result.closing}",)
+            crafted = (isinstance(d, c.Compared) and all(0 <= start < end for start, end in d.passages)
+                       or isinstance(d, c.ProjectReviewed) and d.status == projects_c.DONE and d.artifact > 0)
+            guided = a.inquiry.style_seen if a.inquiry else life.style_at(e.seq)
             memory = WorkMemory(e.seq, method, pieces, finding, appraisal.observation, appraisal.limitation,
-                                d.anchors, a.lineage, a.about, a.id, a.roots, tuple(sorted(updated.known_documents)))
-            inner = replace(inner, life=inner.life.add(((e.seq, e.at),), memory))
-    life = inner.life.mark_affinity_seen(a, d.affinity_seen, e.seq)
+                                d.anchors, a.lineage, a.about, a.id, a.roots, tuple(sorted(updated.known_documents)),
+                                crafted=crafted, style_seen=guided,
+                                drawing_change=d.drawing_change if method == "drawing" else "")
+            life = life.add(((e.seq, e.at),), memory)
     return replace(s, inner=replace(inner, aspirations=remaining, life=life))
 
 
@@ -397,7 +402,8 @@ async def compare(ctx: Any, lines: list[str], plan: Pair, names: list[str], text
         medium = "drawing" if left.visual else "calculation"
         if original and original.medium != medium:
             return None
-        extra = dict(medium=medium, first_program=None if original else first, second_program=second)
+        extra = dict(medium=medium, first_program=None if original else first, second_program=second,
+                     drawing_change=studio.drawing_change(left, right))
         x, y = left.text, right.text
         if x in texts.values() and y in texts.values():
             return None
@@ -745,8 +751,10 @@ class Experiment:
             options, drafts = writings.menu(a, texts)
             choice = context(options)
             if note and hint:
-                choice.extend((UNTRUSTED_NOTE, phrase("self.experiment.affinity",
-                               day=frame.local(note.at).date().isoformat(), text=quoted(neutral(hint)))))
+                day, text = frame.local(note.at).date().isoformat(), quoted(neutral(hint))
+                suggestion = (phrase("self.experiment.style", day=day, text=text) if note.style
+                              else phrase("self.experiment.affinity", day=day, text=text))
+                choice.extend((UNTRUSTED_NOTE, suggestion))
             made = await choose(ctx, choice, books, topics, drafts)
             if not made or not await valid():
                 return

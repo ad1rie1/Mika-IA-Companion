@@ -188,6 +188,16 @@ self:
       Independently of parcours, do your experiments suggest a way of creating or exploring that draws you in, wears you out or surprises you? Frequency alone says nothing about enjoyment. What casts doubt on your impression? You may enjoy a gesture in one context and leave it aside elsewhere.
       In affinite, choose two reports on distinct pieces at least {days} days apart. For avant and maintenant, give the passage number and a short exact excerpt of at least eight characters from your own feeling. The second report must be new. Observations, limits and memories alone do not suffice.
       In nuance, write one short, complete sentence with final punctuation. Make it tentative and contextual, in the first person without names or quotations. Leave affinite null if evidence is lacking or nothing stands out. Do not prescribe a method.
+    change:
+      geometry: "Workshop record · same drawing operations and colors in the same order. Only coordinates or dimensions changed."
+      color: "Workshop record · same drawing operations at the same positions and dimensions. Only the colors applied changed."
+    made: "Creation reviewed against the work itself, without a style suggestion."
+    guided: "Creation reviewed against the work itself. A style suggestion was present during the choice."
+    gesture: |-
+      Affinite describes what moves you. Geste describes how you work. Compare the observations from the two passages you chose for affinite. What did you change in each creation? If you recognize a common operation, even across different media, describe it in geste. You can offer a hypothesis without knowing whether it will last.
+      Check that both observations actually describe the move. Similar effects can come from different choices. If all the evidence shows is the result and you cannot identify a common way of producing it, keep only the affinity.
+      In geste.constat_avant and geste.constat_maintenant, quote an exact excerpt of each observation, at least eight characters each. Only in geste.maniere, say in your own words what you do and what effect you seek, in one complete first-person sentence without names or quotations.
+      Leave geste null unless you have an affinity, two verified creations and at least one experiment without a style suggestion. If the only similarity lies in the theme, tool or preference, leave geste null too.
     methods:
       writing: "Comparison of two pieces you wrote"
       drawing: "Comparison of two drawings you made on a grid"
@@ -241,6 +251,7 @@ self:
   # ── Son récit intime (ADR 0391) ─────────────────────────────────────────────────────────────────────────────
   experiment:
     affinity: "On {day}, looking back at two experiments, I wondered if this felt like me — {text} This intuition may not matter here. Which approach would help me explore today’s question, even if it changes my mind?"
+    style: "On {day}, looking back at two creations, I thought I recognized this move — {text} Is it useful here? You may carry it to another medium, reverse it or let it go. When making two variants, let their difference test your idea. For a project, only a self-contained, verifiable task may leave this workshop. Keep this note private."
     challenge: |-
       If you suspect an answer, how could you challenge it? Two pieces of writing could be independent
       lines of reasoning on the same question, an example and an objection or two checks by hand.

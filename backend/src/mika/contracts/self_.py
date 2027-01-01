@@ -322,6 +322,7 @@ class LookedBack(Payload):
     wish: Content | None
     affinity: Content | None = None  # hypothèse privée de l’atelier, distincte du portrait
     affinity_sources: tuple[int, ...] = ()
+    style: Content | None = None  # geste observé sur les deux mêmes réalisations
     voice: VoiceProvenance
 
 
@@ -459,6 +460,7 @@ Retention = Literal["", "a", "b", "aucune"]
 
 
 Medium = Literal["writing", "drawing", "calculation"]
+DrawingChange = Literal["", "geometry", "color"]
 
 
 class Compared(ExperimentResult):
@@ -471,6 +473,7 @@ class Compared(ExperimentResult):
     second: Content
     passages: tuple[tuple[int, int], tuple[int, int]]
     medium: Medium = "writing"
+    drawing_change: DrawingChange = ""
     # En cas de calcul ou dessin, les passages désignent les sorties, jamais le code.
     first_program: Content | None = None
     second_program: Content | None = None
@@ -653,7 +656,7 @@ DREAMT = event_type("self.dreamt", OWNER, Dreamt, public=True, content=("text",)
                     authored=True)
 NARRATED = event_type("self.narrated", OWNER, Narrated, public=True, content=("text",), subjects=("about",),
                       authored=True)
-LOOKED_BACK = event_type("self.looked_back", OWNER, LookedBack, content=("past", "present", "influence", "wish", "affinity"),
+LOOKED_BACK = event_type("self.looked_back", OWNER, LookedBack, content=("past", "present", "influence", "wish", "affinity", "style"),
                          subjects=("keeper", "about"), authored=True)
 INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=True,
                             content=("text", "reflection", "trial", "feeling", "aim", "sketch", "opening", "question", "support"),
@@ -882,6 +885,7 @@ class Inquiry:
     project: int = 0
     outcome: ProjectOutcome | None = None
     objective: str = ""
+    style_seen: int = 0  # au choix du projet, jamais pendant la relecture des fichiers
 
     @property
     def ready(self) -> bool:

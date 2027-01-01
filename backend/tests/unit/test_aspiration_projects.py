@@ -224,6 +224,7 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             assert trial.id == reviewed.seq and trial.pieces == (f"closing:{closed.seq}",)
             assert trial.method == ("blocked" if case == "blocked" else "project")
             frame = mind.frame()
+            assert saved.life.work[-1].crafted == (case == "file")
             seen = autobiography.materials(saved.life, who, mind.store, frame)
             reflection = autobiography.request(frame, "bilan", seen, 0).messages[0].content
             assert observation in reflection and ("objectif bloqué" in reflection) == (case == "blocked")

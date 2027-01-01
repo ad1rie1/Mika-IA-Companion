@@ -454,18 +454,20 @@ def test_affinity_without_portrait_shows_dates_and_use_but_no_private_evidence(w
             aspiration=a.id, attempt=attempt, question_ref=a.question, author=VOICE, voice=VOICE, about=a.about,
             anchors=a.anchors, medium="calculation", first_program=Content.of("print(23)"), second_program=Content.of("print(57)"),
             first=Content.of("n00|23"), second=Content.of("n00|57"), passages=((0, 6), (0, 6)),
+            observation=Content.of("Je réduis le nombre de points dans la première variante."),
             finding=Content.of(feeling), assessment=Content.of("Je reprendrai plus tard."),
             question=Content.of("Et si je changeais l’échelle ?"))], "self").seqs
         note = "Quand je varie les dimensions, je me demande si je préfère la retenue."
+        gesture = "Je fais varier la distance entre deux repères pour laisser deviner ce qui les relie."
         revision, = append(client, kernel, [c.LOOKED_BACK.draft(
             keeper="alice", through=two, results=(one, two), about=a.about, citations=(), lineage=a.lineage,
             past=None, present=None, influence=None, wish=None, voice=VOICE,
-            affinity=Content.of(note), affinity_sources=(one, two))], "self").seqs
+            affinity=Content.of(note), affinity_sources=(one, two), style=Content.of(gesture))], "self").seqs
         page = drawn(client, PAGE)
         assert mind.frame().state("self").inner.life.affinity
         assert all(t in page for t in (note, "Affinité créative", "À confronter à un prochain choix"))
         card = page.split('id="ev-affinity-title"', 1)[1].split("</section>", 1)[0]
-        assert all(t in card for t in ("Deux écrits", "Calcul"))
+        assert all(t in card for t in ("Deux écrits", "Calcul", "Sa manière de créer", gesture))
         assert all(t not in card for t in (FINDING, feeling, ORIGINAL, "n00|23", "print(23)"))
         clock.shift(timedelta(days=2))
         a, = mind.frame().state("self").inner.aspirations
@@ -475,4 +477,4 @@ def test_affinity_without_portrait_shows_dates_and_use_but_no_private_evidence(w
                question_ref=a.question, voice=VOICE, about=a.about, affinity_seen=revision)], "self")
         assert "Relue avant un choix" in drawn(client, PAGE)
         append(client, kernel, [mc.RETRACTED.draft(item=ids[0])], "memory")
-        assert note not in drawn(client, PAGE)
+        assert all(t not in drawn(client, PAGE) for t in (note, gesture))

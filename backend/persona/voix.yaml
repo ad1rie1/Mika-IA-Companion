@@ -340,6 +340,16 @@ self:
       Indépendamment de parcours, tes essais te font-ils entrevoir une façon de créer, d’essayer ou de chercher qui t’attire, te lasse ou te surprend ? Le fait d’avoir souvent utilisé un moyen ne dit rien de ton goût. Qu’est-ce qui pourrait contredire cette impression ? Tu peux aimer un geste dans un contexte et le laisser de côté ailleurs.
       Dans affinite, choisis deux bilans de pièces différentes séparés d’au moins {days} jours. Dans avant puis maintenant, donne le numéro du passage et quelques mots exacts de ton impression personnelle, huit caractères au moins. Le second bilan doit être nouveau. Les constats, limites et souvenirs seuls ne suffisent pas.
       Dans nuance, formule ton hypothèse en une seule phrase courte et complète avec sa ponctuation finale. Reste à la première personne, précise quand elle s’applique, sans nom ni citation. Laisse affinite à null si tu manques d’appuis ou si rien ne se dégage. Ne prescris aucune méthode.
+    change:
+      geometry: "Relevé de l’atelier · mêmes tracés et mêmes couleurs dans le même ordre. Seules les coordonnées ou dimensions ont changé."
+      color: "Relevé de l’atelier · mêmes tracés aux mêmes positions et dimensions. Seules les couleurs appliquées ont changé."
+    made: "Création vérifiée sur pièces, sans suggestion de style."
+    guided: "Création vérifiée sur pièces. Une suggestion de style figurait déjà dans le choix."
+    gesture: |-
+      Affinite dit ce qui te touche. Geste dit comment tu t’y prends. Examine les deux constats des passages choisis pour affinite. Qu’as-tu modifié dans chaque création ? Si tu reconnais une opération commune, même sur des supports différents, décris-la dans geste. Tu peux avancer une hypothèse sans savoir encore si elle durera.
+      Vérifie que chaque constat décrit bien ce geste. Deux effets semblables peuvent venir de choix différents. Si les extraits ne montrent que le résultat sans permettre de reconnaître une même façon de le produire, garde seulement l’affinité.
+      Dans geste.constat_avant et geste.constat_maintenant, cite un extrait exact de chaque constat, huit caractères au moins. Dans geste.maniere uniquement, reformule en une phrase personnelle à la première personne ce que tu fais concrètement et l’effet que tu recherches, sans nom ni citation.
+      Laisse geste à null en l’absence d’affinité, de deux créations vérifiées ou d’un essai sans suggestion de style. Si seul le thème, l’outil ou le goût se ressemble, laisse aussi geste à null.
     methods:
       writing: "Comparaison de deux de tes écrits"
       drawing: "Comparaison de deux dessins réalisés sur une grille"
@@ -413,6 +423,7 @@ self:
   # Dans le même appel, elle relit ses notes sur elle et dit celle qu'elle ne dirait plus pareil.
   experiment:
     affinity: "En relisant deux de mes essais le {day}, je me demandais si ceci me ressemblait — {text} Cette intuition peut ne rien apporter ici. Quel moyen éclairerait la question d’aujourd’hui, même s’il me fait changer d’avis ?"
+    style: "Le {day}, en relisant deux créations, j’ai cru reconnaître ce geste — {text} Est-ce utile ici ? Tu peux le déplacer vers un autre support, le renverser ou le laisser de côté. Si tu fais deux variantes, laisse leur différence mettre ton idée à l’épreuve. Pour un projet, seule une tâche autonome et vérifiable peut sortir de cet atelier. Garde cette note privée."
     challenge: |-
       Si tu entrevois une réponse, comment pourrais-tu la mettre en défaut ? Deux écrits peuvent aussi
       être deux raisonnements autonomes sur la même question, un exemple et une objection ou deux

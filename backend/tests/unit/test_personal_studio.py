@@ -100,7 +100,21 @@ async def test_draw_keep_rework_and_tell_without_disclosing_the_program_or_pixel
     b, = final.inner.aspirations
     assert b.comparison.first_program == a.kept.program and b.kept.version == 2
     assert db.texts[b.kept.program] == new and b.attempts == 2
+    assert again.drawing_change == final.inner.life.work[-1].drawing_change == "geometry"
     assert final.inner.life.work[0].pieces[1] == final.inner.life.work[1].pieces[0]
+
+
+def test_only_isolated_changes_to_executed_drawing_commands_are_attributed():
+    fixed = studio.render("for i in range(2): rect(i*5,2,4,4,3)")
+    for body, expected in [
+        ("rect(0,2,4,4,3)\nrect(5,2,4,4,7)", "color"),
+        ("for j in range(2): rect(j*6,2,4,4,3)", "geometry"),
+        ("for j in range(2): rect(j*6,2,4,4,7)", ""),
+        ("for j in range(2): disk(j*5,2,2,3)", ""),
+        ("rect(0,2,4,4,3)", ""),
+        ("for j in range(2): rect(j*5,2,4,4,3)", ""),
+    ]:
+        assert studio.drawing_change(fixed, studio.render(body)) == expected
 
 
 async def test_numeric_comparison_uses_computed_values_without_requiring_vision():

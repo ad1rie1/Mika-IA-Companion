@@ -137,6 +137,7 @@
 - 0449 — Avec le recul
 - 0450 — Pour elle-même
 - 0452 — Affinités créatives
+- 0453 — Style
 - 0093 — Le modèle lit la personne ; ses émotions ont des facettes
 - 0373 — Sa seconde couleur déclarée se dit telle qu'elle l'a déclarée
 - 0375 — Ce qu'une relation a installé de sombre colore encore son matin

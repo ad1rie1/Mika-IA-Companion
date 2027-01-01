@@ -63,7 +63,7 @@ from mika.faculties.self.params import SelfParams, params
 from mika.faculties.self.persona import persona_for
 from mika.faculties.self.records import Encounter, Inner, Life
 from mika.faculties.self.studies import books_from, opportunities
-from mika.faculties.self.work_memory import results, words
+from mika.faculties.self.work_memory import results, style_pair, words
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
 from mika.kernel.clock import HOUR
 from mika.kernel.events import Content, Draft, VoiceProvenance
@@ -696,7 +696,7 @@ def personal_sources(sources: tuple[int, ...], lineage: Lineage, keeper: str, to
 
 
 def affinity_text(inner: Inner, keeper: str, store: Any, frame: Frame) -> str:
-    """Ne restituer que son intuition. Les deux impressions et leurs droits doivent toujours être présents."""
+    """Une seule piste pour le choix. Le geste, si attesté, précise la même intuition."""
     life = inner.life
     note = life.affinity
     if (not note or inner.masked or inner.stale or not keeper or keeper != inner.keeper
@@ -705,9 +705,11 @@ def affinity_text(inner: Inner, keeper: str, store: Any, frame: Frame) -> str:
     cited = tuple(w for w in life.work if w.id in note.sources)
     if len(cited) != 2 or not all(w.finding for w in cited):
         return ""
-    if len(results(cited, dict(life.moments), store)) != 2:
+    read = results(cited, dict(life.moments), store)
+    if len(read) != 2 or note.style and not style_pair(*read.values()):
         return ""
-    return store.content([note.ref]).get(note.ref) or ""
+    texts = store.content([note.ref, note.style] if note.style else [note.ref])
+    return (texts.get(note.style or note.ref) or "") if texts.get(note.ref) else ""
 
 
 def _weigh(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, budget: int) -> None:

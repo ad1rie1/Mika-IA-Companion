@@ -42,6 +42,13 @@
       <div class="ev-impression">
         <h3>Son hypothèse du {{ tab.cell(affinity['relecture']) }}</h3>
         <p>{{ tab.cell(affinity['intuition']) }}</p>
+        {% if 'geste' in affinity %}
+          <h3>Sa manière de créer</h3>
+          <p>{{ tab.cell(affinity['geste']) }}</p>
+          {% if 'essais' in affinity %}
+            <p class="ev-meta">Essais après relecture du geste · {{ tab.cell(affinity['essais']) }}</p>
+          {% endif %}
+        {% endif %}
       </div>
       <div class="ev-meta">
         {{ tab.cell(affinity['avant']) }} {{ tab.cell(affinity['début']) }}

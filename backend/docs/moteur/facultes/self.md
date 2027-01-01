@@ -67,7 +67,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   (`autobiography.py`, ADR 0446, 0447). Un constat ou un ressenti issu d’une comparaison, d’une lecture ou d’un
   objectif de projet peut lui revenir même après la fin de l’aspiration, sans nouvelle conversation.
   Chaque bilan garde ses limites. Deux impressions sur des pièces distinctes peuvent aussi lui suggérer une
-  affinité révisable pour un prochain choix privé de méthode (ADR 0452).
+  affinité. Deux constats sur ces mêmes créations peuvent en préciser le geste (ADR 0452, 0453).
   Sa lecture datée rejoint ses réponses et initiatives privées avec sa propriétaire. Les sources restent révocables.
   Ses centres d’intérêt (`self.interests`) se renouvellent la nuit à partir des pistes examinées par le modèle.
 - Son journal a une version « à raconter », la seule montrée à qui n'en est pas le seul concerné ni ne sait déjà
