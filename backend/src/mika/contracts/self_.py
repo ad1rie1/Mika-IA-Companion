@@ -49,7 +49,7 @@ from mika.kernel.forms import Knob
 from mika.kernel.frame import Audience
 from mika.kernel.language import either
 from mika.vocab import reading
-from mika.vocab.lineage import Lineage, admits, known_to, subjects
+from mika.vocab.lineage import Lineage, Requirement, admits, known_to, requirement, subjects
 from mika.vocab.privacy import Sensitivity
 from mika.vocab.temperament import Temperament
 
@@ -264,6 +264,7 @@ class Aspiration(Payload):
     days: int = Field(ge=1, le=90)
     sources: tuple[int, ...] = Field(max_length=6)
     drop: bool = False
+    encounter: int = Field(default=0, ge=0)  # clôture d'une exploration ou d'un objectif autonome
     discovery: Maturation | None = None  # bilan qui a inspiré une autre aspiration (ADR 0448)
     perspective: int = Field(default=0, ge=0)  # regard daté ayant rapproché plusieurs moments
     parents: tuple[int, ...] = ()  # deux versions distinctes, sans les confondre avec une reprise
@@ -275,7 +276,9 @@ class Aspiration(Payload):
     def _grounded(self):
         if self.perspective and not self.discovery:
             raise ValueError("un regard ne suffit pas à fonder une découverte")
-        if self.discovery:
+        if self.encounter and self.discovery:
+            raise ValueError("un seul bilan peut être à l’origine du fil")
+        if self.discovery or self.encounter:
             if (self.revisits or self.parents or self.drop or self.sources or self.utterance
                     or self.continuation or self.project_review):
                 raise ValueError("une découverte ouvre son propre fil à partir d’un seul bilan")
@@ -320,6 +323,11 @@ class LookedBack(Payload):
     voice: VoiceProvenance
 
 
+def own_circle(keeper: str) -> Requirement:
+    """Réserver son récit au cercle intime sans attribuer le bilan à une parole humaine."""
+    return requirement(None, (keeper,), int(Sensitivity.PERSONAL))
+
+
 class InnerNarrated(Payload):
     """Son récit intime (ADR 0391) : qui elle devient, écrit à partir de tout ce qu'elle a vécu avec la personne qui
     compte le plus pour elle — et, de ce qu'elle a vécu avec d'autres, seulement ce que ça lui a fait. Il ne se redit
@@ -350,6 +358,7 @@ class InnerNarrated(Payload):
     feedback_through: int | None = None  # dernière inscription visible à la préparation du récit
     pending_feedback: tuple[int, ...] = ()  # inscriptions encore à examiner
     view_seen: int = Field(default=0, ge=0)  # souhait réellement présenté à l’atelier
+    encounters_seen: tuple[int, ...] = Field(default=(), max_length=12)
     comparisons_seen: tuple[int, ...] = ()  # impressions réellement présentées au récit intime
     offered_readings: tuple[tuple[int, int, int, int], ...] = ()  # aspiration, séance, lecture, document
     selected_reading: tuple[int, int] | None = None  # aspiration, lecture
@@ -689,9 +698,13 @@ class SelfView:
 
     def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],
                 presumed: Callable[[str], str]) -> bool:
-        return (len(self.citations) >= 2 and bool(self.anchors) and set(self.anchors) <= set(self.lineage.sources)
+        return (len(self.citations) >= 2 and self.grounded(person)
                 and all(i in self.anchors or i in dict(self.results) for i, _ in self.citations)
                 and _private(self.lineage, person, audience, resolve, presumed))
+
+    def grounded(self, person: str) -> bool:
+        return (bool(self.anchors or self.results and own_circle(person) in self.lineage.requirements)
+                and set(self.anchors) <= set(self.lineage.sources))
 
 
 SELF_VIEW = FactFamily("self.view_for", arg=str, type=object, time_varying=True)
@@ -864,6 +877,9 @@ class Inspiration:
     discovery: int = 0  # numéro du bilan si elle a suivi une découverte
     perspective: int = 0  # relecture qui a rapproché les bilans, même après une reprise
     results: tuple[int, ...] = ()
+    encounter: int = 0
+    project: int = 0
+    report: str = ""  # référence à protéger lors de la formulation d’un objectif public
 
 
 @dataclass(frozen=True, slots=True)
@@ -1020,6 +1036,7 @@ class AspirationRef:
                 and _private(self.lineage, person, audience, resolve, presumed))
 
 
+ENCOUNTERS = FactKey("self.encounters", type=tuple)
 EXPERIMENT_BUDGET = FactKey("self.experiment_budget", type=int)
 #: Uniquement les clés des intérêts qu’elle veut creuser, sans raison privée ni identifiant d’aspiration.
 REQUESTED_TOPICS = FactKey("self.requested_topics", type=tuple, time_varying=True)

@@ -25,9 +25,11 @@ from mika.contracts import expression as expression_c
 from mika.contracts import goals as goals_c
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
+from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
 from mika.contracts import social as social_c
 from mika.contracts import transcript as transcript_c
+from mika.faculties.self import encounters
 from mika.faculties.self.aspirations import (
     CAPACITY,
     Direction,
@@ -59,7 +61,7 @@ from mika.faculties.self.narrative import (
 )
 from mika.faculties.self.params import SelfParams, params
 from mika.faculties.self.persona import persona_for
-from mika.faculties.self.records import Inner, Life
+from mika.faculties.self.records import Encounter, Inner, Life
 from mika.faculties.self.studies import books_from, opportunities
 from mika.faculties.self.work_memory import results, words
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
@@ -139,6 +141,8 @@ def _narrated(s: SelfState, e, cx) -> SelfState:
             current = c.MotivationRef(e.seq, d.feeling.ref, e.at, motive, d.lineage, d.about)
             motivations = (current, *motivations)
     current = continued(s, e)
+    if d.encounters_seen:
+        s = replace(s, encounters=tuple(x for x in s.encounters if x.id not in d.encounters_seen))
     resumed = {i for a in current for i in (a.id, *a.previous)}
     sleeping = tuple(replace(a, moment=0) for a in resting(s.inner, e.at, d.keeper) if a.id not in resumed)
     life = s.inner.life if d.keeper == s.inner.keeper else Life()
@@ -392,6 +396,8 @@ def inner_changes(s: SelfState, frame: Frame, p: SelfParams, *, include_readings
                 or any(a.moment for a in resting(o, frame.now, keeper))):
             changes = max(1.0, changes)
         changes += sum(1 for a in o.aspirations if a.active(frame.now) and a.pending_review)
+        if include_readings and any(encounters.available(x, frame) for x in s.encounters):
+            changes = max(1.0, changes)
         # La même lecture peut se présenter à plusieurs pistes. Une seule occasion de choisir.
         if include_readings and any(not a.pending_review and next(opportunities(frame, a, p.experiment_budget), None)
                                     for a in o.aspirations):
@@ -681,7 +687,9 @@ def _still_personal(sources: tuple[int, ...], lineage: Lineage, keeper: str, m: 
 def personal_sources(sources: tuple[int, ...], lineage: Lineage, keeper: str, told: Sequence[Known],
                      store: Any, frame: Frame) -> bool:
     ids = set(sources)
-    if not ids or not ids.issubset(lineage.sources) or not shared_with(lineage, keeper, frame):
+    if not ids and (not keeper or c.own_circle(keeper) not in lineage.requirements):
+        return False
+    if not ids.issubset(lineage.sources) or not shared_with(lineage, keeper, frame):
         return False
     recovered = recovered_personal(ids, told, keeper, store)
     return ids <= {k.id for k in (*told, *recovered) if memory_c.personal_episode(k, keeper)}
@@ -707,6 +715,39 @@ def _weigh(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, budge
             m.reviewed[v.id] = v.motive.need
             m.lineage = merged(m.lineage, v.lineage)
             m.through = tuple(dict.fromkeys((*m.through, *v.about)))
+
+
+def _encounters(s: SelfState, keeper: str, m: Matter, store: Any, frame: Frame) -> tuple[Encounter, ...]:
+    """Une lecture déjà proposée à l’atelier ne lui donne pas en plus une nouvelle piste."""
+    if not s.encounters:
+        return ()
+    shop = m.workshop
+    offered = {book.source.document for book in shop.offers}
+    names = [*known_names(frame), frame.get(identity_c.IDENTITY(keeper)).name]
+    seen = []
+    for x in s.encounters:
+        if not encounters.available(x, frame):
+            continue
+        if any(key in offered for _, key in x.readings):
+            seen.append(x)
+            continue
+        if len(shop.encounters) >= CAPACITY:
+            continue
+        text = neutral(encounters.report(x, store)).strip()
+        if not text or mentions(text, names):
+            continue
+        seen.append(x)
+        shop.encounters[x.id] = text
+        shop.sketches.append(text)
+        day = frame.local(x.at).date().isoformat()
+        shop.lines.append(phrase("self.inner.own_project", id=x.id, day=day, text=quoted(text)) if x.project
+                          else phrase("self.inner.own_reading", id=x.id, day=day, text=quoted(text)))
+    if shop.encounters:
+        if not shop.full:
+            shop.lines.append(phrase("self.inner.encounter"))
+        m.lineage = merged(m.lineage, Lineage(requirements=(c.own_circle(keeper),)))
+        m.through = tuple(dict.fromkeys((*m.through, keeper)))
+    return tuple(seen)
 
 
 def _spoken(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame) -> None:
@@ -912,7 +953,8 @@ def _retained(inner: Inner, keeper: str, frame: Frame, prior: c.TrialRef | None,
 
 
 @SELF.process("self.confide", wake_on=[*STIRRING, memory_c.REINFORCED, c.COMPARED, c.STUDIED,
-                                       c.PROJECT_REVIEWED, goals_c.GOAL_CLOSED, expression_c.HANDED_OVER],
+                                       c.PROJECT_REVIEWED, goals_c.GOAL_CLOSED, projects_c.OBJECTIVE_CLOSED,
+                                       expression_c.HANDED_OVER],
               catch_up=CatchUp.ONCE,
               max_quantum_s=6 * 3600)
 class Confide:
@@ -952,13 +994,14 @@ class Confide:
             if any(f.reaction in decisive for f in m.feedback):
                 m.decisive = decisive
         seen = tuple(m.workshop.seen)
+        reports = _encounters(state, keeper, m, store, frame)
         # Un titre signalé par le parcours mais illisible dans le journal ne justifie pas un appel par jour.
-        if (not seen and not state.inner.stale and not m.workshop.offers
+        if (not seen and not reports and not state.inner.stale and not m.workshop.offers
                 and any(next(opportunities(frame, a, p.experiment_budget), None) for a in state.inner.aspirations)
                 and inner_changes(state, frame, p, include_readings=False) < p.narrative_min_changes):
             self.retry_at = frame.now + p.narrative_every_us
             return
-        if not m.shared and not seen and not m.workshop.offers:
+        if not m.shared and not seen and not reports and not m.workshop.offers:
             self.retry_at = frame.now + p.narrative_every_us  # rien que le récit de tous ne dise déjà
             return
         _perspective(state.inner, keeper, m, store, frame, p)
@@ -1017,6 +1060,7 @@ class Confide:
 
         def current(view):
             return (keeper_of(view) == keeper
+                    and all(x in view.get(c.ENCOUNTERS) and encounters.available(x, view) for x in reports)
                     and (not m.workshop.view_seen or view.get(c.SELF_VIEW(keeper)) == state.inner.life.view)
                     and (not work.aspiration or not work.aspiration.discovery
                          or view.get(c.EXPERIMENT_BUDGET) == work.aspiration.discovery.budget)
@@ -1033,7 +1077,7 @@ class Confide:
             reads += (c.VIEW_SEEN, c.LIFE_MOMENTS, c.SELF_VIEW(keeper))
         saved = await record_story(ctx,
             c.INNER_NARRATED.draft(
-                view_seen=m.workshop.view_seen,
+                view_seen=m.workshop.view_seen, encounters_seen=tuple(x.id for x in reports),
                 reflection=reflection, reflection_sources=sources,
                 motivation=motivation, feeling=feeling,
                 aspiration=work.aspiration, aim=work.aim, sketch=work.sketch, opening=work.opening,

@@ -107,8 +107,9 @@ class NeedsState:
 #: v9 : les services ne comblent plus la solitude et la pause suspend ses deux repères (ADR 0405).
 #: v10 : poids des réalisations et chemin unique des découvertes (ADR 0418).
 #: v11 : la compagnie et les suggestions suivent la transmission (ADR 0425).
+#: v12 : la curiosité commence à évoluer avant le premier échange (ADR 0450).
 NEEDS = Faculty("needs", state=NeedsState, init=lambda p: NeedsState(), params=NeedsParams, derive=derive,
-                state_version=11, retired_params=("occupied_expression", "occupied_curiosity", "occupied_full_us"))
+                state_version=12, retired_params=("occupied_expression", "occupied_curiosity", "occupied_full_us"))
 NEEDS.declare(*c.ALL)
 
 #: Ce qui l'absorbe, sans vide : les séances où elle travaille dans son mode à elle (une exécution impersonnelle
@@ -375,6 +376,10 @@ def _back(s: NeedsState, e, cx) -> NeedsState:
     niveau de son dernier instant vécu (``Boot.last_at``), et l'inactivité qui mène au vide ne compte pas
     l'absence — on revient d'une anesthésie avec un blanc, pas avec trois jours de solitude."""
     p = params(cx.params)
+    # Sa curiosité peut grandir sans conversation préalable. L’ennui et la solitude
+    # attendent toujours un moment vécu, et une reprise ne remet aucun besoin à zéro.
+    if not s.levels and not s.idle_since:
+        return replace(s, levels=s.levels.set(c.CURIOSITY, Level(at=e.at)))
     last = e.data.last_at
     if not p.absence_paused or not last or e.at <= last:
         return s

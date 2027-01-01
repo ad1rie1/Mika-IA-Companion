@@ -163,6 +163,9 @@ def closing(ctx: Any, g: Goal, status: str, *, result: str | None = None, notabl
     return c.GOAL_CLOSED.draft(
         goal=g.id, status=status, kind=g.kind, authority=g.authority, title=title_of(ctx, g),
         worked=worked or bool(g.evidence or g.readings),
+        independent=bool(notes.get("readings") and notes.get("direction") in ("pursue", "settle")
+                         and personal_research(g) and not (g.about or g.address or g.reading_only
+                                                          or g.project_trial or g.became)),
         result=Content.of(result, level=g.sensitivity) if result else None, notable=notable, reason=reason[:300],
         source=g.source, owner=g.owner, about=g.about, sensitivity=g.sensitivity, origin=g.origin,
         **notes)

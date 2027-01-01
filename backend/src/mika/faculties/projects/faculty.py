@@ -95,7 +95,7 @@ from mika.ports.workshop import (
 from mika.vocab import causes
 from mika.vocab.access import PERSON
 from mika.vocab.affect import Appraisal, Emotion
-from mika.vocab.episodes import PROJECT_KINDS, Kind, project_of
+from mika.vocab.episodes import PROJECT_KINDS, Kind, goal_of, project_of
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
 
@@ -3123,18 +3123,39 @@ def _objective_status(s: ProjectsState, cx, key: tuple) -> str:
     return o.status if o is not None else ""
 
 
+def _hers_alone(p: Project, o: Objective) -> bool:
+    """Même frontière pour les essais de l’atelier et ses autres projets personnels."""
+    return (p.authority == c.SELF and p.mode == c.PERSONA and p.status == c.ACTIVE
+            and o.kind == c.ONCE and o.author == "self"
+            and not (p.owner or p.asked_by or p.about or p.read_about or p.reads or p.read_level
+                     or p.instructions or p.address or p.sensitivity or p.remote or o.ticket))
+
+
+def personal_objective(p: Project, o: Objective) -> bool:
+    return not p.local_trial and (goal_of(p.source) or 0) > 0 and _hers_alone(p, o)
+
+
+def _confirmed(o: Objective) -> bool:
+    return bool(o.result_ref and o.reports and o.reports[-1][:2] == (o.closed_at, o.status)
+                and (o.status == c.BLOCKED or o.status == c.DONE and o.evidence))
+
+
+@PROJECTS.fact(c.PERSONAL_RESULT)
+def _personal_result(s: ProjectsState, cx, key: tuple) -> str:
+    p = s.projects.get(key[0]) if len(key) == 3 else None
+    if not p or not (o := objective_at(p, key[1])) or not personal_objective(p, o):
+        return ""
+    return o.result_ref if o.status == c.DONE and o.closed_at == key[2] and _confirmed(o) else ""
+
+
 @PROJECTS.fact(c.TRIAL_RESULT)
 def _trial_result(s: ProjectsState, cx, key: tuple) -> tuple[str, ...]:
     """La clôture reste celle de son propre travail. Une réouverture ou un changement de cadre l’invalide."""
     p = s.projects.get(key[0]) if len(key) == 2 else None
-    if (not p or not p.local_trial or p.authority != c.SELF or p.mode != c.PERSONA or p.status != c.ACTIVE
-            or p.owner or p.asked_by or p.about or p.read_about or p.reads or p.read_level or p.instructions
-            or p.address or p.sensitivity or p.remote or p.bundles != BASE_BUNDLES or len(p.objectives) != 1):
+    if not p or not p.local_trial or p.bundles != BASE_BUNDLES or len(p.objectives) != 1:
         return ()
     o = objective_at(p, key[1])
-    if (not o or o.kind != c.ONCE or o.author != "self" or o.ticket or o.status not in (c.DONE, c.BLOCKED)
-            or not o.result_ref or not o.reports or o.reports[-1][:2] != (o.closed_at, o.status)
-            or (o.status == c.DONE and not o.evidence)):
+    if not o or not _hers_alone(p, o) or not _confirmed(o):
         return ()
     return p.source, o.status, o.result_ref, o.commit
 

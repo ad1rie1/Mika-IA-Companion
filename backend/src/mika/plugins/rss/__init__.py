@@ -184,7 +184,10 @@ def _told(s: RssState, e, cx) -> RssState:
 
 @RSS.fact(c.HEADLINES)
 def _headlines(s: RssState, cx) -> tuple[c.Headline, ...]:
-    out = [c.Headline(k, v.feed, v.pertinence, v.at, v.summary_ref) for k, v in s.noticed.items()]
+    # Les buts et l'atelier ne peuvent compter sur un titre qui ne serait plus présenté au travail.
+    since = cx.now - params(cx.params).fresh_for_us
+    out = [c.Headline(k, v.feed, v.pertinence, v.at, v.summary_ref)
+           for k, v in s.noticed.items() if since <= v.at <= cx.now]
     return tuple(sorted(out, key=lambda h: (-h.at, h.entry)))
 
 
@@ -339,14 +342,14 @@ def _shown(s: RssState, frame: Frame) -> list[tuple[c.Headline, bool]]:
     person = (frame.get(identity_c.PERSON(ep.target))
               if ep is not None and ep.kind == Kind.INITIATIVE and ep.target else None)
 
-    def fresh(h: c.Headline) -> bool:
-        return frame.now - h.at <= p.fresh_for_us and (
-            person is None or person not in s.told.get(h.entry, FrozenDict()))
+    def untold(h: c.Headline) -> bool:
+        return person is None or person not in s.told.get(h.entry, FrozenDict())
 
     private = person is not None and aud is not None and aud.private_ok and not aud.public and not aud.room
-    mine = [h for h in frame.get(c.FOR_PERSON(person)) if fresh(h)] if private else []
+    mine = [h for h in frame.get(c.FOR_PERSON(person))
+            if frame.now - h.at <= p.fresh_for_us and untold(h)] if private else []
     first = {h.entry for h in mine}
-    rest = [h for h in frame.get(c.HEADLINES) if fresh(h) and h.entry not in first]
+    rest = [h for h in frame.get(c.HEADLINES) if untold(h) and h.entry not in first]
     return ([(h, True) for h in mine] + [(h, False) for h in rest])[:3]
 
 

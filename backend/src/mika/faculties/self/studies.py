@@ -79,8 +79,8 @@ def shelf(view: Any, store: Any, aim: c.AspirationRef) -> tuple[Book, ...]:
     return books_from(sources(view), store, aim)
 
 
-def books_from(candidates: Iterator[Source], store: Any, aim: c.AspirationRef) -> tuple[Book, ...]:
-    used = aim.known_documents
+def books_from(candidates: Iterator[Source], store: Any, aim: c.AspirationRef | None = None) -> tuple[Book, ...]:
+    used = aim.known_documents if aim else set()
     choices = {}
     for source in candidates:
         if source.document in used:

@@ -6,9 +6,12 @@ La compagnie, s'exprimer, apprendre ; le vide ressenti quand plus rien ne se pas
 |---|---|
 | Faculté | `faculties/needs/` |
 | Contrat | `contracts/needs.py` |
-| Décisions | 0047, 0094, 0098, 0150, 0160, 0360, 0401, 0418, 0422, 0425 |
+| Décisions | 0047, 0094, 0098, 0150, 0160, 0360, 0401, 0418, 0422, 0425, 0450 |
 
 ## Les règles à ne pas casser
+
+- Seule la curiosité commence à croître dès le premier démarrage. Sa progression, le seuil
+  des buts et les sources disponibles déterminent si une exploration peut s’ouvrir (ADR 0450).
 
 - Une pensée suggérée porte sa date de naissance. Elle peut revenir longtemps après le fait qui l’a
   éveillée. Sa date ne prouve aucun progrès de la recherche (ADR 0422).

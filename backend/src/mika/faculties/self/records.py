@@ -17,6 +17,19 @@ REFLECTED = "reflected"
 
 
 @dataclass(frozen=True, slots=True)
+class Encounter:
+    """Un bilan en attente de relecture, sans texte ni faux numéro de souvenir."""
+
+    id: int
+    at: int
+    result: str
+    goal: int = 0
+    readings: tuple[tuple[int, int], ...] = ()
+    project: int = 0
+    objective: int = 0
+
+
+@dataclass(frozen=True, slots=True)
 class Journal:
     day: str
     text_ref: str
@@ -139,7 +152,7 @@ class Inner:
         view = self.life.view
         if (self.masked or self.stale or not view or not view.wish or view.revision <= self.life.consulted
                 or len(view.citations) not in (2, 3) or not set(view.citations) <= set(self.life.moments)
-                or not view.anchors or not set(view.anchors) <= set(view.lineage.sources)
+                or not view.grounded(self.keeper)
                 or view.lineage.internal_only):
             return ()
         # Le premier examen d'un bilan a déjà sa propre occasion de choix.

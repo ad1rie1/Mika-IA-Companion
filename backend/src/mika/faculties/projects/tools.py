@@ -101,6 +101,7 @@ from mika.faculties.projects.faculty import (
     open_milestones,
     opened,
     params,
+    personal_objective,
     rereads,
     ticket_held,
     written,
@@ -464,6 +465,7 @@ def closing(ctx: Any, p: Project, o: Objective, status: str, result: str, notabl
     level = max(p.sensitivity, p.read_level, held.level if held is not None else 0)
     return c.OBJECTIVE_CLOSED.draft(
         project=p.id, objective=o.id, status=status, mode=p.mode, authority=p.authority,
+        independent=status == c.DONE and personal_objective(p, o),
         trial_commit=(commit or o.commit) if p.local_trial else "",
         title=text_of(ctx, o.text_ref, level, phrase("projects.tools.report.forgotten")),
         result=Content.of(result, level=written_for(p, o)) if result else None, notable=notable if status == c.DONE

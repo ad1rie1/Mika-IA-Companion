@@ -181,6 +181,22 @@ def test_loneliness_counts_from_the_last_time_someone_spoke_to_her():
     assert empty_since(NeedsState(idle_since=NOW - HOUR), True) == NOW - HOUR  # sans repère, le dernier événement
 
 
+def test_curiosity_grows_before_the_first_conversation_without_inventing_loneliness():
+    from mika.faculties.needs import NeedsParams, NeedsState
+    from mika.faculties.needs.faculty import _back, reading
+
+    p = NeedsParams(absence_paused=True)
+    state = _back(NeedsState(), NS(at=NOW, data=NS(last_at=0)), NS(params=p))
+    start = reading(state, NOW, p)
+    later = reading(state, NOW + HOUR, p)
+    assert later.curiosity > start.curiosity
+    assert (later.social, later.expression) == (start.social, start.expression)
+    assert not later.heard_at and not later.idle_since
+    restart = NS(at=NOW + DAY, data=NS(last_at=NOW + HOUR))
+    resumed = _back(state, restart, NS(params=p))
+    assert reading(resumed, restart.at, p) == later
+
+
 def test_six_hours_offline_leave_both_clocks_where_they_were():
     from mika.faculties.needs import NeedsParams, NeedsState, empty_since
     from mika.faculties.needs.faculty import _back

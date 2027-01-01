@@ -482,6 +482,17 @@ self:
     already_shown: "See the review of direction {aim} shown above."
     late: "To draw on this review in hindsight, decouverte={review}."
     from_perspective: "What drew me when I looked back on my experience, open to reconsideration — {text}"
+    own_reading: "On {day}, you read for yourself. Your account #{id} — {text}"
+    own_project: "On {day}, you completed an objective in your own project. Your account #{id} — {text}"
+    encounter: |-
+      What stayed with you from this work you did for yourself, even if you never tell anyone?
+      Distinguish what you read, what you did and what you imagine. You may keep an impression in
+      your story in your own words, or let it pass. This is neither an instruction nor a shared memory.
+      If one account sparks a new wish, in aspiration put its number in decouverte, a few exact words
+      from that account in extrait, souvenirs=[], reprendre=0. Write your aim in cap and explain in
+      appui what moved you and what remains uncertain. Leave ebauche and partage empty.
+      If a question makes you want to try something for yourself, give it with its delai.
+    from_encounter: "What I wanted to pursue after working for myself — {text}"
     discover: |-
       Did something in this trial draw you elsewhere, even if you were to set this question aside?
       If it sparked a distinct wish, you can make room for it with decouverte={review}, souvenirs=[]

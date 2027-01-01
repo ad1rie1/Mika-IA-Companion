@@ -24,6 +24,7 @@ from mika.contracts import identity as identity_c
 from mika.contracts import rss as rss_c
 from mika.contracts import self_ as c
 from mika.contracts import social as social_c
+from mika.faculties.self.encounters import explored
 from mika.faculties.self.faculty import SELF, SelfState, day_of, lived_day_of
 from mika.faculties.self.params import SelfParams, params
 from mika.faculties.self.records import Interest, Lead
@@ -189,6 +190,9 @@ def _explored(s: SelfState, e, cx) -> SelfState:
                 return s
             # Cette observation et ses lectures sont déjà rattachées. La nuit ne les recompte pas.
             used = {str(read) for _, read in d.readings}
+            if d.independent and not any(doc in _documents(i.path) for i in s.interests.values()
+                                         for _, doc in d.readings):
+                s = explored(s, e)
             s = replace(s, interests=s.interests.set(key, advanced),
                         leads=tuple(lead for lead in s.leads if lead.key not in used))
         elif not interest.path and d.reason not in goals_c.MUSINGS and d.result and d.result.ref:

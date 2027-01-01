@@ -191,6 +191,8 @@ def transfers(works: tuple[c.AspirationRef, ...], budget: int,
 
 
 def origin(inspiration: c.Inspiration, reason: str) -> str:
+    if inspiration.encounter:
+        return phrase("self.inner.from_encounter", text=reason)
     if inspiration.perspective:
         return phrase("self.inner.from_perspective", text=reason)
     if inspiration.discovery:
@@ -237,6 +239,7 @@ class Workshop:
     aims: dict[int, str] = field(default_factory=dict)
     assessments: dict[int, str] = field(default_factory=dict)
     reviews: dict[int, c.Maturation] = field(default_factory=dict)
+    encounters: dict[int, str] = field(default_factory=dict)
     discoveries: dict[int, tuple[c.Maturation, tuple[str, ...], int]] = field(default_factory=dict)
     view_seen: int = 0
     displayed: dict[int, int] = field(default_factory=dict)  # bilan → fil où le constat a déjà été montré
@@ -399,12 +402,12 @@ class Workshop:
 
     def discover(self, note: Direction, names: list[str], now: int, today: int) -> Work:
         offered = self.discoveries.get(note.decouverte)
-        if (not offered or note.reprendre or note.bilan_essai or note.souvenirs or note.abandonner
+        own = self.encounters.get(note.decouverte)
+        if (self.full or not (offered or own) or note.reprendre or note.bilan_essai or note.souvenirs or note.abandonner
                 or note.relier or note.ceder or note.parole or note.bilan_projet
                 or note.ebauche.strip() or note.partage.strip()):
             return Work()
-        review, evidence, perspective = offered
-        parent = self.shown.get(review.aspiration)
+        evidence = offered[1] if offered else (own or "",)
         if not excerpt_in(" ".join(note.extrait.split()), *evidence):
             return Work()
         aim, support = private(note.cap, names), private(note.appui, names)
@@ -412,6 +415,13 @@ class Workshop:
         words = [t for t in (note.cap, note.appui, note.question) if t.strip()]
         if not aim or not support or len({_words(t) for t in words}) != len(words) or any(map(self.copied, words)):
             return Work()
+        if not offered:
+            if note.question.strip() and (not question or note.delai >= note.jours):
+                return Work()
+            meta = c.Aspiration(revisits=0, day=today, days=note.jours, sources=(), encounter=note.decouverte)
+            return Work(meta, aim, question=question, delay=note.delai, support=support)
+        review, _, perspective = offered
+        parent = self.shown.get(review.aspiration)
         if note.question.strip() and (not question or note.delai >= note.jours or not parent
                                       or (perspective and not can_lend(parent, review))
                                       or not can_redirect(parent, review.budget, now + note.delai * DAY)):
@@ -772,6 +782,24 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
     if d.transfer:
         return _invested(active, current, d, d.transfer, resting(inner, event.at, d.keeper))
     meta = d.aspiration
+    if meta and meta.encounter:
+        source = next((x for x in state.encounters if x.id == meta.encounter), None)
+        if (not source or not 0 < source.id < event.seq or source.at > event.at
+                or source.id not in d.encounters_seen or not d.keeper or d.keeper not in d.about
+                or c.own_circle(d.keeper) not in d.lineage.requirements or d.lineage.internal_only
+                or len(active) >= CAPACITY or d.selected_reading or d.sketch or d.opening
+                or not d.aim or not d.aim.ref or not d.support or not d.support.ref or d.aim.ref == d.support.ref
+                or d.question and (not d.question.ref or d.question.ref in (d.aim.ref, d.support.ref)
+                                   or d.delay >= meta.days)):
+            return current
+        inspiration = c.Inspiration((), (), d.support.ref, event.at + meta.days * DAY,
+                                    documents=tuple(key for _, key in source.readings),
+                                    encounter=source.id, project=source.project, report=source.result)
+        new = c.AspirationRef(id=event.seq, ref=d.aim.ref, sketch="", opening="", at=event.at, aim=meta,
+                              lineage=d.lineage, about=d.about, roots=(event.seq,), inspiration=inspiration,
+                              question=d.question.ref if d.question else "",
+                              due=event.at + d.delay * DAY if d.question else 0)
+        return (new, *current)
     if meta and meta.discovery:
         return _discovered(active, current, inner, event, meta, meta.discovery)
     if meta and meta.utterance and (meta.utterance != inner.last_offer or d.keeper != inner.keeper

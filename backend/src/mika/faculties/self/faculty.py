@@ -12,7 +12,18 @@ from mika.contracts import body as body_c
 from mika.contracts import self_ as c
 from mika.faculties.self import days
 from mika.faculties.self.params import SelfParams, derive
-from mika.faculties.self.records import Deed, Dream, Effort, Inner, Interest, Journal, Knock, Lead, Mark
+from mika.faculties.self.records import (
+    Deed,
+    Dream,
+    Effort,
+    Encounter,
+    Inner,
+    Interest,
+    Journal,
+    Knock,
+    Lead,
+    Mark,
+)
 from mika.kernel.faculty import Faculty
 from mika.kernel.frame import Frame
 from mika.kernel.state import FrozenDict
@@ -88,6 +99,7 @@ class SelfState:
     #: ses changements d'avis venus d'un retour sur elle-même (parmi ``changes``), et son récit intime (ADR 0391)
     revised: int = 0
     inner: Inner = field(default_factory=Inner)
+    encounters: tuple[Encounter, ...] = ()
 
 
 #: v5 : une rêverie n'est ni une réussite (estime) ni « se lancer » (journal), une réussite ne compte son effort
@@ -138,7 +150,8 @@ class SelfState:
 #: v44 : hypothèses, constats et limites de l’atelier privé (ADR 0442).
 #: v45 : souvenirs datés et regard révisable sur son parcours (ADR 0446).
 #: v46 : repères autobiographiques issus des essais personnels (ADR 0447).
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=46,
+#: v47 : bilans personnels en attente du récit (ADR 0450).
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=47,
                retired_params=("achieved_knock",))
 SELF.declare(c.LOOKED_BACK, c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.COMPARED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN, c.EXPERIMENT_STARTED, c.INQUIRED,

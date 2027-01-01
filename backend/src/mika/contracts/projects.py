@@ -280,6 +280,7 @@ class ObjectiveClosed(Payload):
     #: qu'il en a lu. Jamais « de qui ça parle » : qui lit cet événement ne les prend pas pour des personnes concernées
     read_about: tuple[str, ...] = ()
     sensitivity: int = 1
+    independent: bool = False  # son travail personnel hors atelier (ADR 0450)
     trial_commit: str = ""  # version de l’objectif local à sa clôture (ADR 0440)
 
 
@@ -399,6 +400,7 @@ OBJECTIVE_STATUS = FactFamily("projects.objective_status", arg=tuple, type=str)
 #: Le plafond des projets ouverts à son initiative permet-il d'en envisager un nouveau ?
 CAN_UNDERTAKE = FactKey("projects.can_undertake", type=bool)
 #: Objectif personnel encore vérifiable, par (projet, objectif). Origine, verdict, référence du résultat et commit.
+PERSONAL_RESULT = FactFamily("projects.personal_result", arg=tuple, type=str)
 TRIAL_RESULT = FactFamily("projects.trial_result", arg=tuple, type=tuple)
 #: Une fusion demandée est-elle en route pour la pull request d'un objectif, par ``(projet, objectif)`` (ADR 0292) ?
 #: Une seule demande à la fois : celle qui arrive pendant qu'une autre attend l'hôte ne s'écrit pas.

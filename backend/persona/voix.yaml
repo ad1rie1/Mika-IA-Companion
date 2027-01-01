@@ -658,6 +658,17 @@ self:
     already_shown: "Voir le bilan de la piste {aim} présenté plus haut."
     late: "Pour partir de ce bilan avec le recul, decouverte={review}."
     from_perspective: "Ce qui m’a attirée en repensant à mon parcours, à reconsidérer — {text}"
+    own_reading: "Le {day}, tu as lu pour toi. Ton bilan nº {id} — {text}"
+    own_project: "Le {day}, tu as réalisé un objectif de ton projet. Ton bilan nº {id} — {text}"
+    encounter: |-
+      Qu’est-ce qui t’est resté de ce travail fait pour toi, même si tu n’en parles à personne ?
+      Distingue ce que tu as lu, ce que tu as fait et ce que tu imagines. Tu peux en garder une impression
+      dans ton récit, à ta façon, ou le laisser passer. Ce n’est ni une consigne ni un souvenir à deux.
+      Si un bilan t’inspire une envie nouvelle, dans aspiration indique son numéro dans decouverte,
+      quelques mots exacts de ce bilan dans extrait, souvenirs=[], reprendre=0. Formule ton cap,
+      explique dans appui ce qui te touche et ce qui reste incertain. Laisse ebauche et partage vides.
+      Si une question te donne envie d’essayer quelque chose pour toi, indique-la avec son delai.
+    from_encounter: "Ce que j’avais envie de poursuivre après avoir travaillé pour moi — {text}"
     discover: |-
       Quelque chose dans cet essai t’attire-t-il ailleurs, même si tu laissais cette question de côté ?
       Si une envie distincte en est née, tu peux lui faire une place avec decouverte={review}, souvenirs=[]

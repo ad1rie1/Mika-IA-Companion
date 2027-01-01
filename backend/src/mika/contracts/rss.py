@@ -65,8 +65,8 @@ class Headline:
     summary_ref: str
 
 
-#: Les titres remarqués, les plus récents d'abord.
-HEADLINES = FactKey("rss.headlines", type=tuple)
+#: Les titres remarqués encore sous ses yeux, les plus récents d'abord.
+HEADLINES = FactKey("rss.headlines", type=tuple, time_varying=True)
 #: ``FOR_PERSON(personne)`` : les titres qui lui ont fait penser à cette personne (``Headline``), les plus récents
 #: d'abord — leur résumé est la copie gardée pour elle.
 FOR_PERSON = FactFamily("rss.for_person", arg=str, type=tuple)

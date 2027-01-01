@@ -123,14 +123,14 @@ suspend la préférence précédente sans prolonger sa durée (ADR 0421).
 
 ## Ses aspirations (ADR 0417)
 
-Dans `faculties/self/aspirations.py`, un moment à deux ou une initiative privée remise et reliée à un
-souvenir peut inspirer une aspiration libre (ADR 0438). Une reprise demande une version relue et une
-expérience d’un jour local ultérieur. Après expiration, une pause ou une question issue d’un bilan
+Dans `aspirations.py`, une aspiration peut naître d’un moment partagé, d’une initiative privée remise
+et reliée à un souvenir (ADR 0438), ou de son propre travail vérifié par `encounters.py` (ADR 0450).
+Une reprise demande une version relue et un vécu d’un jour local ultérieur. Après expiration, une pause ou une question issue d’un bilan
 reste reconnaissable un horizon de plus, sans relance ni partage (ADR 0441). Un abandon termine le fil.
 Le récit hérite des personnes et des restrictions des travaux relus. Au-delà du budget de sources,
 il les laisse de côté. Le retrait d’une source atteint toutes les reprises qui en dépendent.
 
-Le fait `self.aspirations_for` livre les références actives du même cercle. L’envie de confier quelque chose
+`self.aspirations_for` donne les références actives du même cercle. L’envie de confier quelque chose
 se rédige à part. Le composeur ne va chercher que ces quelques mots, jamais l’ébauche. Un retour relié à
 la version montrée ou à une version récente du même fil peut éclairer sa prochaine réflexion. À lui seul,
 ce retour permet un abandon explicite. Le filtre de copie intégrale protège l’ébauche contre une reprise
@@ -189,8 +189,8 @@ constat sur les pièces citées et les limites de sa démarche. Si elle diffère
 une intuition et ce qui la retient. Le récit et le prochain essai retrouvent ces nuances avec les
 questions, méthodes et bilans récents. Aucune conclusion n’est certifiée (ADR 0430, 0442).
 
-Les bilans et impressions peuvent alimenter le récit intime sans attendre de nouveau message. Plusieurs
-essais peuvent avoir eu lieu entre deux récits. Seuls ceux présentés comptent comme relus.
+Plusieurs essais peuvent nourrir un récit intime sans nouvelle conversation. Seuls les bilans
+présentés comptent comme relus.
 Même après expiration du fil, reprendre un récit antérieur conserve ses restrictions
 et ses personnes. Si ses sources supplémentaires dépassent le budget d’une relecture, son texte reste
 de côté. Les variantes restent hors de ce récit. Ni le portrait commun ni les goûts publiés ne sont modifiés par l’atelier.

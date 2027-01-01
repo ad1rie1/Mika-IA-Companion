@@ -16,6 +16,7 @@ Carte des modules (l'ordre de ses sections dans le prompt est celui de la compos
 - ``autobiography`` : son regard daté sur plusieurs époques de sa vie (ADR 0446) ;
 - ``company`` : devant qui ce qu'elle a écrit pour elle peut lui revenir (son journal, son récit intime) ;
 - ``aspirations`` : ses directions personnelles et le travail privé qui les fait avancer (ADR 0417) ;
+- ``encounters`` : les lectures et projets personnels qui peuvent nourrir son récit (ADR 0450) ;
 - ``experiments``, ``studies`` et ``inquiries`` : essais écrits, relectures et recherches (ADR 0426, 0428, 0429) ;
 - ``motivations`` : ce que le vécu change à ses envies de compagnie et d'expression (ADR 0416) ;
 - ``character`` : son caractère, écrit par le modèle d'après sa matrice et à côté de son portrait — un bloc de sa
@@ -41,6 +42,7 @@ from mika.faculties.self import aspirations as _aspirations  # noqa: F401
 from mika.faculties.self import inner as _inner  # noqa: F401
 from mika.faculties.self import autobiography as _autobiography  # noqa: F401
 from mika.faculties.self import inquiries as _inquiries  # noqa: F401
+from mika.faculties.self import encounters as _encounters  # noqa: F401
 from mika.faculties.self import experiments as _experiments  # noqa: F401
 from mika.faculties.self import motivations as _motivations  # noqa: F401
 from mika.faculties.self import character as _character  # noqa: F401

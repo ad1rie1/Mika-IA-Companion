@@ -159,6 +159,8 @@ def compared(s: SelfState, e, cx) -> SelfState:
         return s
     appraisal = c.Appraisal(d.hypothesis.ref if d.hypothesis else "", d.observation.ref if d.observation else "",
                             d.limitation.ref if d.limitation else "")
+    own = (not a.anchors and a.inspiration and (a.inspiration.encounter or a.inspiration.discovery)
+           and c.own_circle(inner.keeper) in a.lineage.requirements)
     documents, kept = a.documents, a.kept
     if isinstance(d, c.ProjectReviewed):
         q = a.inquiry
@@ -166,7 +168,7 @@ def compared(s: SelfState, e, cx) -> SelfState:
                 or e.at >= q.until or d.author != q.voice or d.inquiry != q.id or d.goal != q.goal
                 or d.project != q.project or d.objective != q.outcome.objective or d.closing != q.outcome.closing
                 or d.status != q.outcome.status or not (a.id < q.id < d.goal < d.project < d.closing < d.attempt)
-                or d.artifact > d.files_seen or (d.files_seen and not (q.outcome.commit and d.memories_seen))
+                or d.artifact > d.files_seen or (d.files_seen and not (q.outcome.commit and (d.memories_seen or own)))
                 or (d.memories_seen and d.memories_seen != project_review.anchors(a))
                 or not 0 <= d.passage[0] <= d.passage[1] - MIN_QUOTE <= EXCERPT - MIN_QUOTE):
             return s
@@ -215,7 +217,7 @@ def compared(s: SelfState, e, cx) -> SelfState:
         remaining = tuple(updated if v == a else v for v in inner.aspirations)
         # Après validation de la version et des pièces seulement. L’acquittement du récit
         # et la rotation des derniers essais ne changent pas la date de cette expérience.
-        if (d.anchors and d.anchors == a.anchors and set(d.anchors) <= set(a.lineage.sources)
+        if ((d.anchors or own) and d.anchors == a.anchors and set(d.anchors) <= set(a.lineage.sources)
                 and assessment and (finding or appraisal.observation) and d.attempt < e.seq):
             if isinstance(result, c.Comparison):
                 method, pieces = "writing", (result.first, result.second)
@@ -499,6 +501,21 @@ def proposal(text: str, names: list[str], sources: list[str], drafts: list[str])
     return Content.of(candidate.text, level=0)
 
 
+def protected_texts(a: c.AspirationRef, keeper: str, store: Any) -> list[str]:
+    """Les mots à protéger lors d’un passage de l’atelier privé vers un projet."""
+    ids = set(a.lineage.sources)
+    sources = recovered_personal(ids, (), keeper, store)
+    if len(sources) != len(ids):
+        return []
+    texts = [k.text for k in sources]
+    if a.inspiration and a.inspiration.encounter:
+        ref = a.inspiration.report
+        if not ref or not (report := store.content([ref]).get(ref)):
+            return []
+        texts.append(report)
+    return texts
+
+
 async def request_inquiry(ctx: Any, a: c.AspirationRef, topics: tuple[inquiries.Topic, ...], plan: InquiryChoice,
                           author: VoiceProvenance, names: list[str], current: Callable[[Any], bool],
                           rejected: dict[int, tuple[int, ...]]) -> bool:
@@ -514,12 +531,10 @@ async def request_inquiry(ctx: Any, a: c.AspirationRef, topics: tuple[inquiries.
     objective = None
     if isinstance(plan, ProjectChoice) and plan.objectif.strip():
         store = ctx.ports["store"]
-        ids = set(a.lineage.sources)
-        sources = recovered_personal(ids, (), keeper_of(ctx.frame), store)
         texts = store.content(a.private_refs())
-        if not trial or len(sources) != len(ids) or not all(texts.get(r) for r in a.private_refs()):
+        personal = protected_texts(a, keeper_of(ctx.frame), store)
+        if not trial or not personal or not all(texts.get(r) for r in a.private_refs()):
             return False
-        personal = [k.text for k in sources]
         objective = proposal(plan.objectif, names, personal, [*texts.values(), plan.attente])
         if not objective:
             draft = c.OBJECTIVE_WITHHELD.draft(aspiration=a.id, question_ref=a.question, attempt=a.attempt)
@@ -593,7 +608,7 @@ class Experiment:
         self.retry[a.id] = frame.now + DAY
         keeper = state.inner.keeper
         memories = testimony(a, keeper, store, frame)
-        if not memories:
+        if memories is None:
             return
         resume = waiting(a, frame)
         refs = a.private_refs()
@@ -669,10 +684,8 @@ class Experiment:
                     lines.append(phrase("self.experiment.withheld"))
                 lines.append(phrase("self.experiment.retry"))
                 if blocked and topics and topics[0].local:
-                    ids = set(a.lineage.sources)
-                    sources = recovered_personal(ids, (), keeper, store)
-                    if len(sources) == len(ids):
-                        terms = vocabulary([k.text for k in sources])
+                    if personal := protected_texts(a, keeper, store):
+                        terms = vocabulary(personal)
                         avoid = [terms[i] for i in blocked if i < len(terms) and private(terms[i], names)]
                         if avoid:
                             lines.extend((UNTRUSTED_NOTE, phrase("self.experiment.avoid",

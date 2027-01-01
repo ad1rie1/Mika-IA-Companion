@@ -217,6 +217,7 @@ class GoalClosed(Payload):
     sensitivity: int = 1
     #: d'où il venait (``FROM_*``) ; vide dans un journal d'avant (``reflective`` lit alors la source)
     origin: str = ""
+    independent: bool = False  # lecture personnelle hors essai et hors commande (ADR 0450)
     #: Seulement à l'issue d'une exploration personnelle prouvée (ADR 0406).
     direction: str = ""
     previous_goal: int = 0
