@@ -22,6 +22,7 @@ from mika.faculties.self.inner import keeper_of, personal_sources, recovered_per
 from mika.faculties.self.narrative import known_names
 from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
+from mika.faculties.self.records import WorkMemory
 from mika.faculties.self.studies import EXCERPT, Book, Source, books_from, shelf
 from mika.kernel.clock import DAY, HOUR
 from mika.kernel.events import Content, VoiceProvenance
@@ -212,6 +213,20 @@ def compared(s: SelfState, e, cx) -> SelfState:
         updated = replace(a, experiences=recent, documents=documents, kept=kept, attempt=0, inquiry=None, deferral=None,
                           question=question or "", due=due if question else 0)
         remaining = tuple(updated if v == a else v for v in inner.aspirations)
+        # Après validation de la version et des pièces seulement. L’acquittement du récit
+        # et la rotation des derniers essais ne changent pas la date de cette expérience.
+        if (d.anchors and d.anchors == a.anchors and set(d.anchors) <= set(a.lineage.sources)
+                and assessment and (finding or appraisal.observation) and d.attempt < e.seq):
+            if isinstance(result, c.Comparison):
+                method, pieces = "writing", (result.first, result.second)
+            elif isinstance(result, c.Study):
+                method, pieces = "reading", (f"document:{result.document}",)
+            else:
+                method = "blocked" if result.status == projects_c.BLOCKED else "project"
+                pieces = (f"closing:{result.closing}",)
+            memory = WorkMemory(e.seq, method, pieces, finding, appraisal.observation, appraisal.limitation,
+                                d.anchors, a.lineage, a.about)
+            inner = replace(inner, life=inner.life.add(((e.seq, e.at),), memory))
     return replace(s, inner=replace(inner, aspirations=remaining))
 
 
@@ -737,7 +752,7 @@ class Experiment:
                 or (review.suite.strip() and (review.abandonner or not question))):
             return
         detail = reflections(review, names, [*texts.values(), review.impression, review.bilan, review.suite])
-        draft = result.draft(aspiration=a.id, question_ref=a.test_question, attempt=a.attempt,
+        draft = result.draft(aspiration=a.id, question_ref=a.test_question, attempt=a.attempt, anchors=a.anchors,
                              author=author, voice=voice, finding=finding, assessment=assessment, question=question,
                              delay=review.delai, drop=review.abandonner, about=a.about, **detail, **evidence)
         try:

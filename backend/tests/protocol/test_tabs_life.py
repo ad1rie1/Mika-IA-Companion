@@ -305,9 +305,12 @@ def test_the_two_periods_can_be_visible_without_an_explanation(world, monkeypatc
     assert card.index("&lt;tout&gt;") < card.index("mes brouillons") < card.index("Refaire des essais")
     assert "Ce qui a pu compter" not in card
     fields = Fields((*fields.pairs, ("influence", "Ce premier essai a pu me rassurer."),
-                     ("entre les deux", When(2))), title=fields.title)
+                     ("entre les deux", When(2)), ("source influence", "Projet bloqué"),
+                     ("source maintenant", "Deux écrits")), title=fields.title)
     card = _between(drawn(client, "/admin/vie/devenir"), 'id="ev-portrait-title"', "</section>")
-    assert card.index("Avant") < card.index("me rassurer") < card.index("mes brouillons")
+    assert card.index("Avant") < card.index("Projet bloqué") < card.index("me rassurer")
+    assert card.index("me rassurer") < card.index("Deux écrits") < card.index("mes brouillons")
+    assert card.count("Souvenir") == 1
 
 
 def test_her_tastes_show_observation_question_hypothesis_and_source(world):  # noqa: F811

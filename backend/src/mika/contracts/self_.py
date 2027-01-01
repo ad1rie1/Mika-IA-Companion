@@ -301,7 +301,9 @@ class LookedBack(Payload):
     keeper: str
     through: int
     lineage: Lineage
-    citations: tuple[tuple[int, int], ...]  # souvenirs et dates, dans l'ordre
+    citations: tuple[tuple[int, int], ...]  # souvenirs ou bilans et dates, dans l'ordre
+    results: tuple[int, ...] = ()  # tous les bilans consultés, même non cités
+    about: tuple[str, ...] = ()  # personnes des essais, en plus de la propriétaire
     past: Content | None
     present: Content | None
     influence: Content | None
@@ -416,6 +418,7 @@ class ExperimentResult(Payload):
     voice: VoiceProvenance
     finding: Content | None = None  # une impasse peut motiver un choix sans découverte
     assessment: Content | None = None  # absent des anciens essais
+    anchors: tuple[int, ...] = ()  # sources personnelles vérifiées à l’atelier depuis 0447
     hypothesis: Content | None = None
     observation: Content | None = None  # constat de Mika sur les pièces citées
     limitation: Content | None = None
@@ -617,7 +620,7 @@ DREAMT = event_type("self.dreamt", OWNER, Dreamt, public=True, content=("text",)
 NARRATED = event_type("self.narrated", OWNER, Narrated, public=True, content=("text",), subjects=("about",),
                       authored=True)
 LOOKED_BACK = event_type("self.looked_back", OWNER, LookedBack, content=("past", "present", "influence", "wish"),
-                         subjects=("keeper",), authored=True)
+                         subjects=("keeper", "about"), authored=True)
 INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=True,
                             content=("text", "reflection", "trial", "feeling", "aim", "sketch", "opening", "question", "support"),
                             subjects=("about",), authored=True)
@@ -670,10 +673,14 @@ class SelfView:
     wish: str
     citations: tuple[tuple[int, int], ...]
     lineage: Lineage
+    anchors: tuple[int, ...]
+    results: tuple[tuple[int, str], ...]
+    about: tuple[str, ...]
 
     def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],
                 presumed: Callable[[str], str]) -> bool:
-        return (len(self.citations) >= 2 and all(i in self.lineage.sources for i, _ in self.citations)
+        return (len(self.citations) >= 2 and bool(self.anchors) and set(self.anchors) <= set(self.lineage.sources)
+                and all(i in self.anchors or i in dict(self.results) for i, _ in self.citations)
                 and _private(self.lineage, person, audience, resolve, presumed))
 
 

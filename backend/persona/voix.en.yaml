@@ -181,6 +181,17 @@ self:
     tool: "Record what you recognize in yourself over time or leave the question open."
     fresh: " (new)"
     passage: "Passage {number} from {day}{fresh} — {text}"
+    work: |-
+      Some passages review your own experiments. Consider what you discovered on your own, even if nobody discussed it with you. An experiment may shed light on your choices, never on an audience's reaction. Reading about an experience does not mean you lived it. A blocked objective is no evidence of success.
+      To cite a review, quote your observation or impression exactly. Respect its limits. An impression is evidence of how you felt. A limitation proves nothing on its own. Do not copy these private notes into your reflection or wish.
+    methods:
+      writing: "Comparison of two pieces you wrote"
+      reading: "Review of a document"
+      project: "Review of a completed objective"
+      blocked: "Review of a blocked objective"
+    observation: "Your observation — {text}"
+    feeling: "Your impression — {text}"
+    limit: "Limit of this experiment — {text}"
     title: "HOW YOU SEE YOUR OWN JOURNEY"
     context: "On {day}, you privately drew this connection. Before, {past} More recently, {present} Things may have changed since. Keep it to yourself if it doesn't illuminate this moment."
     influence: "What might have mattered to you — {text}"

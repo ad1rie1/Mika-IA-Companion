@@ -333,6 +333,17 @@ self:
     tool: "Note ce que tu reconnais de toi au fil du temps, ou ton absence de conclusion."
     fresh: " (nouveau)"
     passage: "Passage {number} du {day}{fresh} — {text}"
+    work: |-
+      Certains passages sont les bilans de tes propres essais. Interroge aussi ce que tu as découvert seule, même si personne n’en a parlé. L’essai peut te renseigner sur tes choix, pas sur la réaction d’un public. Lire une expérience ne signifie pas l’avoir vécue. Un blocage n’atteste aucune réussite.
+      Pour citer un bilan, prends un extrait exact de ton constat ou de ton impression. Respecte ses limites. Une impression renseigne sur ce que tu as ressenti. Une limite ne prouve rien à elle seule. Ne recopie pas ces notes privées dans ton regard ou ton souhait.
+    methods:
+      writing: "Comparaison de deux de tes écrits"
+      reading: "Relecture d’un document"
+      project: "Bilan d’un objectif réalisé"
+      blocked: "Bilan d’un objectif bloqué"
+    observation: "Ton constat — {text}"
+    feeling: "Ton impression — {text}"
+    limit: "Limite de cet essai — {text}"
     title: "TON REGARD SUR TON PARCOURS"
     context: "Le {day}, tu faisais ce rapprochement intime. Avant, {past} Plus récemment, {present} Cela peut avoir changé depuis. Garde-le pour toi si ça n’éclaire pas ce moment."
     influence: "Ce qui a pu compter pour toi — {text}"

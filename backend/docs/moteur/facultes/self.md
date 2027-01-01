@@ -10,7 +10,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 | Tempérament | `vocab/temperament.py` (la matrice, `PROFILES`) |
 | Persona | `persona/mika.yaml` ; ses phrases dans `persona/voix.yaml` |
 | Outil | `self_journal` |
-| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407, 0408, 0409, 0410, 0413–0418, 0446 |
+| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407, 0408, 0409, 0410, 0413–0418, 0446, 0447 |
 
 ## Les règles à ne pas casser
 
@@ -63,7 +63,10 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   (`self.reconsidered`) héritent des droits des sources (ADR 0433). Un refus laisse le récit et les bilans à reprendre.
   Une réaction nouvelle peut rouvrir une question sur ses gestes (ADR 0408, 0410). La question reste hors conversation
   et tombe sans vécu récent. Un démenti suspend les récits concernés (ADR 0411).
-- Elle peut comparer deux époques à partir des souvenirs directs du récit intime (`autobiography.py`, ADR 0446).
+- Elle peut comparer deux époques à partir de souvenirs directs ou des bilans de ses propres essais
+  (`autobiography.py`, ADR 0446, 0447). Un constat ou un ressenti issu d’une comparaison, d’une lecture ou d’un
+  objectif de projet peut lui revenir même après la fin de l’aspiration, sans nouvelle conversation.
+  Les limites du bilan accompagnent ses impressions. Deux appuis doivent porter sur des pièces distinctes.
   Sa lecture datée rejoint ses réponses et initiatives privées avec sa propriétaire. Les sources restent révocables.
   Ses centres d’intérêt (`self.interests`) se renouvellent la nuit à partir des pistes examinées par le modèle.
 - Son journal a une version « à raconter », la seule montrée à qui n'en est pas le seul concerné ni ne sait déjà

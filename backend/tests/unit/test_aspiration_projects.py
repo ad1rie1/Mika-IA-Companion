@@ -13,7 +13,7 @@ from mika.contracts import projects as pc
 from mika.contracts import self_ as c
 from mika.faculties.goals import GoalsParams
 from mika.faculties.identity import IdentityParams
-from mika.faculties.self import SelfParams
+from mika.faculties.self import SelfParams, autobiography
 from mika.kernel.clock import DAY, HOUR, US
 from mika.kernel.events import Content, Origin
 from mika.ports.llm import LLMResponse
@@ -192,7 +192,7 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             has_file = case not in ("blocked", "missing")
             assert ("Hiver" in shown) == has_file
             if case in ("forged", "withdraw", "archive", "superseded", "memory_quote", "duplicate", "changed", "copied", "memory_copy"):
-                assert not reviews
+                assert not reviews and not mind.frame().state("self").inner.life.work
                 return
             reviewed, = reviews
             d = reviewed.data
@@ -210,8 +210,16 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             await mind.rebuild(["self", "goals", "projects"])
             assert mind.frame().state("self").inner == saved
             if case == "drop":
-                assert not saved.aspirations
+                assert not saved.aspirations and not saved.life.work
                 return
+            trial, = saved.life.work
+            assert trial.id == reviewed.seq and trial.pieces == (f"closing:{closed.seq}",)
+            assert trial.method == ("blocked" if case == "blocked" else "project")
+            frame = mind.frame()
+            seen = autobiography.materials(saved.life, who, mind.store, frame)
+            reflection = autobiography.request(frame, "bilan", seen, 0).messages[0].content
+            assert observation in reflection and ("objectif bloqué" in reflection) == (case == "blocked")
+            assert all(t not in reflection for t in (FILE_QUOTE, QUOTE, EXPECT, OBSTACLE, ASSESSMENT))
             latest, = saved.aspirations
             assert not latest.inquiry and latest.attempts == (2 if case == "retry" else 1) and not latest.pending_review
             assert isinstance(latest.comparison, c.ProjectExperience) and latest.comparison.project == project.seq

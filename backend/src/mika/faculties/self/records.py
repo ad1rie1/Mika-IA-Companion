@@ -34,6 +34,21 @@ class Journal:
 
 
 @dataclass(frozen=True, slots=True)
+class WorkMemory:
+    """L’essai relu, sans manuscrit, extrait, attente ni instruction de travail."""
+
+    id: int
+    method: str
+    pieces: tuple[str, ...]  # deux versions, un document ou une clôture
+    finding: str
+    observation: str
+    limitation: str
+    anchors: tuple[int, ...]
+    lineage: Lineage
+    about: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Life:
     """Des repères sans texte. Les preuves citées et les extrémités de la période restent relisibles."""
 
@@ -41,8 +56,26 @@ class Life:
     through: int = 0
     at: int = 0
     view: SelfView | None = None
+    work: tuple[WorkMemory, ...] = ()
 
-    def add(self, fresh: tuple[tuple[int, int], ...]) -> Life:
+    @property
+    def episodes(self) -> tuple[int, ...]:
+        work = {w.id for w in self.work}
+        return tuple(i for i, _ in self.moments if i not in work)
+
+    @property
+    def anchors(self) -> tuple[int, ...]:
+        return tuple(dict.fromkeys((*self.episodes, *(i for w in self.work for i in w.anchors))))
+
+    @property
+    def about(self) -> tuple[str, ...]:
+        return tuple(sorted({p for w in self.work for p in w.about}))
+
+    @property
+    def sources(self) -> set[int]:
+        return {*self.episodes, *(i for w in self.work for i in w.lineage.sources)}
+
+    def add(self, fresh: tuple[tuple[int, int], ...], result: WorkMemory | None = None) -> Life:
         if not fresh:
             return self
         dates = dict((*self.moments, *fresh))
@@ -52,11 +85,17 @@ class Life:
         # Couvrir les intervalles les moins représentés, même après des mois très denses.
         while len(keep) < min(12, len(dates)):
             keep.add(max(dates.keys() - keep, key=lambda i: (min(abs(dates[i] - dates[j]) for j in keep), i)))
-        return replace(self, moments=tuple(sorted(((i, dates[i]) for i in keep), key=lambda x: (x[1], x[0]))))
+        work = (*self.work, result) if result else self.work
+        return replace(self, moments=tuple(sorted(((i, dates[i]) for i in keep), key=lambda x: (x[1], x[0]))),
+                       work=tuple(w for w in work if w.id in keep))
 
-    def without(self, ids: set[int]) -> Life:
-        view = self.view if self.view and ids.isdisjoint(self.view.lineage.sources) else None
-        return replace(self, moments=tuple(pair for pair in self.moments if pair[0] not in ids), view=view)
+    def without(self, ids: set[int], subject: str = "") -> Life:
+        removed = ids | {w.id for w in self.work if not ids.isdisjoint(w.lineage.sources) or subject in w.about}
+        view = self.view
+        if view and (not ids.isdisjoint(view.lineage.sources) or subject in view.about):
+            view = None
+        return replace(self, moments=tuple(pair for pair in self.moments if pair[0] not in removed),
+                       work=tuple(w for w in self.work if w.id not in removed), view=view)
 
 
 @dataclass(frozen=True, slots=True)

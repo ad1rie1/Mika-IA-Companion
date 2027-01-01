@@ -199,7 +199,8 @@ def _forgot_someone(s: SelfState, e, cx) -> SelfState:
                      if e.data.subject not in a.about and e.data.subject != s.inner.keeper)
     s = replace(s, inner=replace(s.inner, trials=trials, motivations=motivations,
                                  aspirations=aspirations, resting=sleeping, last_offer=0,
-                                 life=Life() if e.data.subject == s.inner.keeper else s.inner.life))
+                                 life=Life() if e.data.subject == s.inner.keeper
+                                 else s.inner.life.without(set(), e.data.subject)))
     if e.data.subject not in s.inner.about:
         return s
     return replace(s, inner=replace(s.inner, stale=True, masked=True,
@@ -291,7 +292,7 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, keeper: str) -
     # Un moment discret peut éclairer un essai même si les grands souvenirs occupent déjà toutes les places.
     active = tuple(a for a in s.inner.aspirations if a.active(frame.now))
     if s.inner.keeper == keeper and (independent(active) or any(a.awaiting_moment for a in active)
-                                     or resting(s.inner, frame.now, keeper) or s.inner.life.moments):
+                                     or resting(s.inner, frame.now, keeper) or s.inner.life.episodes):
         recent = strongest((k for k in whole if s.inner.at < k.born_at <= frame.now and memory_c.personal_episode(k, keeper)), 1)
         if recent and recent[0] not in told:
             told = strongest([*told[:-1], *recent], p.narrative_max_souvenirs)

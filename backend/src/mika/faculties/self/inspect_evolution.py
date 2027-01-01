@@ -70,7 +70,7 @@ def _method(result: c.Comparison | c.Study | c.ProjectExperience) -> Badge:
 
 def _portrait(frame: Frame, ctx: InspectContext, points: list[Milestone], keeper: str) -> list[Block]:
     view = frame.get(c.SELF_VIEW(keeper)) if keeper else None
-    if not view or not personal_sources(view.lineage.sources, view.lineage, keeper, (), ctx.store, frame):
+    if not view or not personal_sources(view.anchors, view.lineage, keeper, (), ctx.store, frame):
         return []
     parts = words(view, ctx.store)
     if not parts:
@@ -82,6 +82,11 @@ def _portrait(frame: Frame, ctx: InspectContext, points: list[Milestone], keeper
              ("début", When(view.citations[0][1])), ("fin", When(view.citations[-1][1]))]
     if influence:
         pairs.extend([("influence", influence), ("entre les deux", When(view.citations[1][1]))])
+    methods = {"writing": "Deux écrits", "reading": "Lecture", "blocked": "Projet bloqué", "project": "Projet réalisé"}
+    for i, (seq, _) in enumerate(view.citations):
+        if method := dict(view.results).get(seq):
+            when = "avant" if not i else "maintenant" if i == len(view.citations) - 1 else "influence"
+            pairs.append(("source " + when, methods[method]))
     if wish:
         pairs.append(("souhait", wish))
     return [Fields(tuple(pairs), title="Son regard sur elle-même")]

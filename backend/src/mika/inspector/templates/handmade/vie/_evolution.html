@@ -41,7 +41,7 @@
         {% for key, label, date in [('avant', 'Avant', 'début'), ('influence', 'Ce qui a pu compter', 'entre les deux'), ('maintenant', 'Plus récemment', 'fin')] if key in portrait %}
           <article>
             <h3>{{ label }}</h3>
-            <span class="ev-meta">Souvenir {{ tab.cell(portrait[date]) }}</span>
+            <span class="ev-meta">{{ tab.cell(portrait['source ' ~ key]) if 'source ' ~ key in portrait else 'Souvenir' }} {{ tab.cell(portrait[date]) }}</span>
             <p>{{ tab.cell(portrait[key]) }}</p>
           </article>
         {% endfor %}
