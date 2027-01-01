@@ -36,6 +36,11 @@
 .ev-step p, .ev-project p { margin:1px 0 0; }
 .ev-node { width:29px; height:29px; }
 .ev-step .ev-node { color:var(--info); background:var(--info-bg); }
+.ev-periods { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:22px; }
+.ev-periods article { border-top:2px solid var(--border-strong); padding:12px 0 4px; }
+.ev-periods article:last-child { border-color:var(--accent); }
+.ev-periods .ev-meta { margin:4px 0 10px; }
+.ev-portrait .ev-impression { margin:10px 0 0; }
 .ev-story dl { display:grid; gap:7px; margin:0; font-size:13px; }
 .ev-story dl div { display:flex; align-items:baseline; gap:12px; justify-content:space-between; }
 .ev-story dt { color:var(--muted); }

@@ -298,6 +298,8 @@ class PersonaSimLLM:
         if req.role == "murmur":
             return self._out(req, "Hmm… tiens, et si j'écrivais un petit mot ?")
         if req.role == "narrative":
+            if req.tools and req.tools[0].name == "record_self_view":
+                return self._call(req, ("record_self_view", {"parcours": None}))
             return self._out(req, "Je suis quelqu'un qui aime les conversations simples et qui s'attache vite.")
         if req.role == "character":
             return self._out(req, CHARACTER)

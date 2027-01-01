@@ -101,7 +101,8 @@ def _feedback_guard(frame: Frame, provenance: tuple[str, ...]) -> Guard | None:
     wishes = {i for p in provenance if (i := memory_c.cited_item(p, self_c.MOTIVATION_PROVENANCE))}
     aims = {i for p in provenance if (i := memory_c.cited_item(p, self_c.ASPIRATION_PROVENANCE))}
     histories = {i for p in provenance if (i := memory_c.cited_item(p, social_c.HISTORY_PROVENANCE))}
-    if not reactions and not trials and not wishes and not aims and not histories:
+    views = {i for p in provenance if (i := memory_c.cited_item(p, self_c.VIEW_PROVENANCE))}
+    if not reactions and not trials and not wishes and not aims and not histories and not views:
         return None
     person = frame.audience.person
     target, audience = frame.episode.target, frame.audience
@@ -120,10 +121,15 @@ def _feedback_guard(frame: Frame, provenance: tuple[str, ...]) -> Guard | None:
             shown = {i for p in provenance if (i := memory_c.cited_item(p))}
             if not any(item in shown and reaction in history.citations for item, reaction in history.readings):
                 return False
-        if wishes or aims:
+        if wishes or aims or views:
             if not view.get(identity_c.SPEAKS_AS_OWNER(target)):
                 return False
             resolve, presumed = identity_c.resolvers(view.get)
+            if views:
+                current = view.get(self_c.SELF_VIEW(person))
+                if (not current or views != {current.revision}
+                        or not current.allowed(person, audience, resolve, presumed)):
+                    return False
             if aims:
                 available = view.get(self_c.ASPIRATIONS_FOR(person))
                 if not aims <= {v.id for v in available if v.allowed(person, audience, resolve, presumed)}:
@@ -255,7 +261,7 @@ READING = (
     # le monde autour d'elle : ses flux, ce qu'elle voit, ses boîtes, ses apps, ce qu'elle a lu, ce qui vient
     "headlines", "views", "mails", "teams_messages", "apps", "app_news", "learned", "ahead",
     # elle : ce qu'elle ressent, ce qu'elle sait d'elle, ce qui lui trotte dans la tête, sa nuit
-    "mood", "needs", "self_state", "self_model", "self_said", "thoughts", "noticed", "dream", "yesterday",
+    "mood", "needs", "self_state", "self_model", "autobiography", "self_said", "thoughts", "noticed", "dream", "yesterday",
     # ce qu'elle fait : ses buts, ses projets, ses réveils, ce qu'elle prépare pour sa propriétaire
     "goals", "projects", "wake_reports", "drafts", "teams_drafts", "phone_offers",
     # ce qui est en cours avec la personne en face : ce que ses apps et ses services ont rendu, ce qu'elle a fait sur

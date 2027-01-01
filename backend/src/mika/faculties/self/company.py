@@ -16,6 +16,14 @@ def listener(frame: Frame) -> str | None:
     return frame.get(identity_c.PERSON(ep.target)) if ep is not None and ep.target else None
 
 
+def private_owner(frame: Frame, keeper: str) -> bool:
+    """Un tête-à-tête personnel avec la propriétaire concernée, hors salon et hors travail."""
+    ep, aud = frame.episode, frame.audience
+    return bool(keeper and ep and ep.target and aud and aud.owner and not aud.public
+                and not aud.room and aud.private_ok and aud.person == keeper
+                and not any(ep.attrs.get(k) for k in ("room", "mode", "strand")))
+
+
 def says(lineage: Lineage, person: str | None, aud: Audience | None, frame: Frame) -> bool:
     """Ses sources permettent-elles de le dire devant cette audience ?"""
     if aud is None:

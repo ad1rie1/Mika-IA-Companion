@@ -14,6 +14,7 @@ from mika.contracts import memory as memory_c
 from mika.contracts import needs as needs_c
 from mika.contracts import self_ as c
 from mika.contracts import social as social_c
+from mika.faculties.self.company import private_owner
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.kernel.arbitration import Comparison, Modulation, RowView
 from mika.kernel.facts import FactView
@@ -171,10 +172,7 @@ def _inclination(s: SelfState, frame: Frame, row: RowView) -> Modulation:
 
 
 def _private_initiative(s: SelfState, frame: Frame) -> bool:
-    ep, aud = frame.episode, frame.audience
-    return bool(ep and ep.kind == Kind.INITIATIVE and ep.target and aud and aud.owner and not aud.public
-                and not aud.room and aud.private_ok and aud.person == s.inner.keeper
-                and not any(ep.attrs.get(k) for k in ("room", "mode", "strand")))
+    return bool(frame.episode and frame.episode.kind == Kind.INITIATIVE and private_owner(frame, s.inner.keeper))
 
 
 def _conversation(s: SelfState, frame: Frame, *, discoveries: bool = False) -> set[str]:

@@ -13,6 +13,7 @@ Carte des modules (l'ordre de ses sections dans le prompt est celui de la compos
 - ``narrative`` : le récit « Je suis quelqu'un qui… », sur tout ce qu'elle sait d'elle (section ``narrative``) ;
 - ``inner`` : son récit intime, à partir de ce qu'elle a vécu avec la personne qui compte le plus pour elle, et ce
   qu'elle y revoit d'elle (ADR 0391) ;
+- ``autobiography`` : son regard daté sur plusieurs époques de sa vie (ADR 0446) ;
 - ``company`` : devant qui ce qu'elle a écrit pour elle peut lui revenir (son journal, son récit intime) ;
 - ``aspirations`` : ses directions personnelles et le travail privé qui les fait avancer (ADR 0417) ;
 - ``experiments``, ``studies`` et ``inquiries`` : essais écrits, relectures et recherches (ADR 0426, 0428, 0429) ;
@@ -38,6 +39,7 @@ from __future__ import annotations
 from mika.faculties.self import narrative as _narrative  # noqa: F401
 from mika.faculties.self import aspirations as _aspirations  # noqa: F401
 from mika.faculties.self import inner as _inner  # noqa: F401
+from mika.faculties.self import autobiography as _autobiography  # noqa: F401
 from mika.faculties.self import inquiries as _inquiries  # noqa: F401
 from mika.faculties.self import experiments as _experiments  # noqa: F401
 from mika.faculties.self import motivations as _motivations  # noqa: F401

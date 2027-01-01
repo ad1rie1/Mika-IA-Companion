@@ -31,6 +31,24 @@
         <span>{{ label }}<strong>{{ count }}</strong></span></a>
     {% endfor %}
   </div>
+  {% if portrait %}
+    <section class="now-card ev-portrait" aria-labelledby="ev-portrait-title">
+      <header class="now-card-head">
+        <h2 id="ev-portrait-title">Son regard sur elle-même</h2>
+        <span class="ev-meta">Relecture {{ tab.cell(portrait['relecture']) }}</span>
+      </header>
+      <div class="ev-periods">
+        {% for key, label, date in [('avant', 'Avant', 'début'), ('influence', 'Ce qui a pu compter', 'entre les deux'), ('maintenant', 'Plus récemment', 'fin')] if key in portrait %}
+          <article>
+            <h3>{{ label }}</h3>
+            <span class="ev-meta">Souvenir {{ tab.cell(portrait[date]) }}</span>
+            <p>{{ tab.cell(portrait[key]) }}</p>
+          </article>
+        {% endfor %}
+      </div>
+      {% if 'souhait' in portrait %}<div class="ev-impression"><h3>Ce qu’elle souhaite préserver</h3><p>{{ tab.cell(portrait['souhait']) }}</p></div>{% endif %}
+    </section>
+  {% endif %}
   <div class="ev-split">
     <div class="ev-stack">
       <section class="now-card ev-aims">

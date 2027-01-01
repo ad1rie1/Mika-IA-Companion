@@ -292,6 +292,24 @@ def test_who_she_becomes_in_subtabs(world):  # noqa: F811
     assert 'href="#devenir-gouts"' in nav and "aucune observation" in page
 
 
+def test_the_two_periods_can_be_visible_without_an_explanation(world, monkeypatch):  # noqa: F811
+    from mika.faculties.self import inspect_evolution
+
+    client, _, _ = world
+    bootstrap(client)
+    dates = (("début", When(1)), ("fin", When(2)), ("relecture", When(3)))
+    fields = Fields((*dates, ("avant", "Je corrigeais <tout>."), ("maintenant", "Je garde mes brouillons."),
+                     ("souhait", "Refaire des essais.")), title="Son regard sur elle-même")
+    monkeypatch.setattr(inspect_evolution, "_portrait", lambda *_: [fields])
+    card = _between(client.get("/admin/vie/devenir").text, 'id="ev-portrait-title"', "</section>")
+    assert card.index("&lt;tout&gt;") < card.index("mes brouillons") < card.index("Refaire des essais")
+    assert "Ce qui a pu compter" not in card
+    fields = Fields((*fields.pairs, ("influence", "Ce premier essai a pu me rassurer."),
+                     ("entre les deux", When(2))), title=fields.title)
+    card = _between(drawn(client, "/admin/vie/devenir"), 'id="ev-portrait-title"', "</section>")
+    assert card.index("Avant") < card.index("me rassurer") < card.index("mes brouillons")
+
+
 def test_her_tastes_show_observation_question_hypothesis_and_source(world):  # noqa: F811
     client, live, _ = world
     bootstrap(client)

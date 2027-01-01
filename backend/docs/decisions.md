@@ -120,7 +120,7 @@
 - 0028 — L'autre : deviner, s'étonner, apprendre de ce qui arrive, tenir parole
 - 0032 — L'affect sur trois échelles : le moment, la journée, la relation
 - 0033 — Ne pas harceler ; avoir de quoi parler ; une voix intérieure discrète
-- 0036 — Soi, corps et nuit : une nature assumée, une estime qui a des causes, des nuits qui ressemblent à des nuits
+- 0036 — Sa nature, son estime et ses nuits
 - 0044 — Ce qui est dû, ce qui prévient, et le courrier dit à l'énoncé
 - 0047 — Le cœur, le soi et la conversation
 - 0053 — Ce qu'elle se raconte d'elle-même est vrai
@@ -131,6 +131,7 @@
 - 0089 — Ce qui la passionne
 - 0090 — Qui elle devient
 - 0391 — Récit intime et changements d’avis
+- 0446 — Son regard sur son parcours
 - 0093 — Le modèle lit la personne ; ses émotions ont des facettes
 - 0373 — Sa seconde couleur déclarée se dit telle qu'elle l'a déclarée
 - 0375 — Ce qu'une relation a installé de sombre colore encore son matin

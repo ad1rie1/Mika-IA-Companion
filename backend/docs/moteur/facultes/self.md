@@ -10,7 +10,7 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 | Tempérament | `vocab/temperament.py` (la matrice, `PROFILES`) |
 | Persona | `persona/mika.yaml` ; ses phrases dans `persona/voix.yaml` |
 | Outil | `self_journal` |
-| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407, 0408, 0409, 0410, 0413–0418 |
+| Décisions | 0019, 0036, 0043, 0047, 0053, 0070, 0087–0090, 0096, 0100, 0114, 0137–0139, 0141, 0152, 0153, 0226, 0363, 0366, 0372, 0374, 0390, 0391, 0401, 0406, 0407, 0408, 0409, 0410, 0413–0418, 0446 |
 
 ## Les règles à ne pas casser
 
@@ -58,18 +58,14 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
 - Une estime qui a des causes (`self.touched`). Ce qu'elle sait d'elle (`self.knows`) : tenir parole, mener au bout,
   voir venir, dit en mots ; l'estime n'en bouge pas. Une réflexion (ADR 0096) ou une curiosité ordinaire
   (ADR 0366) menée au bout se lit dans son journal, sans toucher ni l'une ni l'autre.
-- Son récit part de ce qui a marqué et se réécrit quand elle a changé. Il y en a deux (ADR 0391) : celui de tous
-  (`narrative.py`), où personne n'est ; l'intime (`inner.py`), fait de ce qu'elle a vécu avec sa propriétaire, qui
-  prend sa place dans son prompt devant qui sait déjà tout ce qu'il reprend (`company.py`, la même règle que son
-  journal), et que les clients ne montrent jamais. En l'écrivant, elle dit celle de ses notes sur elle qu'elle ne
-  dirait plus pareil, et pourquoi (`self.reconsidered`). La révision garde les droits de ce qu’elle a lu (ADR 0433).
-  Une réponse interrompue ou un refus laisse le récit et les bilans à reprendre. Une interrogation provisoire sur ses
-  réactions peut aussi revenir au récit intime suivant avec ses sources (ADR 0408). Pour les souvenirs déjà
-  retenus avec sa propriétaire, Mika peut y confronter deux interprétations de ses propres gestes avec elle
-  (ADR 0410). Une réaction nouvelle à un souvenir admis peut renouveler sa réflexion, à la date du retour.
-  Un démenti masque les récits qui reprenaient la source jusqu'à réécriture (ADR 0411). La question reste hors des
-  conversations et disparaît si Mika ne la renouvelle pas sur un vécu récent. Ses centres d'intérêt vivent
-  (`self.interests`) : d'autres naissent la nuit de ses pistes, jugés par le modèle et bornés par le code.
+- Son récit public (`narrative.py`) ne nomme personne. Le récit intime (`inner.py`, ADR 0391) le remplace devant qui
+  connaît déjà ses sources (`company.py`). Les clients ne l’affichent jamais. Ses révisions motivées
+  (`self.reconsidered`) héritent des droits des sources (ADR 0433). Un refus laisse le récit et les bilans à reprendre.
+  Une réaction nouvelle peut rouvrir une question sur ses gestes (ADR 0408, 0410). La question reste hors conversation
+  et tombe sans vécu récent. Un démenti suspend les récits concernés (ADR 0411).
+- Elle peut comparer deux époques à partir des souvenirs directs du récit intime (`autobiography.py`, ADR 0446).
+  Sa lecture datée rejoint ses réponses et initiatives privées avec sa propriétaire. Les sources restent révocables.
+  Ses centres d’intérêt (`self.interests`) se renouvellent la nuit à partir des pistes examinées par le modèle.
 - Son journal a une version « à raconter », la seule montrée à qui n'en est pas le seul concerné ni ne sait déjà
   tout ce qu'il reprend (ADR 0372, `vocab.lineage.known_to` ; ce qu'elle a lu pour lui en est, ADR 0374 ;
   un sujet devenu délicat le ferme aux autres, pas à qui le lui a dit, ADR 0401) ;

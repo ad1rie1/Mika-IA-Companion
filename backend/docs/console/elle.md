@@ -38,6 +38,9 @@ quoi pense-t-elle, que retient-elle. Deux pages seules et trois destinations.
   ses réflexions sur sa démarche et ses changements de goût. La suite indique la durée choisie et le poids
   initial de son envie de poursuivre, quand ils sont connus. Le numéro de la dernière lecture mène à son événement.
 - « Vue d’ensemble » relie les aspirations actives, les expériences récentes et les bilans à intégrer au récit.
+  La carte « Son regard sur elle-même » apparaît quand une lecture de son parcours est encore accessible.
+  Elle date les souvenirs rapprochés. Une influence possible et un souhait peuvent s’y ajouter. La frise reprend
+  la dernière lecture disponible dans « Vie intérieure », sans afficher les extraits privés.
   Les compteurs mènent à leur détail. Le lien vers les projets personnels applique le filtre d’origine.
 - « Frise d’évolution » (`/admin/vie/devenir#devenir-frise`) couvre la semaine locale en cours et les sept
   précédentes. Choisir une colonne isole une semaine. Un second clic rétablit la période entière.

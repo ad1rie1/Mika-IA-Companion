@@ -136,9 +136,10 @@ class SelfState:
 #: v42 : reprise des pistes et distinction entre difficulté et absence de travail (ADR 0438).
 #: v43 : continuité des questions ouvertes et choix de différer un essai (ADR 0441).
 #: v44 : hypothèses, constats et limites de l’atelier privé (ADR 0442).
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=44,
+#: v45 : souvenirs datés et regard révisable sur son parcours (ADR 0446).
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=45,
                retired_params=("achieved_knock",))
-SELF.declare(c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.COMPARED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
+SELF.declare(c.LOOKED_BACK, c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.COMPARED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN, c.EXPERIMENT_STARTED, c.INQUIRED,
              c.STUDIED, c.PROJECT_REVIEWED, c.EXPERIMENT_DEFERRED, c.OBJECTIVE_WITHHELD)
 

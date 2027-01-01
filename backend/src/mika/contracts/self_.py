@@ -295,6 +295,20 @@ class Maturation(Payload):
     budget: int = Field(ge=0)
 
 
+class LookedBack(Payload):
+    """Son regard à une date donnée. Une relecture sans conclusion retire la précédente (ADR 0446)."""
+
+    keeper: str
+    through: int
+    lineage: Lineage
+    citations: tuple[tuple[int, int], ...]  # souvenirs et dates, dans l'ordre
+    past: Content | None
+    present: Content | None
+    influence: Content | None
+    wish: Content | None
+    voice: VoiceProvenance
+
+
 class InnerNarrated(Payload):
     """Son récit intime (ADR 0391) : qui elle devient, écrit à partir de tout ce qu'elle a vécu avec la personne qui
     compte le plus pour elle — et, de ce qu'elle a vécu avec d'autres, seulement ce que ça lui a fait. Il ne se redit
@@ -310,6 +324,7 @@ class InnerNarrated(Payload):
     lineage: Lineage = Field(default_factory=Lineage)
     #: les souvenirs dont il est fait : l'un remplacé ou démenti, il se réécrit (ADR 0082)
     sources: tuple[int, ...] = ()
+    moments: tuple[tuple[int, int], ...] = ()  # souvenirs de première main et dates de mémorisation
     #: ses notes sur elle qu'elle a relues en l'écrivant : sans ``self.reconsidered`` à côté, rien n'y a changé
     reviewed: tuple[int, ...] = ()
     #: Une interrogation à reprendre au prochain récit, liée à des souvenirs montrés (ADR 0408).
@@ -601,6 +616,8 @@ DREAMT = event_type("self.dreamt", OWNER, Dreamt, public=True, content=("text",)
                     authored=True)
 NARRATED = event_type("self.narrated", OWNER, Narrated, public=True, content=("text",), subjects=("about",),
                       authored=True)
+LOOKED_BACK = event_type("self.looked_back", OWNER, LookedBack, content=("past", "present", "influence", "wish"),
+                         subjects=("keeper",), authored=True)
 INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=True,
                             content=("text", "reflection", "trial", "feeling", "aim", "sketch", "opening", "question", "support"),
                             subjects=("about",), authored=True)
@@ -641,6 +658,28 @@ def _private(lineage: Lineage, person: str, audience: Audience, resolve: Callabl
             and audience.level >= Sensitivity.PERSONAL
             and known_to(lineage, subjects(lineage), person, resolve=resolve)
             and admits(lineage, person, audience, resolve=resolve, presumed=presumed).ok)
+
+
+@dataclass(frozen=True, slots=True)
+class SelfView:
+    revision: int
+    at: int
+    past: str
+    present: str
+    influence: str
+    wish: str
+    citations: tuple[tuple[int, int], ...]
+    lineage: Lineage
+
+    def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],
+                presumed: Callable[[str], str]) -> bool:
+        return (len(self.citations) >= 2 and all(i in self.lineage.sources for i, _ in self.citations)
+                and _private(self.lineage, person, audience, resolve, presumed))
+
+
+SELF_VIEW = FactFamily("self.view_for", arg=str, type=object, time_varying=True)
+LIFE_MOMENTS = FactKey("self.life_moments", type=tuple)
+VIEW_PROVENANCE = "autobiography:"
 
 
 @dataclass(frozen=True, slots=True)

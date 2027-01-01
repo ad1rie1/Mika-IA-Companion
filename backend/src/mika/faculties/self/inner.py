@@ -59,7 +59,7 @@ from mika.faculties.self.narrative import (
 )
 from mika.faculties.self.params import SelfParams, params
 from mika.faculties.self.persona import persona_for
-from mika.faculties.self.records import Inner
+from mika.faculties.self.records import Inner, Life
 from mika.faculties.self.studies import books_from, opportunities
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
 from mika.kernel.clock import HOUR
@@ -135,7 +135,9 @@ def _narrated(s: SelfState, e, cx) -> SelfState:
     current = continued(s, e)
     resumed = {i for a in current for i in (a.id, *a.previous)}
     sleeping = tuple(replace(a, moment=0) for a in resting(s.inner, e.at, d.keeper) if a.id not in resumed)
+    life = s.inner.life if d.keeper == s.inner.keeper else Life()
     return replace(s, inner=Inner(
+        life=life.add(tuple((i, at) for i, at in d.moments if i in d.sources and 0 < at <= e.at)),
         text_ref=d.text.ref or "", at=e.at, keeper=d.keeper, about=d.about, lineage=d.lineage, sources=d.sources,
         souvenirs=s.souvenirs, self_beliefs=s.self_beliefs, changes=s.changes, revised=s.revised, lived=s.lived,
         knows=d.knows, interests=d.interests, reflection_ref=d.reflection.ref if d.reflection else "",
@@ -157,10 +159,12 @@ def _sources_withdrawn(s: SelfState, e, cx) -> SelfState:
     un remplacement le fait réécrire. Une note sur elle qui change, non : c'est lui qui l'a souvent changée, et il se
     réécrit déjà quand elle change d'avis."""
     gone = memory_c.withdrawals(e.type.name, e.data, e.seq)
-    if gone and s.inner.last_offer:
-        s = replace(s, inner=replace(s.inner, last_offer=0))
-    if gone and (s.inner.trials or s.inner.motivations or s.inner.aspirations or s.inner.resting):
-        removed = {w.item for w in gone}
+    if not gone:
+        return s
+    removed = {w.item for w in gone}
+    if s.inner.life.moments or s.inner.life.view or s.inner.last_offer:
+        s = replace(s, inner=replace(s.inner, life=s.inner.life.without(removed), last_offer=0))
+    if s.inner.trials or s.inner.motivations or s.inner.aspirations or s.inner.resting:
         trials = tuple(t for t in s.inner.trials if removed.isdisjoint(t.lineage.sources))
         motivations = tuple(v for v in s.inner.motivations if removed.isdisjoint(v.lineage.sources))
         aspirations = tuple(replace(a, moment=0) if a.moment in removed else a
@@ -169,7 +173,7 @@ def _sources_withdrawn(s: SelfState, e, cx) -> SelfState:
                          for a in s.inner.resting if removed.isdisjoint(a.lineage.sources))
         s = replace(s, inner=replace(s.inner, trials=trials, motivations=motivations,
                                      aspirations=aspirations, resting=sleeping))
-    if not gone or s.inner.lineage is None:
+    if s.inner.lineage is None:
         return s
     private = {w.item for w in gone if w.reason in memory_c.PRIVATE_REASONS} & {*s.inner.lineage.sources}
     changed = {w.item for w in gone if w.reason in (memory_c.SUPERSEDED, memory_c.CONTESTED)} & {*s.inner.sources}
@@ -194,7 +198,8 @@ def _forgot_someone(s: SelfState, e, cx) -> SelfState:
     sleeping = tuple(a for a in s.inner.resting
                      if e.data.subject not in a.about and e.data.subject != s.inner.keeper)
     s = replace(s, inner=replace(s.inner, trials=trials, motivations=motivations,
-                                 aspirations=aspirations, resting=sleeping, last_offer=0))
+                                 aspirations=aspirations, resting=sleeping, last_offer=0,
+                                 life=Life() if e.data.subject == s.inner.keeper else s.inner.life))
     if e.data.subject not in s.inner.about:
         return s
     return replace(s, inner=replace(s.inner, stale=True, masked=True,
@@ -224,6 +229,7 @@ class Matter:
     """Ce que verrait son prochain récit intime."""
 
     told: list[Known] = field(default_factory=list)
+    firsthand: set[int] = field(default_factory=set)
     feedback: list[Observation] = field(default_factory=list)
     decisive: tuple[int, ...] = ()
     feedback_through: int = 0
@@ -285,7 +291,7 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, keeper: str) -
     # Un moment discret peut éclairer un essai même si les grands souvenirs occupent déjà toutes les places.
     active = tuple(a for a in s.inner.aspirations if a.active(frame.now))
     if s.inner.keeper == keeper and (independent(active) or any(a.awaiting_moment for a in active)
-                                     or resting(s.inner, frame.now, keeper)):
+                                     or resting(s.inner, frame.now, keeper) or s.inner.life.moments):
         recent = strongest((k for k in whole if s.inner.at < k.born_at <= frame.now and memory_c.personal_episode(k, keeper)), 1)
         if recent and recent[0] not in told:
             told = strongest([*told[:-1], *recent], p.narrative_max_souvenirs)
@@ -310,7 +316,7 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, keeper: str) -
     recovered = recovered_personal(pending, told, keeper, store)
     notes_seen, remaining = _observations([*told, *recovered], keeper, feedback, store, inner)
     told.extend(k for k in recovered if any(o.item == k.id for o in notes_seen))
-    return Matter(told=told, feedback=notes_seen, pending_feedback=remaining,
+    return Matter(told=told, firsthand={k.id for k in rows}, feedback=notes_seen, pending_feedback=remaining,
                   feedback_through=max((f.entry for f in feedback), default=0),
                   felt=felt_lines((k for k in rows if not mine(k)), frame), notes=defining,
                   opinions=opinions, changes=[(was, now) for was, now, _ in changed], lived=brief, knows=knows,
@@ -992,6 +998,7 @@ class Confide:
                 about=(*m.through, keeper) if (reflection or work.aspiration or work.selected or work.transfer
                                                 or work.maturation) else m.through,
                 lineage=m.lineage, sources=tuple(k.id for k in m.told),
+                moments=tuple((i, k.born_at) for i, k in personal.items() if i in m.firsthand and k.born_at <= frame.now),
                 reviewed=tuple(k.id for k in m.notes), knows=tuple(frame.get(c.KNOWS)),
                 interests=tuple((i.key, i.level) for i in frame.get(c.INTERESTS))),
             *reconsidered(story.revisions, m, frame, keeper, voice),

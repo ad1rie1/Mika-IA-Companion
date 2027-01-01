@@ -126,7 +126,8 @@ class SelfParams(BaseModel):
         label="Le récit relit ce qu'elle a vécu depuis", group="Le récit", lo=DAY, hi=90 * DAY,
         help="Les souvenirs de cette période parmi lesquels le récit choisit les plus marquants ; ce qui l'a marquée "
              "sans pouvoir se raconter (une confidence, la peine d'une amie) n'y entre que par ce que ça lui a fait, "
-             "sans qui ni quoi.")] = 14 * DAY
+             "sans qui ni quoi. Cette durée fixe aussi le recul entre deux souvenirs comparés et le délai minimal "
+             "entre deux relectures de son parcours.")] = 14 * DAY
     # son journal
     heavy_day_from: Annotated[float, Knob(
         label="Une journée se dit « un peu lourde » à partir de", group="Son journal", lo=0.2, hi=5.0, step=0.1,

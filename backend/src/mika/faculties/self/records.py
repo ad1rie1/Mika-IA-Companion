@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from mika.contracts.self_ import AspirationRef, MotivationRef, TrialRef
+from mika.contracts.self_ import AspirationRef, MotivationRef, SelfView, TrialRef
 from mika.vocab.interests import Exploration
 from mika.vocab.lineage import Lineage
 
@@ -31,6 +31,32 @@ class Journal:
     lineage: Lineage | None = None
     #: une de ses sources est devenue secrète depuis : seule sa version partageable se montre (ADR 0082)
     masked: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Life:
+    """Des repères sans texte. Les preuves citées et les extrémités de la période restent relisibles."""
+
+    moments: tuple[tuple[int, int], ...] = ()
+    through: int = 0
+    at: int = 0
+    view: SelfView | None = None
+
+    def add(self, fresh: tuple[tuple[int, int], ...]) -> Life:
+        if not fresh:
+            return self
+        dates = dict((*self.moments, *fresh))
+        keep = {min(dates, key=dates.__getitem__), max(dates, key=dates.__getitem__), max(dates)}
+        if self.view:
+            keep.update(i for i, _ in self.view.citations if i in dates)
+        # Couvrir les intervalles les moins représentés, même après des mois très denses.
+        while len(keep) < min(12, len(dates)):
+            keep.add(max(dates.keys() - keep, key=lambda i: (min(abs(dates[i] - dates[j]) for j in keep), i)))
+        return replace(self, moments=tuple(sorted(((i, dates[i]) for i in keep), key=lambda x: (x[1], x[0]))))
+
+    def without(self, ids: set[int]) -> Life:
+        view = self.view if self.view and ids.isdisjoint(self.view.lineage.sources) else None
+        return replace(self, moments=tuple(pair for pair in self.moments if pair[0] not in ids), view=view)
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +89,7 @@ class Inner:
     last_offer: int = 0  # identifiant d’une parole spontanée remise depuis le dernier récit, sans le texte
     feedback_through: int | None = None
     pending_feedback: tuple[int, ...] = ()
+    life: Life = Life()
 
     @property
     def trial_ref(self) -> str:

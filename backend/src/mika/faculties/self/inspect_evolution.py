@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
+from mika.faculties.self.autobiography import words
 from mika.faculties.self.experiments import waiting
 from mika.faculties.self.faculty import SelfState
 from mika.faculties.self.inner import keeper_of, personal_sources
@@ -65,6 +66,25 @@ def _method(result: c.Comparison | c.Study | c.ProjectExperience) -> Badge:
     if result.version > 1:
         return Badge(f"Réécriture · v{result.version - 1} → v{result.version}", "ok", "rewrite")
     return Badge("Deux écrits", "", "writing")
+
+
+def _portrait(frame: Frame, ctx: InspectContext, points: list[Milestone], keeper: str) -> list[Block]:
+    view = frame.get(c.SELF_VIEW(keeper)) if keeper else None
+    if not view or not personal_sources(view.lineage.sources, view.lineage, keeper, (), ctx.store, frame):
+        return []
+    parts = words(view, ctx.store)
+    if not parts:
+        return []
+    past, present, influence, wish = parts
+    points.append(Milestone(view.at, view.revision, Badge("Regard sur elle", "info", "interieur"),
+                            present, influence, before=past))
+    pairs = [("relecture", When(view.at)), ("avant", past), ("maintenant", present),
+             ("début", When(view.citations[0][1])), ("fin", When(view.citations[-1][1]))]
+    if influence:
+        pairs.extend([("influence", influence), ("entre les deux", When(view.citations[1][1]))])
+    if wish:
+        pairs.append(("souhait", wish))
+    return [Fields(tuple(pairs), title="Son regard sur elle-même")]
 
 
 def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Milestone]) -> list[Block]:
@@ -207,6 +227,7 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
         Fields((("récit", state), ("dernier récit", When(inner.at) if visible and inner.at else None),
                 ("retours en attente", len(inner.pending_feedback) if visible else None)),
                title="Évolution personnelle"),
+        *_portrait(frame, ctx, points, keeper),
         Table(AIM_COLUMNS, tuple(aims),
               title="Aspirations en cours", empty="Aucune aspiration disponible pour le moment."),
         Table(("fil", "essai", "quand", "méthode", "question", "impression", "bilan", "récit", "période", "projet",
