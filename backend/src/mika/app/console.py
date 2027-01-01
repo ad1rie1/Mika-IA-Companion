@@ -312,6 +312,7 @@ EVENT_LABELS: dict[str, str] = _named("events", {
     "attention.noticed": "Quelque chose de remarqué", "attention.thought_born": "Une pensée née",
     "self.dreamt": "Un rêve", "self.journaled": "Son journal", "self.narrated": "Son récit de soi",
     "self.experiment_started": "Un essai en atelier",
+    "self.work_recalled": "Un ancien bilan relu avant un essai",
     "self.objective_withheld": "Un objectif non transmis",
     "self.experiment_deferred": "Un essai différé",
     "self.compared": "Une expérience privée",

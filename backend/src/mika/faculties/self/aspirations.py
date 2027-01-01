@@ -871,6 +871,7 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
         documents=tuple(row for row in prior.documents if row[0] in history) if prior else (),
         support=d.support.ref if not meta.parents and d.support and d.support.ref else "",
         inspiration=inspiration, earlier=earlier, deferral=prior.deferral if prior else None,
+        recalled=prior.recalled if prior else (),
     )
     return (latest, *others)
 

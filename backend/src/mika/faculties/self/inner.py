@@ -141,11 +141,13 @@ def _narrated(s: SelfState, e, cx) -> SelfState:
             current = c.MotivationRef(e.seq, d.feeling.ref, e.at, motive, d.lineage, d.about)
             motivations = (current, *motivations)
     current = continued(s, e)
+    reports = encounters.reviewed(s, e)
     if d.encounters_seen:
         s = replace(s, encounters=tuple(x for x in s.encounters if x.id not in d.encounters_seen))
     resumed = {i for a in current for i in (a.id, *a.previous)}
     sleeping = tuple(replace(a, moment=0) for a in resting(s.inner, e.at, d.keeper) if a.id not in resumed)
     life = s.inner.life if d.keeper == s.inner.keeper else Life()
+    life = life.remember(reports)
     if life.view and d.view_seen == life.view.revision and s.inner.perspective(e.at):
         life = replace(life, consulted=d.view_seen)
     return replace(s, inner=Inner(
@@ -174,7 +176,7 @@ def _sources_withdrawn(s: SelfState, e, cx) -> SelfState:
     if not gone:
         return s
     removed = {w.item for w in gone}
-    if s.inner.life.moments or s.inner.life.view or s.inner.last_offer:
+    if s.inner.life.moments or s.inner.life.archive or s.inner.life.view or s.inner.last_offer:
         s = replace(s, inner=replace(s.inner, life=s.inner.life.without(removed), last_offer=0))
     if s.inner.trials or s.inner.motivations or s.inner.aspirations or s.inner.resting:
         trials = tuple(t for t in s.inner.trials if removed.isdisjoint(t.lineage.sources))
@@ -1095,6 +1097,7 @@ class Confide:
         saved = await record_story(ctx,
             c.INNER_NARRATED.draft(
                 view_seen=m.workshop.view_seen, encounters_seen=tuple(x.id for x in reports),
+                personal_reports=tuple(m.workshop.encounters),
                 reflection=reflection, reflection_sources=sources,
                 motivation=motivation, feeling=feeling,
                 aspiration=work.aspiration, aim=work.aim, sketch=work.sketch, opening=work.opening,

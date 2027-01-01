@@ -27,7 +27,7 @@ from mika.faculties.self.narrative import complete, known_names, record_story, s
 from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
 from mika.faculties.self.records import Affinity, Life
-from mika.faculties.self.work_memory import Result, passage, results, style_pair, words
+from mika.faculties.self.work_memory import Result, independent_results, passage, results, style_pair, words
 from mika.kernel.clock import DAY
 from mika.kernel.events import Content, VoiceProvenance
 from mika.kernel.faculty import CatchUp, Zone, schema_of
@@ -144,7 +144,7 @@ def _looked_back(s: SelfState, e, cx) -> SelfState:
             i, j = d.affinity_sources
             if (i in work and j in work and life.through < j <= d.through and i < j < e.seq
                     and work[i].finding and work[j].finding and work[i].finding != work[j].finding
-                    and set(work[i].pieces).isdisjoint(work[j].pieces)
+                    and independent_results(work[i], work[j]) and set(work[i].pieces).isdisjoint(work[j].pieces)
                     and dates[j] - dates[i] >= params(cx.params).narrative_lookback_us
                     and all(set(w.lineage.requirements) <= set(d.lineage.requirements) for w in life.work)):
                 style = d.style.ref if style_pair(work[i], work[j]) and d.style and d.style.ref else ""
@@ -224,7 +224,7 @@ def affinity_pairs(seen: Sequence[Passage], through: int, span: int) -> dict[tup
     notes = [(i, k) for i, k in enumerate(seen, 1) if isinstance(k, Result) and k.text and k.sources]
     return {(i, j): (a, b) for i, a in notes for j, b in notes
             if a.id < b.id and b.id > through and b.born_at - a.born_at >= span
-            and set(a.sources).isdisjoint(b.sources) and not _same_passage(a, b)}
+            and independent_results(a, b) and set(a.sources).isdisjoint(b.sources) and not _same_passage(a, b)}
 
 
 def _original(text: str, seen: Sequence[Passage], names: list[str]) -> bool:

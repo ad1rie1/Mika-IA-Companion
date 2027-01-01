@@ -13,7 +13,7 @@ from mika.contracts import memory as mc
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
 from mika.faculties.identity import IdentityParams
-from mika.faculties.self import SelfParams, SelfState
+from mika.faculties.self import SelfParams, SelfState, recollection
 from mika.faculties.self.experiments import Experiment, compared, started
 from mika.faculties.self.inner import _sources_withdrawn, inner_changes
 from mika.kernel.clock import DAY, HOUR, US
@@ -42,6 +42,8 @@ class Quiet(Workshop):
     withdrawals = 0
 
     def get(self, key):
+        if key == c.WORK_HISTORY:
+            return recollection.history(self.reserved, None)
         if key == c.EXPERIMENT_BUDGET:
             return self.env.params_of("self", self.root).experiment_budget
         if key == mc.WITHDRAWAL_SEQ:
@@ -78,6 +80,11 @@ async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=
         name, = req.tools
         return response(name.name, pair if len(calls) == 1 else review)
 
+    async def ask(req):
+        # Ces scénarios isolent le choix et la comparaison. L’ancien bilan ne suggère rien.
+        assert req.tools[0].name == "recall_work"
+        return response("recall_work", dict(bilan=0, extrait=""))
+
     async def refresh():
         return frame
 
@@ -92,7 +99,7 @@ async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=
         events.append(draft.data)
 
     ctx = NS(frame=frame, state=state, ports={"store": db}, llm=NS(call=call), run_id="essai", emit=emit,
-             refresh=refresh)
+             refresh=refresh, ask=ask)
     await process.run(ctx)
     return calls, events
 

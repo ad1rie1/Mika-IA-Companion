@@ -8,8 +8,9 @@ from typing import Any
 from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
 from mika.faculties.self.faculty import SELF, SelfState
-from mika.faculties.self.records import Encounter
+from mika.faculties.self.records import Encounter, WorkMemory
 from mika.faculties.self.studies import Source, books_from
+from mika.vocab.lineage import Lineage
 from mika.vocab.privacy import Sensitivity
 
 
@@ -42,6 +43,25 @@ def _completed(s: SelfState, e, cx) -> SelfState:
             or d.sensitivity or not d.result or not d.result.ref or d.result.level > Sensitivity.PERSONAL):
         return s
     return _keep(s, Encounter(e.seq, e.at, d.result.ref, project=d.project, objective=d.objective))
+
+
+def reviewed(s: SelfState, event: Any) -> tuple[WorkMemory, ...]:
+    """Seulement les bilans que le récit a pu vérifier et réellement présenter, dans son cercle."""
+    d = event.data
+    if not d.personal_reports or not d.keeper or d.keeper not in d.about:
+        return ()
+    circle = c.own_circle(d.keeper)
+    if circle not in d.lineage.requirements or not set(d.personal_reports) <= set(d.encounters_seen):
+        return ()
+    work = []
+    for x in s.encounters:
+        if x.id not in d.personal_reports or not 0 < x.id < event.seq or x.at > event.at:
+            continue
+        documents = tuple(key for _, key in x.readings)
+        pieces = (f"closing:{x.id}",) if x.project else tuple(f"document:{key}" for key in documents)
+        work.append(WorkMemory(x.id, "project" if x.project else "reading", pieces, "", x.result, "", (),
+                               Lineage(requirements=(circle,)), (d.keeper,), documents=documents, at=x.at, encounter=x))
+    return tuple(work)
 
 
 def available(x: Encounter, view: Any) -> bool:

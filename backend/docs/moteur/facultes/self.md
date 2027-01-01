@@ -164,20 +164,17 @@ créations récentes et la version retenue. Un second appel compare les pièces.
 `studio.py` produit les grilles ou les nombres. Le bilan doit citer une différence entre sorties.
 Les images PNG sont facultatives selon les capacités du modèle du récit. Programmes et pièces restent privés.
 
-Mika peut choisir une lecture locale parmi les titres proposés à tour de rôle par intérêt, les plus
-récents d’abord. Elle confronte son attente à l’extrait conservé et cite un passage unique vérifiable.
-Le passage reste privé. Cette relecture laisse ses goûts et ses intérêts intacts.
+Les lectures locales alternent les intérêts, titres récents d’abord. Mika compare son attente
+à un passage unique vérifié et privé. Ses goûts et intérêts restent intacts.
 
 Pour un projet local (ADR 0437, 0438, 0440), elle relit en privé ses souvenirs à l’origine du fil,
 sa proposition éventuelle, son attente, le compte rendu et des extraits du dépôt à la clôture.
 Seul le rapport ou un fichier peut étayer son bilan. Le projet ignore les motifs et les souvenirs.
 
-Dans `faculties/self/inquiries.py`, une aspiration peut aussi attendre une lecture nouvelle (ADR 0429).
-Mika désigne un sujet du tirage ordinaire et choisit combien de temps attendre. L’attente reste liée
-à la question, à sa version et à la personne concernée. L’exploration connaît le sujet seul. Au retour,
-l’atelier confronte les nouveaux extraits à l’attente dans le second appel déjà prévu. La réservation
-de ce second appel survit au redémarrage. Un bilan refusé, une source déjà connue du parcours ou
-une attente devenue caduque ne donnent aucune impression.
+Pour une nouvelle lecture (`inquiries.py`, ADR 0429), Mika choisit un sujet ordinaire et un délai.
+Seul le sujet part en exploration. Le second appel reste réservé après redémarrage. Il confronte
+les extraits à l’attente du même fil, version et personne. Un refus, un doublon ou une attente
+caduque ne donnent aucune impression.
 
 Chaque version ordinaire reçoit des essais, échecs compris. Zéro suspend l’atelier. Décliner les voies proposées
 suspend la question sans nouvel appel. Sur un bilan neuf, Mika peut céder un essai libre d’une piste en
@@ -189,11 +186,13 @@ constat sur les pièces citées et les limites de sa démarche. Si elle diffère
 une intuition et ce qui la retient. Le récit et le prochain essai retrouvent ces nuances avec les
 questions, méthodes et bilans récents. Aucune conclusion n’est certifiée (ADR 0430, 0442).
 
-Plusieurs essais peuvent nourrir un récit intime sans nouvelle conversation. Seuls les bilans
-présentés comptent comme relus.
-Même après expiration du fil, reprendre un récit antérieur conserve ses restrictions
-et ses personnes. Si ses sources supplémentaires dépassent le budget d’une relecture, son texte reste
-de côté. Les variantes restent hors de ce récit. Ni le portrait commun ni les goûts publiés ne sont modifiés par l’atelier.
+Le récit intime peut reprendre les seuls bilans présentés sans nouvelle conversation. Il conserve
+leurs droits après expiration, écarte les textes hors budget et les variantes. Le portrait commun
+et les goûts publiés restent intacts.
+
+Avant un choix privé, elle peut citer un ancien constat ou ressenti, même après abandon.
+`recollection.py` vérifie les sources et joint les limites. L’index privé garde jusqu’à 128 bilans
+en plus des douze repères, dont ses lectures et projets autonomes (ADR 0457).
 
 Une pause ou une question sans essai disponible peut retrouver une occasion (ADR 0431, 0441).
 Un souvenir discret peut remonter avec le bilan. Mika dit en privé ce que ce moment rend possible.

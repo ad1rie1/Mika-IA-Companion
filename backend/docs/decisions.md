@@ -66,7 +66,7 @@
 - 0360 — Les moments vécus à travers un proche
 - 0361 — Ce qu'elle pense des gens est à elle, et lui revient quand on les nomme
 - 0362 — Ce qu'un tiers lui apprend de dur sur quelqu'un lui donne envie de prendre de ses nouvelles
-- 0364 — Une situation se suit tant qu'on en parle ; un souvenir qui revient dit de quand il date
+- 0364 — Suivi des situations et âge des souvenirs
 - 0367 — À qui a-t-elle raconté quoi ?
 - 0370 — Ce qui lui revient dit ce qu'il en reste
 - 0371 — Une période se rappelle
@@ -133,6 +133,7 @@
 - 0391 — Le récit intime
 - 0446 — Se relire
 - 0447 — Relire ses essais
+- 0457 — D’un essai à l’autre
 - 0448 — Après un essai
 - 0449 — Avec le recul
 - 0450 — Pour elle-même

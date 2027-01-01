@@ -65,6 +65,10 @@ class WorkMemory:
     crafted: bool = False  # comparaison ou extrait du fichier réellement produit
     style_seen: int = 0
     drawing_change: DrawingChange = ""
+    at: int = 0
+    stopped: bool = False
+    encounter: Encounter | None = None
+    recalled: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +107,18 @@ class Life:
     consulted: int = 0  # dernière lecture proposée à l’atelier, y compris sans suite
 
     affinity: Affinity | None = None
+    # Index privé des autres bilans. Les douze repères restent la seule matière de l’autobiographie.
+    archive: tuple[WorkMemory, ...] = ()
+
+    def remember(self, reports: tuple[WorkMemory, ...]) -> Life:
+        if not reports:
+            return self
+        unique = {w.id: w for w in (*self.archive, *reports)}
+        return replace(self, archive=tuple(unique[i] for i in sorted(unique)[-128:]))
+
+    @property
+    def history(self) -> tuple[WorkMemory, ...]:
+        return (*self.archive, *self.work)
 
     def mark_affinity_seen(self, a: AspirationRef, revision: int, seq: int) -> Life:
         note = self.affinity
@@ -144,8 +160,9 @@ class Life:
         # Couvrir les intervalles les moins représentés, même après des mois très denses.
         while len(keep) < min(12, len(dates)):
             keep.add(max(dates.keys() - keep, key=lambda i: (min(abs(dates[i] - dates[j]) for j in keep), i)))
-        work = (*self.work, result) if result else self.work
-        return replace(self, moments=tuple(sorted(((i, dates[i]) for i in keep), key=lambda x: (x[1], x[0]))),
+        work = (*self.work, replace(result, at=dates[result.id])) if result else self.work
+        life = self.remember(tuple(w for w in work if w.id not in keep))
+        return replace(life, moments=tuple(sorted(((i, dates[i]) for i in keep), key=lambda x: (x[1], x[0]))),
                        work=tuple(w for w in work if w.id in keep))
 
     def without(self, ids: set[int], subject: str = "") -> Life:
@@ -157,7 +174,9 @@ class Life:
         if note and (not ids.isdisjoint(note.lineage.sources) or subject in note.about
                      or not removed.isdisjoint(note.sources)):
             note = None
-        return replace(self, moments=tuple(pair for pair in self.moments if pair[0] not in removed),
+        archive = tuple(w for w in self.archive if w.id not in ids and ids.isdisjoint(w.lineage.sources)
+                        and subject not in w.about)
+        return replace(self, archive=archive, moments=tuple(pair for pair in self.moments if pair[0] not in removed),
                        work=tuple(w for w in self.work if w.id not in removed), view=view, affinity=note)
 
 
@@ -211,7 +230,7 @@ class Inner:
             return ()
         cited = tuple(work[i] for i in ids if i in methods)
         for w in cited:
-            if (not 0 < w.aspiration < w.id < view.revision or not w.roots or w.method != methods[w.id]
+            if (w.stopped or not 0 < w.aspiration < w.id < view.revision or not w.roots or w.method != methods[w.id]
                     or not (w.finding or w.observation) or not set(w.anchors) <= set(view.anchors)
                     or w.lineage.internal_only or not set(w.lineage.sources) <= set(view.lineage.sources)
                     or not set(w.lineage.requirements) <= set(view.lineage.requirements)

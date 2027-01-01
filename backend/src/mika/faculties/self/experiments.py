@@ -15,7 +15,7 @@ from mika.contracts import memory as memory_c
 from mika.contracts import projects as projects_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
-from mika.faculties.self import inquiries, project_review, studio, writings
+from mika.faculties.self import encounters, inquiries, project_review, recollection, studio, writings
 from mika.faculties.self.aspirations import Workshop, bearings, origin, private
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.inner import affinity_text, keeper_of, personal_sources, recovered_personal
@@ -24,6 +24,7 @@ from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
 from mika.faculties.self.records import WorkMemory
 from mika.faculties.self.studies import EXCERPT, Book, Source, books_from, shelf
+from mika.faculties.self.work_memory import Result, passage
 from mika.kernel.clock import DAY, HOUR
 from mika.kernel.events import Content, VoiceProvenance
 from mika.kernel.faculty import CatchUp, schema_of
@@ -228,25 +229,26 @@ def compared(s: SelfState, e, cx) -> SelfState:
         updated = replace(a, experiences=recent, documents=documents, kept=kept, attempt=0, inquiry=None, deferral=None,
                           question=question or "", due=due if question else 0)
         remaining = tuple(updated if v == a else v for v in inner.aspirations)
-        # Après validation de la version et des pièces seulement. L’acquittement du récit
-        # et la rotation des derniers essais ne changent pas la date de cette expérience.
-        if ((d.anchors or own) and d.anchors == a.anchors and set(d.anchors) <= set(a.lineage.sources)
-                and assessment and (finding or appraisal.observation) and d.attempt < e.seq):
-            if isinstance(result, c.Comparison):
-                method, pieces = result.medium, (result.first, result.second)
-            elif isinstance(result, c.Study):
-                method, pieces = "reading", (f"document:{result.document}",)
-            else:
-                method = "blocked" if result.status == projects_c.BLOCKED else "project"
-                pieces = (f"closing:{result.closing}",)
-            crafted = (isinstance(d, c.Compared) and all(0 <= start < end for start, end in d.passages)
-                       or isinstance(d, c.ProjectReviewed) and d.status == projects_c.DONE and d.artifact > 0)
-            guided = a.inquiry.style_seen if a.inquiry else life.style_at(e.seq)
-            memory = WorkMemory(e.seq, method, pieces, finding, appraisal.observation, appraisal.limitation,
-                                d.anchors, a.lineage, a.about, a.id, a.roots, tuple(sorted(updated.known_documents)),
-                                crafted=crafted, style_seen=guided,
-                                drawing_change=d.drawing_change if method == "drawing" else "")
-            life = life.add(((e.seq, e.at),), memory)
+    # Après validation de la version et des pièces seulement. L’acquittement du récit
+    # et la rotation des derniers essais ne changent pas la date de cette expérience.
+    if ((not d.drop or d.reviewed_end) and (d.anchors or own) and d.anchors == a.anchors and set(d.anchors) <= set(a.lineage.sources)
+            and assessment and (finding or appraisal.observation) and d.attempt < e.seq):
+        if isinstance(result, c.Comparison):
+            method, pieces = result.medium, (result.first, result.second)
+        elif isinstance(result, c.Study):
+            method, pieces = "reading", (f"document:{result.document}",)
+        else:
+            method = "blocked" if result.status == projects_c.BLOCKED else "project"
+            pieces = (f"closing:{result.closing}",)
+        crafted = (isinstance(d, c.Compared) and all(0 <= start < end for start, end in d.passages)
+                   or isinstance(d, c.ProjectReviewed) and d.status == projects_c.DONE and d.artifact > 0)
+        guided = a.inquiry.style_seen if a.inquiry else life.style_at(e.seq)
+        known_docs = replace(a, documents=documents).known_documents
+        memory = WorkMemory(e.seq, method, pieces, finding, appraisal.observation, appraisal.limitation,
+                            d.anchors, a.lineage, a.about, a.id, a.roots, tuple(sorted(known_docs)),
+                            crafted=crafted, style_seen=guided, stopped=d.drop, recalled=a.recalled,
+                            drawing_change=d.drawing_change if method == "drawing" else "")
+        life = life.add(((e.seq, e.at),), memory)
     return replace(s, inner=replace(inner, aspirations=remaining, life=life))
 
 
@@ -255,13 +257,13 @@ def available(view: Any) -> bool:
 
 
 async def write[T: BaseModel](ctx: Any, model: type[T], name: str, purpose: str, instruction: str,
-                              lines: list[str], *, images: tuple[Image, ...] = ()) -> tuple[T, VoiceProvenance] | None:
+                              lines: list[str], *, images: tuple[Image, ...] = (), optional: bool = False) -> tuple[T, VoiceProvenance] | None:
     persona = persona_for(ctx.frame, "full")
     req = LLMRequest(role="narrative", call_id=f"{ctx.run_id}#{name}", persona=persona,
                      system_stable=f"{persona.text}\n\n{instruction}", messages=(Message("user", "\n".join(lines), images=images),),
                      tools=(ToolDecl(name, purpose, schema_of(model)),), max_tokens=1200, lane="background", priority=4)
-    response = await ctx.llm.call(req)
-    if (response.truncated_tool_call or response.stop in ("refusal", "max_tokens")
+    response = await ctx.ask(req) if optional else await ctx.llm.call(req)
+    if (not response or response.truncated_tool_call or response.stop in ("refusal", "max_tokens")
             or len(response.tool_calls) != 1 or response.tool_calls[0].name != name):
         return None
     try:
@@ -680,6 +682,8 @@ class Experiment:
         withdrawals = frame.get(memory_c.WITHDRAWAL_SEQ)
         budget = frame.get(c.EXPERIMENT_BUDGET)
         book: Book | None = None
+        past: Result | None = None
+        source: WorkMemory | None = None
 
         def current(view):
             # Une arrivée à raconter plus tard ne modifie pas l'essai déjà lancé.
@@ -688,6 +692,8 @@ class Experiment:
                     and view.get(memory_c.WITHDRAWAL_SEQ) == withdrawals
                     and view.get(c.EXPERIMENT_BUDGET) == budget
                     and (not hint or view.get(c.AFFINITY_AVAILABLE) == affinity_seen)
+                    and (not source or source in view.get(c.WORK_HISTORY)
+                         and (not source.encounter or encounters.available(source.encounter, view)))
                     and (not resume or view.now < resume.until and inquiries.current(view, resume))
                     and (book is None or book.source.available(view)))
 
@@ -712,6 +718,7 @@ class Experiment:
             view = await ctx.refresh()
             return (current(view) and store.content(refs) == texts
                     and (not hint or affinity_text(state.inner, keeper, store, view) == hint)
+                    and (not source or recollection.read(source, keeper, view, store) == past)
                     and testimony(a, keeper, store, view) == memories)
 
         def show(ref: str) -> str:
@@ -730,6 +737,33 @@ class Experiment:
         if funded and a.investment:
             lines.append(phrase("self.experiment.investment", text=show(a.investment)))
 
+        # Le rapprochement précède seulement le choix, jamais le bilan ni une reprise d’enquête.
+        echoes = []
+        if not resume and not hint and not funded and (history := ctx.frame.get(c.WORK_HISTORY)):
+            topic = texts[a.ref] + "\n" + texts[a.test_question]
+            options = recollection.candidates(history, a, keeper, ctx.frame, store, topic)
+            if options:
+                association = await write(ctx, recollection.Recall, "recall_work", phrase("self.experiment.recall_tool"),
+                                          phrase("self.experiment.recall"), recollection.menu(frame, topic, options),
+                                          optional=True)
+                if association and (past := association[0].match(options)):
+                    source = next(w for w in history if w.id == past.id)
+                if not await valid():
+                    return
+                if past and association:
+                    link = c.WORK_RECALLED.draft(aspiration=a.id, attempt=a.attempt, source=past.id,
+                                                  voice=association[1])
+                    try:
+                        await ctx.emit(link, guard=Guard("bilan retrouvé", reads=(memory_c.WITHDRAWAL_SEQ,),
+                                                         predicate=current))
+                    except Superseded:
+                        return
+                    revised = next((v for v in ctx.frame.get(c.ASPIRATIONS_FOR(keeper))
+                                    if v.id == a.id and v.recalled_at == a.attempt and past.id in v.recalled), None)
+                    if not revised:
+                        return
+                    a = revised
+                    echoes = [text for text in (past.observation, past.text, past.limitation) if text]
         names = [*known_names(ctx.frame), ctx.frame.get(identity_c.IDENTITY(keeper)).name]
         books = ()
         topics = ()
@@ -755,12 +789,15 @@ class Experiment:
                 suggestion = (phrase("self.experiment.style", day=day, text=text) if note.style
                               else phrase("self.experiment.affinity", day=day, text=text))
                 choice.extend((UNTRUSTED_NOTE, suggestion))
+            if past:
+                day = frame.local(past.born_at).date().isoformat()
+                choice.extend((UNTRUSTED_NOTE, phrase("self.experiment.recalled", day=day, text=passage(past))))
             made = await choose(ctx, choice, books, topics, drafts)
             if not made or not await valid():
                 return
             plan, author = made
-            if hint and any(Workshop(sketches=[hint]).copied(value) for value in plan.model_dump().values()
-                            if isinstance(value, str)):
+            protected = Workshop(sketches=[hint, *echoes])
+            if any(protected.copied(value) for value in plan.model_dump().values() if isinstance(value, str)):
                 return
             if plan.programme and (not plan.b.strip() or isinstance(plan, Choice) and (plan.lecture or plan.attente.strip())
                                    or isinstance(plan, InquiryChoice) and plan.topic):
@@ -801,7 +838,8 @@ class Experiment:
             checked = await study(ctx, context(), books, store, expectation, resume.id, local=resume.local)
             result = c.STUDIED
         elif isinstance(plan, InquiryChoice) and plan.topic:
-            if await request_inquiry(ctx, a, topics, plan, author, names, current, self.rejected, affinity_seen, hint):
+            if await request_inquiry(ctx, a, topics, plan, author, names, current, self.rejected, affinity_seen,
+                                     " ".join((hint, *echoes))):
                 self.retry.pop(a.id, None)
             return
         elif isinstance(plan, Choice) and plan.lecture:
@@ -823,9 +861,9 @@ class Experiment:
         review, voice, evidence = checked
         # Le témoignage oriente l’essai. Il ne peut pas en tenir lieu, même cité dans une variante.
         quotes = (review.extrait_a, review.extrait_b) if isinstance(review, Review) else (review.extrait,)
-        if any(q.strip() in text for q in quotes if len(q.strip()) >= MIN_QUOTE for text in memories):
+        if any(q.strip() in text for q in quotes if len(q.strip()) >= MIN_QUOTE for text in (*memories, *echoes)):
             return
-        protected = Workshop(sketches=[*memories, hint])
+        protected = Workshop(sketches=[*memories, hint, *echoes])
         if any(protected.copied(t) or (t.strip() and any(t.strip() in raw for raw in memories))
                for t in review.conclusions()):
             return
@@ -837,7 +875,8 @@ class Experiment:
         detail = reflections(review, names, [*texts.values(), review.impression, review.bilan, review.suite])
         draft = result.draft(aspiration=a.id, question_ref=a.test_question, attempt=a.attempt, anchors=a.anchors,
                              author=author, voice=voice, finding=finding, assessment=assessment, question=question,
-                             delay=review.delai, drop=review.abandonner, about=a.about, affinity_seen=affinity_seen,
+                             delay=review.delai, drop=review.abandonner, reviewed_end=review.abandonner,
+                             about=a.about, affinity_seen=affinity_seen,
                              **detail, **evidence)
         try:
             await ctx.emit(draft, guard=Guard("essai privé", reads=(memory_c.WITHDRAWAL_SEQ,), predicate=current))

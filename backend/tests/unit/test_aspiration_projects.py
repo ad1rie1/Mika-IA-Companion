@@ -218,7 +218,10 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
             await mind.rebuild(["self", "goals", "projects"])
             assert mind.frame().state("self").inner == saved
             if case == "drop":
-                assert not saved.aspirations and not saved.life.work
+                assert not saved.aspirations and not saved.resting and not saved.perspective(mind.frame().now)
+                stopped, = saved.life.work
+                assert d.reviewed_end and stopped.stopped and stopped.id == reviewed.seq
+                assert stopped.observation and stopped.pieces == (f"closing:{closed.seq}",)
                 return
             trial, = saved.life.work
             assert trial.id == reviewed.seq and trial.pieces == (f"closing:{closed.seq}",)

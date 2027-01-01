@@ -26,6 +26,13 @@ class Result:
     crafted: bool = False
     style_seen: int = 0
     drawing_change: c.DrawingChange = ""
+    stopped: bool = False
+    recalled: tuple[int, ...] = ()
+
+
+def independent_results(left: Result | WorkMemory, right: Result | WorkMemory) -> bool:
+    """Ni la même inspiration, ni une suggestion tirée de l’autre essai."""
+    return {left.id, *left.recalled}.isdisjoint((right.id, *right.recalled))
 
 
 def style_pair(left: Result | WorkMemory, right: Result | WorkMemory) -> bool:
@@ -34,19 +41,22 @@ def style_pair(left: Result | WorkMemory, right: Result | WorkMemory) -> bool:
                 and left.observation != right.observation and not (left.style_seen and right.style_seen))
 
 
-def results(work: tuple[WorkMemory, ...], dates: dict[int, int], store: Any) -> dict[int, Result]:
+def results(work: tuple[WorkMemory, ...], dates: dict[int, int], store: Any, *, partial: bool = False) -> dict[int, Result]:
+    """Une recherche peut ignorer les bilans incomplets. Chaque bilan retenu reste entier."""
     refs = {r for w in work for r in (w.finding, w.observation, w.limitation) if r}
     texts = store.content(sorted(refs)) if refs else {}
-    if not all(texts.get(r) for r in refs):
+    if not partial and not all(texts.get(r) for r in refs):
         return {}
     return {w.id: Result(w.id, dates[w.id], w.pieces, w.method, texts.get(w.finding, ""),
                          texts.get(w.observation, ""), texts.get(w.limitation, ""), w.crafted, w.style_seen,
-                         w.drawing_change)
-            for w in work if w.id in dates}
+                         w.drawing_change, w.stopped, w.recalled)
+            for w in work if w.id in dates and all(texts.get(r) for r in (w.finding, w.observation, w.limitation) if r)}
 
 
 def passage(k: Result) -> str:
     lines = [phrase(f"self.autobiography.methods.{k.method}")]
+    if k.stopped:
+        lines.append(phrase("self.experiment.ended"))
     if k.observation:
         lines.append(phrase("self.autobiography.observation", text=quoted(neutral(k.observation))))
     if k.text:

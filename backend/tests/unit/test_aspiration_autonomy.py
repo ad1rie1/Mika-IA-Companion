@@ -15,7 +15,7 @@ from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
 from mika.faculties.goals.faculty import GoalsParams
 from mika.faculties.identity import IdentityParams
-from mika.faculties.self import SelfParams
+from mika.faculties.self import SelfParams, recollection
 from mika.faculties.self.interests import _explored
 from mika.faculties.self.narrative import story_ref
 from mika.kernel.clock import DAY, HOUR, US
@@ -145,6 +145,9 @@ def test_from_her_own_work_without_a_conversation(tmp_path, case):
                 assert not inner.text_ref and not inner.aspirations and calls == ["record_story"]
                 return
             assert not state.encounters and not inner.sources and not inner.lineage.sources
+            archived, = inner.life.archive
+            assert archived.encounter == x and archived.observation == x.result and not archived.finding
+            assert archived.about == (WHO,) and not archived.anchors and REPORT not in repr(archived)
             assert inner.text_ref and story_ref(state, WHO, private(WHO), frame) == inner.text_ref
             assert story_ref(state, WHO, ROOM, frame) != inner.text_ref
             assert story_ref(state, "user_2", private("user_2"), frame) != inner.text_ref
@@ -153,6 +156,10 @@ def test_from_her_own_work_without_a_conversation(tmp_path, case):
                 return
             a, = inner.aspirations
             assert a.inspiration.encounter == x.id and a.inspiration.project == x.project
+            assert not recollection.eligible(archived, a, frame.now)
+            other = replace(a, inspiration=None, documents=(), attempt=a.comparison.id + 1)
+            earlier, = recollection.candidates((archived,), other, WHO, frame, mind.store, "Autre piste")
+            assert earlier.observation == REPORT and not earlier.text
             assert a.known_documents == {key for _, key in x.readings}
             if trial:
                 assert calls == ["record_story", "choose_experiment", "review_project", "review"]
@@ -166,7 +173,7 @@ def test_from_her_own_work_without_a_conversation(tmp_path, case):
             assert mind.frame().state("self").inner == inner
             await kernel.forget(WHO)
             await mind.rebuild(["self", "memory"])
-            assert not mind.frame().get(c.ASPIRATIONS_FOR(WHO))
+            assert not mind.frame().get(c.ASPIRATIONS_FOR(WHO)) and not mind.frame().get(c.WORK_HISTORY)
             assert not any(mind.store.content([a.ref, a.inspiration.reason]).values())
         finally:
             release.set()

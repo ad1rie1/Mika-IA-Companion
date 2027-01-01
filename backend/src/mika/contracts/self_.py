@@ -362,6 +362,8 @@ class InnerNarrated(Payload):
     pending_feedback: tuple[int, ...] = ()  # inscriptions encore à examiner
     view_seen: int = Field(default=0, ge=0)  # souhait réellement présenté à l’atelier
     encounters_seen: tuple[int, ...] = Field(default=(), max_length=12)
+    #: Les comptes rendus effectivement relus, hors titres déjà proposés à l’atelier.
+    personal_reports: tuple[int, ...] = Field(default=(), max_length=3)
     comparisons_seen: tuple[int, ...] = ()  # impressions réellement présentées au récit intime
     offered_readings: tuple[tuple[int, int, int, int], ...] = ()  # aspiration, séance, lecture, document
     selected_reading: tuple[int, int] | None = None  # aspiration, lecture
@@ -393,6 +395,15 @@ class ExperimentStarted(Payload):
     aspiration: int
     question_ref: str
     resume: int = 0  # second appel, après une exploration, dans le budget réservé
+
+
+class WorkRecalled(Payload):
+    """Le bilan retenu avant un essai privé. Aucun mot du rapprochement ne devient un fait."""
+
+    aspiration: int
+    attempt: int
+    source: int
+    voice: VoiceProvenance
 
 
 class ObjectiveWithheld(Payload):
@@ -453,6 +464,8 @@ class ExperimentResult(WorkshopChoice):
     question: Content | None = None
     delay: int = Field(default=1, ge=1, le=90)
     drop: bool = False
+    #: Une conclusion vérifiée peut survivre au renoncement depuis 0457, sans réinterpréter un ancien arrêt.
+    reviewed_end: bool = False
     about: tuple[str, ...]
 
 
@@ -662,6 +675,7 @@ INNER_NARRATED = event_type("self.inner_narrated", OWNER, InnerNarrated, public=
                             content=("text", "reflection", "trial", "feeling", "aim", "sketch", "opening", "question", "support"),
                             subjects=("about",), authored=True)
 EXPERIMENT_STARTED = event_type("self.experiment_started", OWNER, ExperimentStarted)
+WORK_RECALLED = event_type("self.work_recalled", OWNER, WorkRecalled, authored=True)
 OBJECTIVE_WITHHELD = event_type("self.objective_withheld", OWNER, ObjectiveWithheld)
 EXPERIMENT_DEFERRED = event_type("self.experiment_deferred", OWNER, ExperimentDeferred,
                                  content=("hypothesis", "limitation"), subjects=("about",), authored=True)
@@ -729,6 +743,7 @@ SELF_VIEW = FactFamily("self.view_for", arg=str, type=object, time_varying=True)
 AFFINITY_AVAILABLE = FactKey("self.affinity_available", type=int)
 VIEW_SEEN = FactKey("self.view_seen", type=int)
 LIFE_MOMENTS = FactKey("self.life_moments", type=tuple)
+WORK_HISTORY = FactKey("self.work_history", type=tuple)
 VIEW_PROVENANCE = "autobiography:"
 
 
@@ -944,6 +959,8 @@ class AspirationRef:
     recall_budget: int = 0  # plafond lors du transfert à une piste arrivée à échéance
     deferral: Deferral | None = None
     withheld: bool = False  # la dernière tentative a buté sur le contrôle de transmission
+    recalled: tuple[int, ...] = ()  # expériences déjà retenues pour les choix de ce fil
+    recalled_at: int = 0  # réservation associée au dernier rapprochement
 
     @property
     def deferred(self) -> bool:
