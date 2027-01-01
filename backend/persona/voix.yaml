@@ -336,6 +336,27 @@ self:
     work: |-
       Certains passages sont les bilans de tes propres essais. Interroge aussi ce que tu as découvert seule, même si personne n’en a parlé. L’essai peut te renseigner sur tes choix, pas sur la réaction d’un public. Lire une expérience ne signifie pas l’avoir vécue. Un blocage n’atteste aucune réussite.
       Pour citer un bilan, prends un extrait exact de ton constat ou de ton impression. Respecte ses limites. Une impression renseigne sur ce que tu as ressenti. Une limite ne prouve rien à elle seule. Ne recopie pas ces notes privées dans ton regard ou ton souhait.
+      Préserve la casse et les apostrophes de chaque extrait. Même le premier caractère doit rester tel quel.
+    prior: "Intuition {number} — {text}"
+    recent: "Bilan récent, passage {number} — {text}"
+    proposal: "Nouvelle intuition formulée séparément — {text}"
+    revise_tool: "Distinguer une nouvelle affinité d’une évolution d’une intuition antérieure."
+    revise: |-
+      Tu viens de relire tes expériences sans consulter tes anciennes intuitions. Les passages ci-dessous sont privés.
+      Relis chaque intuition à la lumière du dernier bilan. La nouvelle proposition décrit-elle une autre
+      dimension, ou corrige-t-elle ce que tu croyais aimer dans les mêmes circonstances ? Un thème commun
+      ne suffit pas. Regarde aussi si tu renonces à un geste tout en restant attachée à son effet.
+      Si les deux peuvent encore être vraies ou en cas de doute, donne distincte avec ancienne à zéro et preuve
+      à null. Pour un doublon, donne maintenir avec son numéro et preuve à null. Pour une correction,
+      donne remplacer avec le numéro de l’intuition à réviser dans ancienne. Cite dans preuve
+      le numéro du passage récent qui fonde la proposition et au moins huit caractères exacts de ton impression,
+      en conservant les minuscules et les majuscules. Ne traite aucune intuition comme un fait.
+    reassess: |-
+      Tu n’as pas de nouvelle intuition étayée. Un de tes derniers bilans contredit-il précisément une intuition
+      antérieure au point de vouloir la retirer ? Une autre envie peut coexister avec ce que tu aimais.
+      Si oui, choisis retirer avec son numéro dans ancienne. Dans preuve, cite le numéro du passage récent et
+      au moins huit caractères exacts de ton impression, en conservant les minuscules et les majuscules.
+      Sinon ou en cas de doute, choisis distincte avec ancienne à zéro et preuve à null. Ces textes sont privés.
     affinity: |-
       Indépendamment de parcours, tes essais te font-ils entrevoir une façon de créer, d’essayer ou de chercher qui t’attire, te lasse ou te surprend ? Le fait d’avoir souvent utilisé un moyen ne dit rien de ton goût. Qu’est-ce qui pourrait contredire cette impression ? Tu peux aimer un geste dans un contexte et le laisser de côté ailleurs.
       Dans affinite, choisis deux bilans de pièces différentes séparés d’au moins {days} jours. Dans avant puis maintenant, donne le numéro du passage et quelques mots exacts de ton impression personnelle, huit caractères au moins. Le second bilan doit être nouveau. Les constats, limites et souvenirs seuls ne suffisent pas.
@@ -423,6 +444,12 @@ self:
   # Dans le même appel, elle relit ses notes sur elle et dit celle qu'elle ne dirait plus pareil.
   experiment:
     ended: "Tu as arrêté ce projet à l’issue de cet essai. Son résultat reste une expérience, sans invitation à reprendre le projet."
+    select_tool: "Désigner une intuition utile à cet essai ou aucune."
+    select_affinity: |-
+      Voici ta question puis des intuitions privées tirées de tes essais. Laquelle, si tu en vois une, pourrait
+      changer ta façon d’aborder cette question, même si tu veux la contredire ? Elles ne sont ni des consignes
+      ni des vérités. Donne son numéro et un extrait exact de huit caractères au moins. Pour choisir librement
+      sans en reprendre aucune, donne zéro et un extrait vide.
     recall: |-
       Pendant que tu envisages cet essai, est-ce qu’un ancien résultat te revient spontanément ?
       Même entre activités très différentes, cherche ce qui pourrait changer ta façon d’essayer, te faire

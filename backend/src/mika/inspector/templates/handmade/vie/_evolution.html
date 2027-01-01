@@ -33,10 +33,11 @@
         <span>{{ label }}<strong>{{ count }}</strong></span></a>
     {% endfor %}
   </div>
-  {% if affinity %}
-    <section class="now-card ev-portrait" aria-labelledby="ev-affinity-title">
+  {% for affinity in affinities %}
+    {% set heading = 'ev-affinity-title' if loop.first else 'ev-affinity-title-' ~ loop.index %}
+    <section class="now-card ev-portrait" aria-labelledby="{{ heading }}">
       <header class="now-card-head">
-        <h2 id="ev-affinity-title">Affinité créative</h2>
+        <h2 id="{{ heading }}">Affinité créative{% if not loop.first or not loop.last %} · {{ loop.index }} / {{ loop.length }}{% endif %}</h2>
         <span class="ev-meta">{{ tab.cell(affinity['usage']) }}</span>
       </header>
       <div class="ev-impression">
@@ -53,9 +54,10 @@
       <div class="ev-meta">
         {{ tab.cell(affinity['avant']) }} {{ tab.cell(affinity['début']) }}
         {{ glyph('arrow') }} {{ tab.cell(affinity['maintenant']) }} {{ tab.cell(affinity['fin']) }}
+        {% if 'mémoire' in affinity %} · {{ tab.cell(affinity['mémoire']) }}{% endif %}
       </div>
     </section>
-  {% endif %}
+  {% endfor %}
   {% if portrait %}
     <section class="now-card ev-portrait" aria-labelledby="ev-portrait-title">
       <header class="now-card-head">

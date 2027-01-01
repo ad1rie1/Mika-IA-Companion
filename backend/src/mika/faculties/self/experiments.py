@@ -16,13 +16,13 @@ from mika.contracts import projects as projects_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
 from mika.faculties.self import encounters, inquiries, project_review, recollection, studio, writings
-from mika.faculties.self.aspirations import Workshop, bearings, origin, private
+from mika.faculties.self.aspirations import Workshop, bearings, excerpt_in, origin, private
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.inner import affinity_text, keeper_of, personal_sources, recovered_personal
 from mika.faculties.self.narrative import known_names
 from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
-from mika.faculties.self.records import WorkMemory
+from mika.faculties.self.records import Affinity, WorkMemory
 from mika.faculties.self.studies import EXCERPT, Book, Source, books_from, shelf
 from mika.faculties.self.work_memory import Result, passage
 from mika.kernel.clock import DAY, HOUR
@@ -618,6 +618,31 @@ def _experiment_budget(s: SelfState, cx) -> int:
     return params(cx.params).experiment_budget
 
 
+class AffinityChoice(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    numero: int = Field(ge=0)
+    extrait: str = Field(max_length=360)
+
+
+async def select_affinity(ctx: Any, a: c.AspirationRef, topic: str) -> tuple[Affinity | None, str]:
+    inner, store = ctx.state.inner, ctx.ports["store"]
+    options = [(n, text) for n in inner.life.affinities if n.fits(a)
+               and (text := affinity_text(inner, inner.keeper, store, ctx.frame, n))]
+    if len(options) == 1:
+        return options[0]
+    if options:
+        lines = [UNTRUSTED_NOTE, quoted(neutral(topic))]
+        lines.extend(phrase("self.autobiography.prior", number=i, text=quoted(neutral(text)))
+                     for i, (_, text) in enumerate(options, 1))
+        choice = await write(ctx, AffinityChoice, "choose_affinity", phrase("self.experiment.select_tool"),
+                             phrase("self.experiment.select_affinity"), lines, optional=True)
+        if choice and 1 <= choice[0].numero <= len(options):
+            note, text = options[choice[0].numero - 1]
+            if excerpt_in(choice[0].extrait, text):
+                return note, text
+    return None, ""
+
+
 @SELF.process("self.experiment", wake_on=[c.INNER_NARRATED, body_c.WOKE, c.COMPARED, c.STUDIED,
                                           c.PROJECT_REVIEWED, goals_c.GOAL_CLOSED, projects_c.OBJECTIVE_CLOSED],
               catch_up=CatchUp.ONCE,
@@ -664,11 +689,6 @@ class Experiment:
         if memories is None:
             return
         resume = waiting(a, frame)
-        note = state.inner.life.affinity
-        hint = ""
-        if not resume and note and note.fits(a):
-            hint = affinity_text(state.inner, keeper, store, frame)
-        affinity_seen = note.revision if note and hint else 0
         refs = a.private_refs()
         if resume and resume.outcome:
             refs = (*refs, resume.outcome.result)
@@ -681,6 +701,9 @@ class Experiment:
         # refresh() avance la base de la garde. Un retrait depuis le départ doit néanmoins invalider l'essai.
         withdrawals = frame.get(memory_c.WITHDRAWAL_SEQ)
         budget = frame.get(c.EXPERIMENT_BUDGET)
+        topic = texts[a.ref] + "\n" + texts[a.test_question]
+        note, hint = (None, "") if resume else await select_affinity(ctx, a, topic)
+        affinity_seen = note.revision if note else 0
         book: Book | None = None
         past: Result | None = None
         source: WorkMemory | None = None
@@ -691,7 +714,8 @@ class Experiment:
             return (available(view) and keeper_of(view) == keeper and unchanged
                     and view.get(memory_c.WITHDRAWAL_SEQ) == withdrawals
                     and view.get(c.EXPERIMENT_BUDGET) == budget
-                    and (not hint or view.get(c.AFFINITY_AVAILABLE) == affinity_seen)
+                    and (not note or (note.revision, note.consulted) in view.get(c.AFFINITIES_AVAILABLE)
+                         and encounters.confirmed(state.inner.life.archive, note.reports, view))
                     and (not source or source in view.get(c.WORK_HISTORY)
                          and (not source.encounter or encounters.available(source.encounter, view)))
                     and (not resume or view.now < resume.until and inquiries.current(view, resume))
@@ -717,7 +741,7 @@ class Experiment:
         async def valid() -> bool:
             view = await ctx.refresh()
             return (current(view) and store.content(refs) == texts
-                    and (not hint or affinity_text(state.inner, keeper, store, view) == hint)
+                    and (not note or affinity_text(state.inner, keeper, store, view, note) == hint)
                     and (not source or recollection.read(source, keeper, view, store) == past)
                     and testimony(a, keeper, store, view) == memories)
 
@@ -740,7 +764,6 @@ class Experiment:
         # Le rapprochement précède seulement le choix, jamais le bilan ni une reprise d’enquête.
         echoes = []
         if not resume and not hint and not funded and (history := ctx.frame.get(c.WORK_HISTORY)):
-            topic = texts[a.ref] + "\n" + texts[a.test_question]
             options = recollection.candidates(history, a, keeper, ctx.frame, store, topic)
             if options:
                 association = await write(ctx, recollection.Recall, "recall_work", phrase("self.experiment.recall_tool"),

@@ -77,23 +77,26 @@ _METHODS = {"writing": "Deux écrits", "reading": "Lecture", "blocked": "Projet 
 
 def _affinity(s: SelfState, frame: Frame, ctx: InspectContext, keeper: str) -> list[Block]:
     life = s.inner.life
-    note = life.affinity
-    if not note or not (text := affinity_text(s.inner, keeper, ctx.store, frame)):
-        return []
-    methods, dates = {w.id: w.method for w in life.work}, dict(life.moments)
-    first, last = note.sources
-    status = "Relue avant un choix" if note.consulted else "À confronter à un prochain choix"
-    pairs = [("relecture", When(note.at)), ("usage", status),
-             ("avant", _METHODS[methods[first]]), ("début", When(dates[first])),
-             ("maintenant", _METHODS[methods[last]]), ("fin", When(dates[last]))]
-    if note.style:
-        pairs.append(("geste", text))
-        # Afficher seulement les méthodes des essais validés qui ont reçu cette version.
-        after = [_METHODS[w.method] for w in life.work if w.style_seen == note.revision]
-        if after:
-            pairs.append(("essais", " · ".join(after)))
-        text = ctx.store.content([note.ref]).get(note.ref)
-    return [Fields((("intuition", text), *pairs), title="Affinité créative")]
+    cards: list[Block] = []
+    work = {w.id: w for w in life.history}
+    for note in life.affinities:
+        if not (text := affinity_text(s.inner, keeper, ctx.store, frame, note)):
+            continue
+        first, last = (work[i] for i in note.sources)
+        status = "Relue avant un choix" if note.consulted else "À confronter à un prochain choix"
+        pairs = [("relecture", When(note.at)), ("usage", status),
+                 ("avant", _METHODS[first.method]), ("début", When(first.at)),
+                 ("maintenant", _METHODS[last.method]), ("fin", When(last.at))]
+        if any(w.id in note.sources for w in life.archive):
+            pairs.append(("mémoire", "Bilan retrouvé en archive"))
+        if note.style:
+            pairs.append(("geste", text))
+            after = [_METHODS[w.method] for w in life.work if w.style_seen == note.revision]
+            if after:
+                pairs.append(("essais", " · ".join(after)))
+            text = ctx.store.content([note.ref]).get(note.ref)
+        cards.append(Fields((("intuition", text), *pairs), title="Affinité créative"))
+    return cards
 
 
 def _portrait(frame: Frame, ctx: InspectContext, points: list[Milestone], keeper: str) -> list[Block]:

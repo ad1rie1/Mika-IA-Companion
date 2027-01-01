@@ -322,6 +322,11 @@ class LookedBack(Payload):
     wish: Content | None
     affinity: Content | None = None  # hypothèse privée de l’atelier, distincte du portrait
     affinity_sources: tuple[int, ...] = ()
+    archived: tuple[int, ...] = Field(default=(), max_length=4)  # bilans effectivement ajoutés à la relecture
+    # None désigne les anciens journaux à affinité unique. Zéro conserve les autres intuitions.
+    retired: int | None = Field(default=None, ge=0)
+    counterexample: int = 0
+    revision_voice: VoiceProvenance | None = None
     style: Content | None = None  # geste observé sur les deux mêmes réalisations
     voice: VoiceProvenance
 
@@ -728,6 +733,8 @@ class SelfView:
     results: tuple[tuple[int, str], ...]
     about: tuple[str, ...]
 
+    reports: tuple[int, ...] = ()
+
     def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],
                 presumed: Callable[[str], str]) -> bool:
         return (len(self.citations) >= 2 and self.grounded(person)
@@ -740,7 +747,7 @@ class SelfView:
 
 
 SELF_VIEW = FactFamily("self.view_for", arg=str, type=object, time_varying=True)
-AFFINITY_AVAILABLE = FactKey("self.affinity_available", type=int)
+AFFINITIES_AVAILABLE = FactKey("self.affinities_available", type=tuple)
 VIEW_SEEN = FactKey("self.view_seen", type=int)
 LIFE_MOMENTS = FactKey("self.life_moments", type=tuple)
 WORK_HISTORY = FactKey("self.work_history", type=tuple)

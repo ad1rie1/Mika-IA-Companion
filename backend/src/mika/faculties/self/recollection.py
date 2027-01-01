@@ -86,13 +86,16 @@ def candidates(history: tuple[WorkMemory, ...], a: c.AspirationRef, keeper: str,
                view: Any, store: Any, topic: str) -> tuple[Result, ...]:
     """Des mots communs peuvent aider. Garder aussi des époques éloignées, même sans mot en commun."""
     pool = tuple(w for w in history if w.id < a.attempt and eligible(w, a, view.now))
-    options = list(readable(pool, keeper, view, store).values())
+    return shortlist(list(readable(pool, keeper, view, store).values()), topic, SHOWN)
+
+
+def shortlist(options: list[Result], topic: str, limit: int) -> tuple[Result, ...]:
     wanted = stems(topic)
     options.sort(key=lambda i: (len(wanted & stems(i.text + " " + i.observation)), i.born_at, i.id), reverse=True)
     chosen: list[Result] = []
     used: set[str] = set()
-    while options and len(chosen) < SHOWN:
-        if len(chosen) >= SHOWN // 2:
+    while options and len(chosen) < limit:
+        if len(chosen) >= limit // 2:
             options.sort(key=lambda i: min(abs(i.born_at - p.born_at) for p in chosen), reverse=True)
         item = options.pop(0)
         if used.isdisjoint(item.sources):

@@ -116,7 +116,7 @@
 - 0017 — Évaluations déclarées, pensées, attentes, estime
 - 0018 — Prendre la parole : l'envie, la retenue, le murmure
 - 0019 — La nuit : journal, rêves, digestion, tri
-- 0390 — Un rêve dit ce qu'il lui laisse, et le même moment ne revient pas deux fois
+- 0390 — Ce que ses rêves lui laissent
 - 0028 — L'autre : deviner, s'étonner, apprendre de ce qui arrive, tenir parole
 - 0032 — L'affect sur trois échelles : le moment, la journée, la relation
 - 0033 — Ne pas harceler ; avoir de quoi parler ; une voix intérieure discrète
@@ -134,6 +134,7 @@
 - 0446 — Se relire
 - 0447 — Relire ses essais
 - 0457 — D’un essai à l’autre
+- 0458 — Plusieurs affinités
 - 0448 — Après un essai
 - 0449 — Avec le recul
 - 0450 — Pour elle-même

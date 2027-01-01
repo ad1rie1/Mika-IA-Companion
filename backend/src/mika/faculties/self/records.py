@@ -85,6 +85,7 @@ class Affinity:
     consulted: int = 0
     style: str = ""
     tried: tuple[int, ...] = ()  # racines déjà exposées à cette manière de faire
+    reports: tuple[int, ...] = ()  # comptes rendus dont l’autorisation doit rester vérifiable
 
     def fits(self, a: AspirationRef) -> bool:
         # Ne jamais ajouter une confidence, une personne ou une dépendance à une autre piste.
@@ -106,30 +107,48 @@ class Life:
     work: tuple[WorkMemory, ...] = ()
     consulted: int = 0  # dernière lecture proposée à l’atelier, y compris sans suite
 
-    affinity: Affinity | None = None
-    # Index privé des autres bilans. Les douze repères restent la seule matière de l’autobiographie.
+    affinities: tuple[Affinity, ...] = ()
+    # Les bilans relus en complément ne déplacent pas les douze repères.
     archive: tuple[WorkMemory, ...] = ()
 
     def remember(self, reports: tuple[WorkMemory, ...]) -> Life:
         if not reports:
             return self
         unique = {w.id: w for w in (*self.archive, *reports)}
-        return replace(self, archive=tuple(unique[i] for i in sorted(unique)[-128:]))
+        archive = tuple(unique[i] for i in sorted(unique)[-128:])
+        evicted = unique.keys() - {w.id for w in archive}
+        if not evicted:
+            return replace(self, archive=archive)
+        notes = tuple(n for n in self.affinities if evicted.isdisjoint((*n.sources, *n.reports)))
+        view = self.view if not self.view or evicted.isdisjoint(dict(self.view.results)) else None
+        return replace(self, archive=archive, affinities=notes, view=view)
 
     @property
     def history(self) -> tuple[WorkMemory, ...]:
         return (*self.archive, *self.work)
 
     def mark_affinity_seen(self, a: AspirationRef, revision: int, seq: int) -> Life:
-        note = self.affinity
-        if note and 0 < revision == note.revision < a.attempt < seq and note.fits(a) and not a.inquiry:
-            tried = (*note.tried, *a.roots) if note.style else ()
-            return replace(self, affinity=replace(note, consulted=seq, tried=tried))
-        return self
+        note = next((n for n in self.affinities if n.revision == revision), None)
+        if not note or not 0 < revision < a.attempt < seq or not note.fits(a) or a.inquiry:
+            return self
+        tried = (*note.tried, *a.roots) if note.style else ()
+        revised = replace(note, consulted=seq, tried=tried)
+        return replace(self, affinities=tuple(revised if n == note else n for n in self.affinities))
 
     def style_at(self, seq: int) -> int:
-        note = self.affinity
-        return note.revision if note and note.style and note.consulted == seq else 0
+        return next((n.revision for n in self.affinities if n.style and n.consulted == seq), 0)
+
+    def reading(self, extra: tuple[int, ...]) -> Life | None:
+        """Fenêtre temporaire, reconstituée à l’identique au rejeu."""
+        if not extra:
+            return self
+        by_id = {w.id: w for w in self.archive}
+        if len(set(extra)) != len(extra) or not set(extra) <= by_id.keys() or not set(extra).isdisjoint(dict(self.moments)):
+            return None
+        selected = tuple(by_id[i] for i in extra)
+        moments = (*self.moments, *((w.id, w.at) for w in selected))
+        return replace(self, moments=tuple(sorted(moments, key=lambda x: (x[1], x[0]))),
+                       work=(*self.work, *selected), archive=())
 
     @property
     def episodes(self) -> tuple[int, ...]:
@@ -155,8 +174,9 @@ class Life:
         keep = {min(dates, key=dates.__getitem__), max(dates, key=dates.__getitem__), max(dates)}
         if self.view:
             keep.update(i for i, _ in self.view.citations if i in dates)
-        if self.affinity:
-            keep.update(i for i in self.affinity.sources if i in dates)
+        # Le dernier rapprochement garde ses deux appuis comme avant 0458. Les autres peuvent passer en archive.
+        if self.affinities:
+            keep.update(i for i in self.affinities[0].sources if i in dates)
         # Couvrir les intervalles les moins représentés, même après des mois très denses.
         while len(keep) < min(12, len(dates)):
             keep.add(max(dates.keys() - keep, key=lambda i: (min(abs(dates[i] - dates[j]) for j in keep), i)))
@@ -170,14 +190,12 @@ class Life:
         view = self.view
         if view and (not ids.isdisjoint(view.lineage.sources) or subject in view.about):
             view = None
-        note = self.affinity
-        if note and (not ids.isdisjoint(note.lineage.sources) or subject in note.about
-                     or not removed.isdisjoint(note.sources)):
-            note = None
+        notes = tuple(n for n in self.affinities if ids.isdisjoint(n.lineage.sources) and subject not in n.about
+                      and removed.isdisjoint((*n.sources, *n.reports)))
         archive = tuple(w for w in self.archive if w.id not in ids and ids.isdisjoint(w.lineage.sources)
                         and subject not in w.about)
         return replace(self, archive=archive, moments=tuple(pair for pair in self.moments if pair[0] not in removed),
-                       work=tuple(w for w in self.work if w.id not in removed), view=view, affinity=note)
+                       work=tuple(w for w in self.work if w.id not in removed), view=view, affinities=notes)
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,7 +234,7 @@ class Inner:
         """Même vérification à la présentation du souhait et au rejeu de la décision."""
         view = self.life.view
         if (self.masked or self.stale or not view or not view.wish or view.revision <= self.life.consulted
-                or len(view.citations) not in (2, 3) or not set(view.citations) <= set(self.life.moments)
+                or len(view.citations) not in (2, 3) or not set(view.citations) <= {*self.life.moments, *((w.id, w.at) for w in self.life.archive)}
                 or not view.grounded(self.keeper)
                 or view.lineage.internal_only):
             return ()
@@ -225,7 +243,7 @@ class Inner:
         if any(r.pending and r.id in ids for a in self.aspirations if a.active(now) for r in a.experiences):
             return ()
         methods = dict(view.results)
-        work = {w.id: w for w in self.life.work}
+        work = {w.id: w for w in self.life.history}
         if any(i not in work if i in methods else i not in view.anchors for i in ids):
             return ()
         cited = tuple(work[i] for i in ids if i in methods)

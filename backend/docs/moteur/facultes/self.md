@@ -68,6 +68,9 @@ récit, ses centres d'intérêt, ses nuits (journal, rêves, réveil).
   objectif de projet peut lui revenir même après la fin de l’aspiration, sans nouvelle conversation.
   Chaque bilan garde ses limites. Deux impressions sur des pièces distinctes peuvent aussi lui suggérer une
   affinité. Deux constats sur ces mêmes créations peuvent en préciser le geste (ADR 0452, 0453).
+  Elle peut relire jusqu’à quatre bilans archivés avec ses douze repères. Une autre intuition peut
+  coexister avec les précédentes. Un retrait exige une impression nouvelle et vérifiée. L’atelier
+  peut en consulter une seule à la fois (ADR 0458).
   Sa lecture datée rejoint ses réponses et initiatives privées avec sa propriétaire. Les sources restent révocables.
   Ses centres d’intérêt (`self.interests`) se renouvellent la nuit à partir des pistes examinées par le modèle.
 - Son journal a une version « à raconter », la seule montrée à qui n'en est pas le seul concerné ni ne sait déjà

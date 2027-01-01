@@ -15,7 +15,7 @@ from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
 from mika.faculties.goals.faculty import GoalsParams
 from mika.faculties.identity import IdentityParams
-from mika.faculties.self import SelfParams, recollection
+from mika.faculties.self import SelfParams, autobiography, recollection
 from mika.faculties.self.interests import _explored
 from mika.faculties.self.narrative import story_ref
 from mika.kernel.clock import DAY, HOUR, US
@@ -171,6 +171,21 @@ def test_from_her_own_work_without_a_conversation(tmp_path, case):
             assert not any(AIM in e.data or REASON in e.data for e in mind.store.read())
             await mind.rebuild(["self", "memory"])
             assert mind.frame().state("self").inner == inner
+            if project:
+                window, seen = autobiography.extended(inner.life, WHO, mind.store, frame)
+                assert [v.id for v in seen] == [x.id, a.comparison.id] and seen[0].observation == REPORT
+                voice = mind.decode(mind.store.latest([c.COMPARED.name], 1)[0]).data.voice
+                draft = c.LOOKED_BACK.draft(
+                    keeper=WHO, through=a.comparison.id, archived=(x.id,), results=tuple(w.id for w in window.work),
+                    citations=window.moments, lineage=a.lineage, about=window.about, retired=0,
+                    past=Content.of("J’observais une ombre."), present=Content.of("Je cherche une trace."),
+                    influence=None, wish=None, voice=voice)
+                await mind.append([draft], emitter="self", correlation="relecture", origin=Origin.GENESIS)
+                assert mind.frame().get(c.SELF_VIEW(WHO)).reports == (x.id,)
+                await mind.append([pc.PROJECT_ARCHIVED.draft(project=x.project)], emitter="projects",
+                                  correlation="archive", origin=Origin.GENESIS)
+                assert not mind.frame().get(c.SELF_VIEW(WHO))
+                assert not recollection.read(archived, WHO, mind.frame(), mind.store)
             await kernel.forget(WHO)
             await mind.rebuild(["self", "memory"])
             assert not mind.frame().get(c.ASPIRATIONS_FOR(WHO)) and not mind.frame().get(c.WORK_HISTORY)

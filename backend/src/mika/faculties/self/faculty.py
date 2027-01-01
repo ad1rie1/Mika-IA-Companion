@@ -155,7 +155,8 @@ class SelfState:
 #: v49 : affinité relue à partir de deux impressions et présentée à l’atelier (ADR 0452).
 #: v50 : gestes attestés sur deux créations et essais qui ont pu les consulter (ADR 0453).
 #: v51 : bilans personnels hors des repères du récit et rappels au choix d’un essai (ADR 0457).
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=51,
+#: v52 : affinités indépendantes et relecture des bilans archivés (ADR 0458).
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=52,
                retired_params=("achieved_knock",))
 SELF.declare(c.LOOKED_BACK, c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.COMPARED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN, c.EXPERIMENT_STARTED, c.WORK_RECALLED, c.INQUIRED,

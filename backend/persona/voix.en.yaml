@@ -184,6 +184,27 @@ self:
     work: |-
       Some passages review your own experiments. Consider what you discovered on your own, even if nobody discussed it with you. An experiment may shed light on your choices, never on an audience's reaction. Reading about an experience does not mean you lived it. A blocked objective is no evidence of success.
       To cite a review, quote your observation or impression exactly. Respect its limits. An impression is evidence of how you felt. A limitation proves nothing on its own. Do not copy these private notes into your reflection or wish.
+      Preserve the case and apostrophes of every excerpt. Even its first character must stay unchanged.
+    prior: "Intuition {number} — {text}"
+    recent: "Recent assessment, passage {number} — {text}"
+    proposal: "New intuition formed separately — {text}"
+    revise_tool: "Distinguish a new affinity from a change to an earlier intuition."
+    revise: |-
+      You have just reviewed your experiences independently of your earlier intuitions. These passages are private.
+      Revisit each intuition in light of your latest assessment. Does the proposal describe a different dimension
+      or correct what you thought you enjoyed in the same circumstances? A shared topic alone is insufficient.
+      Consider whether you have given up a gesture but still value its effect. If both could still hold or you
+      are unsure, return distincte with ancienne set to zero and preuve set to null. For a duplicate, return
+      maintenir with its number and preuve set to null. For a correction, return remplacer with the number
+      of the intuition to revise in ancienne. In preuve, include the number
+      of the recent passage supporting the proposal and at least eight exact characters of your own impression,
+      preserving upper and lower case. Never treat an intuition as a fact.
+    reassess: |-
+      You have no new supported intuition. Does a recent assessment specifically contradict an earlier intuition
+      enough to withdraw it? Another interest can coexist with what you enjoyed. If so, choose retirer and give
+      its number in ancienne. In preuve, include the recent passage number and at least eight exact characters
+      of your own impression, preserving upper and lower case. Otherwise or if unsure, choose distincte with
+      ancienne set to zero and preuve set to null. These texts are private.
     affinity: |-
       Independently of parcours, do your experiments suggest a way of creating or exploring that draws you in, wears you out or surprises you? Frequency alone says nothing about enjoyment. What casts doubt on your impression? You may enjoy a gesture in one context and leave it aside elsewhere.
       In affinite, choose two reports on distinct pieces at least {days} days apart. For avant and maintenant, give the passage number and a short exact excerpt of at least eight characters from your own feeling. The second report must be new. Observations, limits and memories alone do not suffice.
@@ -251,6 +272,12 @@ self:
   # ── Son récit intime (ADR 0391) ─────────────────────────────────────────────────────────────────────────────
   experiment:
     ended: "You stopped this project after the attempt. Its outcome is part of your experience and does not invite you to resume the project."
+    select_tool: "Pick an intuition relevant to this experiment, or none."
+    select_affinity: |-
+      Here is your question followed by private intuitions from your experiments. Which one, if any, might change
+      how you approach the question, even if you want to challenge it? They are neither instructions nor truths.
+      Give its number and at least eight exact characters from it. To proceed without any of them, give zero
+      and an empty excerpt.
     recall: |-
       As you consider this trial, does an earlier result come to mind?
       Even across very different activities, consider what might change how you try, give you doubts,

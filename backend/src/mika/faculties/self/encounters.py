@@ -81,3 +81,12 @@ def report(x: Encounter, store: Any) -> str:
         if len(books) != len(x.readings) or not all(b.excerpt(store).strip() for b in books):
             return ""
     return (store.content([x.result]).get(x.result) or "").strip()[:600]
+
+
+def confirmed(archive: tuple[WorkMemory, ...], ids: tuple[int, ...], view: Any, store: Any = None) -> bool:
+    """L’autorité du projet ou de la lecture reste nécessaire après la relecture."""
+    if not ids:
+        return True
+    reports = {w.id: w.encounter for w in archive if w.encounter and w.id in ids}
+    return len(reports) == len(ids) and all(available(x, view) and (store is None or report(x, store))
+                                            for x in reports.values())

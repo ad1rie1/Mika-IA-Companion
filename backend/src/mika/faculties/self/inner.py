@@ -61,7 +61,7 @@ from mika.faculties.self.narrative import (
 )
 from mika.faculties.self.params import SelfParams, params
 from mika.faculties.self.persona import persona_for
-from mika.faculties.self.records import Encounter, Inner, Life
+from mika.faculties.self.records import Affinity, Encounter, Inner, Life
 from mika.faculties.self.studies import books_from, opportunities
 from mika.faculties.self.work_memory import results, style_pair, words
 from mika.kernel.builtin import SUBJECT_FORGOTTEN
@@ -697,21 +697,25 @@ def personal_sources(sources: tuple[int, ...], lineage: Lineage, keeper: str, to
     return ids <= {k.id for k in (*told, *recovered) if memory_c.personal_episode(k, keeper)}
 
 
-def affinity_text(inner: Inner, keeper: str, store: Any, frame: Frame) -> str:
+def affinity_text(inner: Inner, keeper: str, store: Any, frame: Frame, note: Affinity,
+                  *, include_both: bool = False) -> str:
     """Une seule piste pour le choix. Le geste, si attesté, précise la même intuition."""
     life = inner.life
-    note = life.affinity
-    if (not note or inner.masked or inner.stale or not keeper or keeper != inner.keeper
+    if (note not in life.affinities or inner.masked or inner.stale or not keeper or keeper != inner.keeper
             or not personal_sources(note.anchors, note.lineage, keeper, (), store, frame)):
         return ""
-    cited = tuple(w for w in life.work if w.id in note.sources)
+    if not encounters.confirmed(life.archive, note.reports, frame, store):
+        return ""
+    cited = tuple(w for w in life.history if w.id in note.sources)
     if len(cited) != 2 or not all(w.finding for w in cited):
         return ""
-    read = results(cited, dict(life.moments), store)
+    read = results(cited, {w.id: w.at for w in cited}, store)
     if len(read) != 2 or note.style and not style_pair(*read.values()):
         return ""
     texts = store.content([note.ref, note.style] if note.style else [note.ref])
-    return (texts.get(note.style or note.ref) or "") if texts.get(note.ref) else ""
+    if not texts.get(note.ref) or note.style and not texts.get(note.style):
+        return ""
+    return texts[note.ref] + "\n" + texts[note.style] if note.style and include_both else texts[note.style or note.ref]
 
 
 def _weigh(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, budget: int) -> None:
@@ -852,7 +856,8 @@ def _perspective(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame,
     """Une lecture encore actuelle, dans un récit qui aurait eu lieu de toute façon."""
     life = inner.life
     view = life.view
-    if not view or inner.keeper != keeper or not (cited := inner.perspective(frame.now)):
+    if (not view or inner.keeper != keeper or not (cited := inner.perspective(frame.now))
+            or not encounters.confirmed(life.archive, view.reports, frame, store)):
         return
     limit = len(m.lineage.sources) + p.narrative_max_souvenirs
     if not _still_personal(view.anchors, view.lineage, keeper, m, store, frame, limit):

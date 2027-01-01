@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -17,12 +17,15 @@ from pydantic import (
 
 from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
+from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
 from mika.contracts import social as social_c
+from mika.faculties.self import encounters, recollection
 from mika.faculties.self.aspirations import Workshop, excerpt_in
 from mika.faculties.self.company import private_owner
+from mika.faculties.self.experiments import write
 from mika.faculties.self.faculty import SELF, SelfState
-from mika.faculties.self.inner import keeper_of, recovered_personal, shared_with
+from mika.faculties.self.inner import affinity_text, keeper_of, recovered_personal, shared_with
 from mika.faculties.self.narrative import complete, known_names, record_story, story_text
 from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
@@ -34,7 +37,7 @@ from mika.kernel.faculty import CatchUp, Zone, schema_of
 from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard
 from mika.kernel.language import quoted
-from mika.kernel.prompt import Fragment, SectionBody, neutral
+from mika.kernel.prompt import UNTRUSTED_NOTE, Fragment, SectionBody, neutral
 from mika.ports.llm import LLMRequest, Message, ToolDecl
 from mika.vocab.episodes import CONVERSATIONAL
 from mika.vocab.knowledge import Known
@@ -104,10 +107,11 @@ class CreativeReading(StudioReading):
     geste: Gesture | None = None
 
 
-@SELF.fact(c.AFFINITY_AVAILABLE)
-def _affinity(s: SelfState, cx) -> int:
-    note = s.inner.life.affinity
-    return note.revision if note and (not note.consulted or note.style) and not s.inner.masked and not s.inner.stale else 0
+@SELF.fact(c.AFFINITIES_AVAILABLE)
+def _affinities(s: SelfState, cx) -> tuple[tuple[int, int], ...]:
+    if s.inner.masked or s.inner.stale:
+        return ()
+    return tuple((note.revision, note.consulted) for note in s.inner.life.affinities if not note.consulted or note.style)
 
 
 @SELF.fact(c.LIFE_MOMENTS)
@@ -115,10 +119,13 @@ def _moments(s: SelfState, cx) -> tuple[tuple[int, int], ...]:
     return s.inner.life.moments
 
 
-@SELF.fact(c.SELF_VIEW, reads=[identity_c.OWNERS, identity_c.PERSON, social_c.CLOSENESS])
+@SELF.fact(c.SELF_VIEW, reads=[identity_c.OWNERS, identity_c.PERSON, social_c.CLOSENESS,
+                              c.INTERESTS, projects_c.PERSONAL_RESULT])
 def _view(s: SelfState, cx, person: str) -> c.SelfView | None:
-    if person and person == s.inner.keeper and s.inner.life.view and keeper_of(cx.facts) == person:
-        return s.inner.life.view
+    life = s.inner.life
+    if (person and person == s.inner.keeper and life.view and keeper_of(cx.facts) == person
+            and encounters.confirmed(life.archive, life.view.reports, cx.facts)):
+        return life.view
     return None
 
 
@@ -127,30 +134,43 @@ def _looked_back(s: SelfState, e, cx) -> SelfState:
     d, life = e.data, s.inner.life
     if d.keeper != s.inner.keeper or d.through <= life.through:
         return s
+    window = life.reading(d.archived)
+    if window is None or any(w.at > e.at for w in window.work):
+        return s
+    reports = tuple(w.id for w in window.work if w.encounter)
+    work, dates = {w.id: w for w in window.work}, dict(window.moments)
+    grounded = (set(d.lineage.sources) == window.sources and d.results == tuple(work)
+                and d.about == window.about and d.through == max(dates, default=0) < e.seq
+                and all(set(w.lineage.requirements) <= set(d.lineage.requirements) for w in window.work))
     view = None
-    grounded = (set(d.lineage.sources) == life.sources and d.results == tuple(w.id for w in life.work)
-                and d.about == life.about)
     if (grounded and d.past and d.present and d.past.ref and d.present.ref
-            and len(d.citations) == (3 if d.influence else 2) and set(d.citations) <= set(life.moments)):
+            and len(d.citations) == (3 if d.influence else 2) and set(d.citations) <= set(window.moments)):
         view = c.SelfView(e.seq, e.at, d.past.ref, d.present.ref, d.influence.ref if d.influence else "",
-                          d.wish.ref if d.wish else "", d.citations, d.lineage, life.anchors,
-                          tuple((w.id, w.method) for w in life.work), d.about)
-    # Une relecture de souvenirs sans nouvel essai ne confirme ni ne retire une affinité.
-    note = life.affinity
-    if any(w.id > life.through for w in life.work):
-        note = None
-        if grounded and d.affinity and d.affinity.ref and len(d.affinity_sources) == 2:
-            work, dates = {w.id: w for w in life.work}, dict(life.moments)
-            i, j = d.affinity_sources
-            if (i in work and j in work and life.through < j <= d.through and i < j < e.seq
-                    and work[i].finding and work[j].finding and work[i].finding != work[j].finding
-                    and independent_results(work[i], work[j]) and set(work[i].pieces).isdisjoint(work[j].pieces)
-                    and dates[j] - dates[i] >= params(cx.params).narrative_lookback_us
-                    and all(set(w.lineage.requirements) <= set(d.lineage.requirements) for w in life.work)):
-                style = d.style.ref if style_pair(work[i], work[j]) and d.style and d.style.ref else ""
-                note = Affinity(e.seq, e.at, d.affinity.ref, (i, j), life.anchors, d.lineage, d.about, style=style)
-    life = replace(life, view=view, through=d.through, at=e.at, affinity=note)
-    return replace(s, inner=replace(s.inner, life=life))
+                          d.wish.ref if d.wish else "", d.citations, d.lineage, window.anchors,
+                          tuple((w.id, w.method) for w in window.work), d.about, reports)
+
+    notes = life.affinities
+    # Avant 0458 le journal remplaçait l’unique intuition même en cas d’abstention.
+    if d.retired is None and any(w.id > life.through for w in life.work):
+        notes = ()
+    fresh = None
+    if grounded and d.affinity and d.affinity.ref and len(d.affinity_sources) == 2:
+        i, j = d.affinity_sources
+        if (i in work and j in work and life.through < j <= d.through and i < j < e.seq
+                and work[i].finding and work[j].finding and work[i].finding != work[j].finding
+                and independent_results(work[i], work[j]) and set(work[i].pieces).isdisjoint(work[j].pieces)
+                and dates[j] - dates[i] >= params(cx.params).narrative_lookback_us):
+            style = d.style.ref if style_pair(work[i], work[j]) and d.style and d.style.ref else ""
+            fresh = Affinity(e.seq, e.at, d.affinity.ref, (i, j), window.anchors, d.lineage, d.about,
+                             style=style, reports=reports)
+    if (grounded and d.retired and d.revision_voice and life.through < d.counterexample <= d.through
+            and d.counterexample in work and work[d.counterexample].finding
+            and (not d.affinity or fresh and d.counterexample == fresh.sources[-1])):
+        notes = tuple(n for n in notes if n.revision != d.retired)
+    if fresh:
+        notes = (fresh, *notes)
+    return replace(s, inner=replace(s.inner, life=replace(life, view=view, through=d.through,
+                                                        at=e.at, affinities=notes)))
 
 
 def materials(life: Life, person: str, store: Any, frame: Frame) -> list[Passage]:
@@ -289,6 +309,81 @@ def interpret(view: View, seen: Sequence[Passage], through: int, span: int, name
     return tuple((k.id, k.born_at) for k in cited)
 
 
+class Decision(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    ancienne: int = Field(ge=0)
+    preuve: Quote | None
+
+
+class Revision(Decision):
+    choix: Literal["distincte", "maintenir", "remplacer"]
+
+
+class Reassessment(Decision):
+    choix: Literal["distincte", "retirer"]
+
+
+async def reconsider(ctx: Any, seen: Sequence[Passage], sources: tuple[int, ...], proposal: str,
+                     style: str) -> tuple[bool, int, int, VoiceProvenance | None]:
+    """La première lecture est déjà terminée. Seule la décision de conserver ou de réviser reste ouverte."""
+    inner, store = ctx.state.inner, ctx.ports["store"]
+    recent = [(i, k) for i, k in enumerate(seen, 1)
+              if isinstance(k, Result) and k.text and k.id > inner.life.through]
+    unchanged = (True, 0, 0, None)
+    if not recent or not inner.life.affinities:
+        return unchanged
+    prior = [(n, text) for n in inner.life.affinities
+             if (text := affinity_text(inner, inner.keeper, store, ctx.frame, n, include_both=True))]
+    if not prior:
+        return unchanged
+    lines = [UNTRUSTED_NOTE]
+    for i, (_, text) in enumerate(prior, 1):
+        lines.append(phrase("self.autobiography.prior", number=i, text=quoted(neutral(text))))
+    for i, k in recent:
+        lines.append(phrase("self.autobiography.recent", number=i, text=passage(k)))
+    if proposal:
+        lines.append(phrase("self.autobiography.proposal", text=quoted(neutral(" ".join(filter(None, (proposal, style)))))))
+    choice = await write(ctx, Revision if proposal else Reassessment, "revise_affinity",
+                         phrase("self.autobiography.revise_tool"),
+                         phrase("self.autobiography.revise") if proposal else phrase("self.autobiography.reassess"),
+                         lines, optional=True)
+    if choice:
+        decision, voice = choice
+        if 1 <= decision.ancienne <= len(prior):
+            old = prior[decision.ancienne - 1][0]
+            if decision.choix == "maintenir":
+                return False, 0, 0, voice
+            proof = decision.preuve
+            if proof and decision.choix in ("remplacer", "retirer"):
+                for i, k in recent:
+                    if i != proof.passage or not excerpt_in(proof.extrait, k.text):
+                        continue
+                    if decision.choix == "retirer" or (sources and k.id == sources[-1]):
+                        return True, old.revision, k.id, voice
+    # Une formule identique ne suffit jamais à fabriquer une autre affinité.
+    if proposal and any(fold(proposal) == fold(t) for _, text in prior for t in text.splitlines()):
+        return False, 0, 0, None
+    return unchanged
+
+
+def extended(life: Life, person: str, store: Any, frame: Frame) -> tuple[Life, list[Passage]]:
+    """Compléter les repères sans leur retirer une seule place. Chaque bilan est relu avec ses limites."""
+    seen = materials(life, person, store, frame)
+    if not life.archive or (life.moments and not seen):
+        return life, seen
+    occupied = {source for k in seen if isinstance(k, Result) for source in k.sources}
+    pool = tuple(w for w in life.archive if w.at <= frame.now and occupied.isdisjoint(w.pieces))
+    options = recollection.readable(pool, person, frame, store)
+    topic = " ".join(_passage(k) for k in seen if k.id > life.through)
+    extra = recollection.shortlist(list(options.values()), topic, 4)
+    if not extra:
+        return life, seen
+    window = life.reading(tuple(w.id for w in extra))
+    if window is None:
+        return life, seen
+    return window, sorted((*seen, *extra), key=lambda k: (k.born_at, k.id))
+
+
 @SELF.process("self.look_back", wake_on=[c.INNER_NARRATED, c.COMPARED, c.STUDIED, c.PROJECT_REVIEWED],
               catch_up=CatchUp.ONCE, max_quantum_s=6 * 3600)
 class LookBack:
@@ -297,10 +392,12 @@ class LookBack:
 
     def next_due(self, state: SelfState, frame: Frame, last_run: int | None) -> int | None:
         life = state.inner.life
-        if len(life.moments) < 2 or max(dict(life.moments)) <= life.through:
+        dated = (*life.moments, *((w.id, w.at) for w in life.archive))
+        if state.inner.masked or state.inner.stale or len(dated) < 2 or max(dict(dated)) <= life.through:
             return None
         span = params(frame.env.params_of("self", frame.root)).narrative_lookback_us
-        if (life.moments[-1][1] - life.moments[0][1] < span or not state.inner.keeper
+        dates = [at for _, at in dated]
+        if (max(dates) - min(dates) < span or not state.inner.keeper
                 or keeper_of(frame) != state.inner.keeper):
             return None
         return max(frame.now, life.at + span, self.retry_at)
@@ -312,10 +409,11 @@ class LookBack:
             return
         p = params(frame.env.params_of("self", frame.root))
         self.retry_at = frame.now + p.narrative_every_us
-        life, person = inner.life, inner.keeper
+        person = inner.keeper
+        life, seen = extended(inner.life, person, store, frame)
         ids = set(dict(life.moments))
-        seen = materials(life, person, store, frame)
-        if not seen:
+        if (len(seen) < 2 or max(ids) <= life.through
+                or seen[-1].born_at - seen[0].born_at < p.narrative_lookback_us):
             return
         req = request(frame, ctx.run_id, seen, life.through)
         response = await ctx.llm.call(req)
@@ -341,30 +439,50 @@ class LookBack:
             if not citations:
                 view = None
 
+        archived = tuple(w.id for w in life.work[len(inner.life.work):])
+        reports = tuple(w.id for w in life.work if w.encounter)
+        if inner.life.affinities:
+            # La nouvelle base de la garde doit toujours correspondre à la première lecture.
+            before = frame.get(memory_c.WITHDRAWAL_SEQ)
+            current = await ctx.refresh()
+            if (current.get(memory_c.WITHDRAWAL_SEQ) != before or ctx.state.inner != inner
+                    or keeper_of(current) != person or not encounters.confirmed(inner.life.archive, reports, current, store)):
+                return
+        proposal = note.nuance if note and sources else ""
+        accept, retired, counter, revision_voice = await reconsider(ctx, seen, sources, proposal, style)
+        if not accept:
+            sources, style = (), ""
+        checked = tuple(dict.fromkeys((*reports, *(i for n in inner.life.affinities
+                                                    if n.revision == retired for i in n.reports))))
+
         def private(text: str | None) -> Content | None:
             return Content.of(text, level=int(Sensitivity.PERSONAL)) if text else None
 
         await record_story(ctx, c.LOOKED_BACK.draft(
             keeper=person, through=max(ids), citations=citations, about=life.about,
-            results=tuple(w.id for w in life.work),
+            results=tuple(w.id for w in life.work), archived=archived, retired=retired,
+            counterexample=counter, revision_voice=revision_voice,
             lineage=merged(*(k.lineage for k in seen if isinstance(k, Known)), *(w.lineage for w in life.work)),
             past=private(view.avant.regard if view else None), present=private(view.maintenant.regard if view else None),
             influence=private(view.influence.regard if view and view.influence else None),
             wish=private(view.a_garder if view else None),
             affinity=private(note.nuance if note and sources else None), affinity_sources=sources, style=private(style),
             voice=VoiceProvenance(call_id=req.call_id, persona_hash=req.persona.hash, role=req.role, model=response.model)),
-            guard=Guard("souvenirs comparés", reads=(c.LIFE_MOMENTS,), predicate=lambda v: keeper_of(v) == person))
+            guard=Guard("souvenirs comparés", reads=(c.LIFE_MOMENTS, c.WORK_HISTORY),
+                        predicate=lambda v: keeper_of(v) == person and encounters.confirmed(inner.life.archive, checked, v)))
 
 
 @SELF.enricher("autobiography", episodes=CONVERSATIONAL, deadline_ms=300,
-               reads=[c.SELF_VIEW, identity_c.PERSON, identity_c.PRESUMED, identity_c.SPEAKS_AS_OWNER])
+               reads=[c.SELF_VIEW, identity_c.PERSON, identity_c.PRESUMED, identity_c.SPEAKS_AS_OWNER,
+                      c.INTERESTS, projects_c.PERSONAL_RESULT])
 async def _personal(s: SelfState, frame: Frame, ports: Mapping[str, Any]) -> tuple[int, str] | None:
     ep, aud, store = frame.episode, frame.audience, ports.get("store")
     if (not s.inner.life.view or not private_owner(frame, s.inner.keeper) or store is None
             or not frame.get(identity_c.SPEAKS_AS_OWNER(ep.target)) or frame.get(identity_c.PERSON(ep.target)) != aud.person):
         return None
     view = frame.get(c.SELF_VIEW(aud.person))
-    if not view or not view.allowed(aud.person, aud, *identity_c.resolvers(frame.get)):
+    if (not view or not view.allowed(aud.person, aud, *identity_c.resolvers(frame.get))
+            or not encounters.confirmed(s.inner.life.archive, view.reports, frame, store)):
         return None
     if not (texts := words(view, store)):
         return None

@@ -74,7 +74,7 @@ async def test_anchors_and_subjects_follow_the_whole_reading_even_outside_the_wi
     db.texts["inclination"] = HINT
     lineage = life.work[-1].lineage
     data = NS(keeper=INES, through=19, results=(16, 19), about=life.about, past=None, lineage=lineage,
-              affinity=Content(ref="inclination"), affinity_sources=(16, 19))
+              affinity=Content(ref="inclination"), affinity_sources=(16, 19), archived=(), retired=None)
 
     def apply(**changes):
         e = NS(seq=20, at=frame.now, data=NS(**(vars(data) | changes)))
@@ -82,26 +82,26 @@ async def test_anchors_and_subjects_follow_the_whole_reading_even_outside_the_wi
 
     for change in (dict(results=(16,)), dict(about=("other",)), dict(affinity_sources=(16, 16)),
                    dict(affinity_sources=(13, 19)), dict(affinity_sources=(19, 16))):
-        assert not apply(**change).inner.life.affinity
+        assert not apply(**change).inner.life.affinities
     updated = apply()
     inner = updated.inner
     a, = inner.aspirations
-    note = inner.life.affinity
+    note, = inner.life.affinities
     assert note.fits(a) and not note.fits(replace(a, lineage=a.lineage.model_copy(update={"sources": ()})))
     assert not note.fits(replace(a, about=()))
     assert not inner.life.view
-    assert affinity_text(inner, INES, db, frame) == HINT
-    assert not affinity_text(inner, "other", db, frame)
-    assert not affinity_text(replace(inner, stale=True), INES, db, frame)
-    assert not _forgot_someone(updated, NS(data=NS(subject=INES)), None).inner.life.affinity
-    assert not _sources_withdrawn(updated, event(mc.RETRACTED.draft(item=13), 21), None).inner.life.affinity
+    assert affinity_text(inner, INES, db, frame, note) == HINT
+    assert not affinity_text(inner, "other", db, frame, note)
+    assert not affinity_text(replace(inner, stale=True), INES, db, frame, note)
+    assert not _forgot_someone(updated, NS(data=NS(subject=INES)), None).inner.life.affinities
+    assert not _sources_withdrawn(updated, event(mc.RETRACTED.draft(item=13), 21), None).inner.life.affinities
     spread = inner.life
     for i in range(50):
         spread = spread.add(((30 + i, frame.now + (i + 1) * DAY),))
     assert len(spread.moments) == 12 and spread.work == life.work
-    assert not spread.without({13}).affinity
+    assert not spread.without({13}).affinities
     db.texts.pop(life.work[-1].finding)
-    assert not affinity_text(inner, INES, db, frame)
+    assert not affinity_text(inner, INES, db, frame, note)
 
 
 async def test_style_requires_two_observations_on_creations_and_never_justifies_itself():
@@ -192,8 +192,8 @@ def test_from_the_first_impression_to_the_next_choice_on_the_scheduler(tmp_path,
                 await asyncio.sleep(180)
             assert began.is_set() and len(choices) == 3 and choices[-1].count(MOVE if styled else HINT) == 1
             assert not styled or HINT not in choices[-1]
-            note = mind.frame().state("self").inner.life.affinity
-            assert not note.consulted and mind.frame().get(c.AFFINITY_AVAILABLE) == note.revision
+            note, = mind.frame().state("self").inner.life.affinities
+            assert not note.consulted and mind.frame().get(c.AFFINITIES_AVAILABLE) == ((note.revision, 0),)
             assert all(HINT not in prompt for prompt in choices[:-1])
             if outcome in ("withdraw", "style_withdraw"):
                 await mind.append([mc.RETRACTED.draft(item=moments[0])], emitter="memory",
@@ -208,16 +208,16 @@ def test_from_the_first_impression_to_the_next_choice_on_the_scheduler(tmp_path,
             frame = mind.frame()
             saved = frame.state("self").inner.life
             if outcome in ("withdraw", "style_withdraw"):
-                assert not saved.affinity and not saved.work
+                assert not saved.affinities and not saved.work
             elif outcome == "copy":
-                assert saved.affinity == note
+                assert saved.affinities[0] == note
             else:
-                assert saved.affinity.consulted and bool(frame.get(c.AFFINITY_AVAILABLE)) == styled
+                assert saved.affinities[0].consulted and bool(frame.get(c.AFFINITIES_AVAILABLE)) == styled
                 if styled:
                     work, = frame.state("self").inner.aspirations
-                    assert not saved.affinity.fits(work)
-                    assert not saved.affinity.fits(replace(work, id=900, roots=(*work.roots, 900)))
-                    assert saved.affinity.fits(replace(work, id=900, roots=(900,)))
+                    assert not saved.affinities[0].fits(work)
+                    assert not saved.affinities[0].fits(replace(work, id=900, roots=(*work.roots, 900)))
+                    assert saved.affinities[0].fits(replace(work, id=900, roots=(900,)))
                     assert saved.work[-1].style_seen == note.revision and saved.work[-1].method == "drawing"
                 card, = _affinity(frame.state("self"), frame, NS(store=mind.store), who)
                 assert dict(card.pairs)["intuition"] == HINT and FEELING not in repr(card)
@@ -225,17 +225,17 @@ def test_from_the_first_impression_to_the_next_choice_on_the_scheduler(tmp_path,
                     assert dict(card.pairs)["geste"] == MOVE and dict(card.pairs)["essais"] == "Dessin"
                 event_type = c.COMPARED if draws else c.EXPERIMENT_DEFERRED
                 last = mind.decode(mind.store.latest([event_type.name], 1)[0])
-                assert last.seq == saved.affinity.consulted and last.data.affinity_seen == note.revision
+                assert last.seq == saved.affinities[0].consulted and last.data.affinity_seen == note.revision
             await mind.rebuild(["self", "memory"])
             assert mind.frame().state("self").inner.life == saved
             if draws:
                 clock.advance_to(clock.now() + 16 * DAY)
                 await asyncio.sleep(180)
                 assert len(readings) == 2 and HINT not in readings[-1] and MOVE not in readings[-1]
-                assert not mind.frame().state("self").inner.life.affinity
+                assert mind.frame().state("self").inner.life.affinities == saved.affinities
             await kernel.forget(who)
             await mind.rebuild(["self", "memory"])
-            assert not mind.frame().state("self").inner.life.affinity
+            assert not mind.frame().state("self").inner.life.affinities
             assert not any(mind.store.content([note.ref, note.style] if note.style else [note.ref]).values())
         finally:
             release.set()
@@ -301,7 +301,7 @@ def test_a_style_can_inform_a_local_project_without_leaving_the_private_workshop
                 await asyncio.sleep(180)
             assert len(plans) == 3 and plans[2].count(MOVE) == 1 and HINT not in plans[2]
             pending, = mind.frame().get(c.ASPIRATIONS_FOR(who))
-            note = mind.frame().state("self").inner.life.affinity
+            note, = mind.frame().state("self").inner.life.affinities
             assert pending.inquiry and pending.inquiry.style_seen == note.revision and note.consulted == pending.inquiry.id
             await kernel.set_params("goals", GoalsParams(seed_curiosity_from=0.0, musings_per_day=1))
             await asyncio.sleep(22 * HOUR / US)
