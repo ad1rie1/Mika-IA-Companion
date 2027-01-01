@@ -98,8 +98,8 @@ class SelfParams(BaseModel):
     # le récit : « Je suis quelqu'un qui… », réécrit par sa propre voix
     experiment_budget: Annotated[int, Knob(
         label="Essais privés par reprise", group="Le récit", lo=0, hi=12,
-        help="Essais attribués à chaque version. Elle peut consacrer un essai libre d’une piste en pause à une "
-             "autre question en privé. Chaque essai coûte au plus deux appels, échecs compris. Zéro suspend l’atelier.")] = 2
+        help="Essais par version, transférables entre pistes. Une pause avant réservation ne consomme aucun essai. "
+             "Un essai commencé compte même en cas d’échec. Le nombre d’appels au modèle varie. Zéro suspend l’atelier.")] = 2
     experiment_images: Annotated[bool, Knob(
         label="Joindre les dessins à la comparaison privée", group="Le récit",
         help="Si le modèle du récit accepte les images, lui montrer aussi les deux rendus PNG. Les grilles de "

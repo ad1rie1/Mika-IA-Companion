@@ -36,9 +36,8 @@ peut entendre.
   même pour tenir une promesse. Son numéro permet de comparer un ancien intitulé autorisé hors du calendrier.
   Une hypothèse du récit intime ne revient qu'avec un retour pertinent. Les deux souvenirs dont elle dépend,
   leurs interprétations et les autorisations du récit doivent toujours être présents.
-- Une réaction explicite à une parole de Mika porte aussi la référence de l’aspiration éventuellement
-  montrée pendant sa rédaction. Le récit intime peut ainsi retrouver ce fil sans déduire du seul
-  contexte que la conversation portait dessus (ADR 0417).
+- Le retour sur une aspiration exige une confidence identifiable, remise avant la réaction et citée
+  lors de la relecture. Une proposition seulement affichée ne suffit pas (ADR 0417 et 0460).
 - Dans un retour privé sur une initiative libre, la personne peut préciser la fréquence qu’elle souhaite
   pour les suivantes. La relecture cite ses mots exacts. La durée court à partir du message reçu, même si
   la consolidation vient plus tard. `memory.pace_for` vérifie l’adresse et les droits. Le rappel peut

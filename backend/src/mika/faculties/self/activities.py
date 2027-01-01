@@ -85,6 +85,9 @@ class Option:
                         until=frame.local(until).isoformat(timespec="minutes"))]
         if q:
             lines.append(phrase("self.activity.project") if q.project_trial else phrase("self.activity.reading"))
+        else:
+            remaining = a.limit(frame.get(c.EXPERIMENT_BUDGET)) - a.attempts
+            lines.append(phrase("self.activity.remaining", count=remaining))
         if a.support:
             lines.append(phrase("self.experiment.support", text=show(a.support)))
         if a.investment and a.funded_question == a.test_question:

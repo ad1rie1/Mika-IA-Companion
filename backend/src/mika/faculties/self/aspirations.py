@@ -9,6 +9,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from mika.contracts import expression as expression_c
 from mika.contracts import memory as memory_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
@@ -740,7 +741,8 @@ def _invested(active: tuple[c.AspirationRef, ...], current: tuple[c.AspirationRe
         return current
     if choice.recall:
         former = next(a for a in sleeping if a.id == choice.recipient)
-        current = (*current, replace(former, moment=0, opening="", recall_budget=choice.budget))
+        current = (*current, replace(former, moment=0, opening="", opening_seen_at=0, opening_pending=0,
+                                         recall_budget=choice.budget))
     changed = []
     for a in current:
         if a.id == choice.donor:
@@ -824,7 +826,7 @@ def continued(state: SelfState, event: Any) -> tuple[c.AspirationRef, ...]:
             return current
         history = (before.id, *before.previous)[:HISTORY]
         return tuple(replace(a, id=event.seq, ref=d.aim.ref, aim=meta, previous=history, opening="",
-                             lineage=d.lineage, about=d.about) if a.id == before.id else a for a in current)
+                             opening_seen_at=0, opening_pending=0, shared_by=0, lineage=d.lineage, about=d.about) if a.id == before.id else a for a in current)
     if not meta or not set(meta.sources) <= set(d.sources).intersection(d.lineage.sources):
         return current
     prior = next((a for a in current if a.id == meta.revisits), None)
@@ -903,11 +905,16 @@ def active(s: SelfState, cx, person: str) -> tuple[c.AspirationRef, ...]:
 
 @SELF.reducer(rt.UTTERANCE)
 def _considered(s: SelfState, e, cx) -> SelfState:
-    """Une seule occasion par ouverture. La voir dans le contexte ne prouve pas qu'elle en a parlé."""
-    if not s.inner.aspirations or not e.data.visible:
+    """Une proposition lue peut attendre un nouveau contact. Seul le reçu clôt un partage."""
+    d = e.data
+    if not s.inner.aspirations or not d.visible:
         return s
     seen = {i for p in e.data.provenance if (i := memory_c.cited_item(p, c.ASPIRATION_PROVENANCE))}
     if not seen:
         return s
-    remaining = tuple(replace(a, opening="") if a.id in seen else a for a in s.inner.aspirations)
+    proof = d.annotation(expression_c.ADDRESSED) if d.tracked and not d.unkept else None
+    remaining = tuple(
+        replace(a, opening_seen_at=e.at, opening_pending=e.seq if proof == memory_c.provenance_of(
+            a.id, c.ASPIRATION_PROVENANCE) else 0)
+        if a.id in seen and a.opening else a for a in s.inner.aspirations)
     return replace(s, inner=replace(s.inner, aspirations=remaining))

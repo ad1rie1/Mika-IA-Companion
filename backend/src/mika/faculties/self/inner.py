@@ -99,9 +99,17 @@ TRIALS_KEPT = 4
 def _offered(s: SelfState, e, cx) -> SelfState:
     """L'envoi acquitté peut lui donner une idée. Ni une réponse, ni une annonce, ni une parole restée en attente."""
     i, seq = s.inner, e.data.utterance
-    if not i.keeper or not i.sources or i.masked or i.stale or not i.last_offer < seq < e.seq:
+    if not i.keeper or not 0 < seq < e.seq:
         return s
     msg = cx.facts.get(attention_c.OUTGOING(seq))
+    if (msg and not msg.reply and not msg.lied and msg.person == i.keeper
+            and cx.facts.get(identity_c.SPEAKS_AS_OWNER(msg.address))
+            and (aim := memory_c.cited_item(e.data.subject, c.ASPIRATION_PROVENANCE))):
+        works = tuple(replace(a, opening="", opening_seen_at=0, opening_pending=0, shared_by=seq)
+                      if a.id == aim and a.opening_pending == seq else a for a in i.aspirations)
+        return replace(s, inner=replace(i, aspirations=works))
+    if not i.sources or i.masked or i.stale or seq <= i.last_offer:
+        return s
     if (not msg or msg.reply or msg.service or msg.due or msg.lied or msg.person != i.keeper
             or "aspirations" in msg.sections
             or not cx.facts.get(identity_c.SPEAKS_AS_OWNER(msg.address))
@@ -232,7 +240,7 @@ class Observation:
     trial_shown: int = 0
     reaction: int = 0
     unseen: bool | None = None
-    aspiration_shown: int = 0
+    aspiration_shared: int = 0
     motivations_shown: tuple[int, ...] = ()
 
     def fresh(self, since: int) -> bool:
@@ -326,7 +334,7 @@ def gather(frame: Frame, store: Any, s: SelfState, p: SelfParams, keeper: str) -
     aims = {i for a in inner.aspirations if a.active(frame.now) for i in (a.id, *a.previous)}
     wishes = {v.id for v in inner.motivations if v.remaining(frame.now)}
     pending = {f.item for f in feedback if _unseen(f, inner) and
-               (f.item in familiar or f.entry in inner.pending_feedback or f.aspiration_shown in aims
+               (f.item in familiar or f.entry in inner.pending_feedback or f.aspiration_shared in aims
                 or not wishes.isdisjoint(f.motivations_shown))}
     recovered = recovered_personal(pending, told, keeper, store)
     notes_seen, remaining = _observations([*told, *recovered], keeper, feedback, store, inner)
@@ -357,7 +365,7 @@ def recovered_personal(ids: set[int], told: Sequence[Known], keeper: str, store:
 
 def _observation(f: memory_c.ReactionRef, text: str, inner: Inner) -> Observation:
     return Observation(f.item, f.at, phrase("memory.recall.requested", text=text) if f.requested else text,
-                       f.trial_shown, f.reaction, _unseen(f, inner) if f.entry else None, f.aspiration_shown,
+                       f.trial_shown, f.reaction, _unseen(f, inner) if f.entry else None, f.aspiration_shared,
                        f.motivations_shown)
 
 
@@ -408,7 +416,7 @@ def inner_changes(s: SelfState, frame: Frame, p: SelfParams, *, include_readings
         aims = {i for a in o.aspirations if a.active(frame.now) for i in (a.id, *a.previous)}
         wishes = {v.id for v in o.motivations if v.remaining(frame.now)}
         changes += sum(1 for f in feedback if _unseen(f, o) and (
-            f.item in o.sources or f.aspiration_shown in aims or not wishes.isdisjoint(f.motivations_shown)))
+            f.item in o.sources or f.aspiration_shared in aims or not wishes.isdisjoint(f.motivations_shown)))
         # Deux expériences à confronter peuvent compter avant même d'avoir accumulé un lot de souvenirs.
         if len({f.item for f in feedback}) >= 2 and any(_unseen(f, o) for f in feedback):
             changes = max(changes, 1.0)
@@ -814,7 +822,7 @@ def _workshop(inner: Inner, keeper: str, m: Matter, store: Any, frame: Frame, bu
     # Lors d’un arbitrage, présenter les versions dans l’ordre du journal, sans priorité de stockage.
     ordered = sorted(active, key=lambda a: a.id) if choices else active
     for a in ordered:
-        replies = [f for f in m.feedback if f.fresh(inner.at) and f.aspiration_shown in (a.id, *a.previous)]
+        replies = [f for f in m.feedback if f.fresh(inner.at) and f.aspiration_shared in (a.id, *a.previous)]
         books = books_from(opportunities(frame, a, attempts), store, a)
         if not (m.recent_personal or replies or a.pending_review or books or together or a.id in eligible):
             continue
@@ -1076,7 +1084,12 @@ class Confide:
         reflection, sources = _reflection(story.recul, m, state.inner, frame, keeper)
         trial, observations = _trial(story.essai, m, state.inner, frame, keeper)
         motivation, feeling = _motivation(story.motivation, m, frame, keeper, state.inner.at)
-        work = chosen or m.workshop.develop(note, m.recent_personal, set(personal), names)
+        days = m.recent_personal
+        if note and note.abandonner:
+            # Un retour récent ne vaut pas aussi comme vécu indépendant pour fermer une autre piste.
+            reactions = {f.item for f in frame.get(memory_c.FEEDBACK_TO(keeper))}
+            days = {i: day for i, day in days.items() if i not in reactions}
+        work = chosen or m.workshop.develop(note, days, set(personal), names)
         offers = tuple((aid, book.source.goal, book.source.reading, book.source.document)
                        for book, ids in m.workshop.offers.items() for aid in ids)
         kept = _retained(state.inner, keeper, frame, reviewed, story.abandonner_essai, observations, m.feedback)

@@ -23,6 +23,7 @@ from mika.ports.llm import LLMResponse
 from mika.sim.clock import run_virtual
 from tests.fixtures.memory import event
 from tests.fixtures.mika import at_paris, boot, build
+from tests.fixtures.workshop import engage
 from tests.unit.test_aspiration_connections import FIRST, NEW, SECOND, two
 from tests.unit.test_aspiration_discovery import PICK, intuition
 from tests.unit.test_aspiration_resumption import new_page
@@ -216,6 +217,8 @@ def test_scheduler_replay_and_forgetting_of_a_private_transfer(tmp_path, stop):
     busy, release = asyncio.Event(), asyncio.Event()
 
     async def answer(req):
+        if req.tools and req.tools[0].name == "choose_activity":
+            return engage(req)
         if req.role != "narrative" or not req.tools or not moments:
             return LLMResponse("[SILENCE]")
         name = req.tools[0].name

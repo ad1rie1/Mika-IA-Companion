@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from mika.contracts import attention as attention_c
 from mika.contracts import projects as projects_c
 from mika.contracts import self_ as c
 from mika.faculties.self.activities import waiting
@@ -219,11 +220,21 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
         pending = waiting(a, frame)
         project = link(pending.project) if pending and pending.project_trial else None
         hold = a.deferral if a.deferral and texts.get(a.deferral.question) else None
+        opening = None
+        if a.shared_by:
+            opening = "Confidence remise au canal, lecture inconnue."
+        elif a.opening:
+            if a.can_offer(frame.get(attention_c.AWAITING(keeper)).last_in):
+                opening = "Une ouverture au partage est disponible."
+            elif a.opening_pending:
+                opening = "Confidence en attente de confirmation du canal."
+            else:
+                opening = "Idée envisagée, à reconsidérer après un nouvel échange."
         aims.append((str(a.id), texts[a.ref], stage, dates.get(a.id, When(a.at)), When(a.expires_at), texts.get(a.test_question),
                      next_step, due, a.attempts, limit, a.balance, texts.get(a.investment), origin,
                      texts.get(a.inspiration.reason) if a.inspiration else None, texts.get(a.support),
                      Badge(str(a.kept.version), "", a.kept.medium) if a.kept else None,
-                     "Ouverture disponible" if a.opening else None, project,
+                     opening, project,
                      texts.get(hold.question) if hold else None, texts.get(hold.hypothesis) if hold else None,
                      texts.get(hold.limitation) if hold else None))
         for result in reversed(a.experiences):

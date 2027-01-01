@@ -9,10 +9,13 @@ from types import SimpleNamespace as NS
 import pytest
 
 from mika.app.composition import _feedback_guard
+from mika.contracts import attention as attention_c
+from mika.contracts import expression as ec
 from mika.contracts import memory as mc
 from mika.contracts import needs as needs_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
+from mika.faculties.agency.commitments import review
 from mika.faculties.identity import IdentityParams
 from mika.faculties.self import SelfParams, SelfState
 from mika.faculties.self.aspirations import _considered, active
@@ -25,7 +28,7 @@ from mika.ports.llm import LLMResponse, ToolCall
 from mika.runtime.pipeline import EpisodeRequest
 from mika.sim.clock import run_virtual
 from mika.vocab.episodes import Kind
-from tests.fixtures.memory import event
+from tests.fixtures.memory import Script, chat, event, seq_of
 from tests.fixtures.mika import at_paris, befriend, boot, build, connect
 from tests.unit.test_inner_story import her_life, remember, tell
 from tests.unit.test_motivations import Together, wish
@@ -42,8 +45,11 @@ def idea(item, prior=0, **changes):
 
 class Workshop(Together):
     works = ()
+    contact = 0
 
     def get(self, key):
+        if key == attention_c.AWAITING(INES):
+            return replace(super().get(key), last_in=self.contact)
         if key == c.ASPIRATIONS_FOR(INES):
             return self.works
         return super().get(key)
@@ -133,15 +139,15 @@ async def test_only_her_chosen_opening_is_considered_once_and_the_response_follo
     before = state
     state = _considered(state, NS(data=NS(visible=False, provenance=body.provenance)), None)
     assert state == before and await shown()
-    state = _considered(state, NS(data=NS(visible=True, provenance=body.provenance)), None)
+    state = _considered(state, NS(data=NS(visible=True, tracked=False, provenance=body.provenance), at=frame.now, seq=17), None)
     frame.works = active(state, frame, INES)
     assert not await shown() and not guard.predicate(frame)
-    assert not _possibility(state, frame, {"aspirations": (16, OPENING)})
+    assert not _possibility(state, frame, {"aspirations": ()})
     advance(frame, db, 17)
     state, _ = await tell(frame, db, state, 18, aspiration=idea(17, 16, partage=""))
     advance(frame, db, 19)
     frame.add(db, 19, 21, HOUR, "Elle préfère ne plus recevoir mes jeux de mots.")
-    frame.feedback[0] = replace(frame.feedback[0], aspiration_shown=16)
+    frame.feedback[0] = replace(frame.feedback[0], aspiration_shared=16)
     state, prompt = await tell(frame, db, state, 22)
     assert "cette aspiration (18)" in prompt and "retour sur #19" in prompt
     assert not state.inner.aspirations[0].opening
@@ -167,7 +173,7 @@ async def test_a_late_reaction_can_close_the_thread_but_cannot_renew_it():
     assert 15 not in state.inner.sources
     frame.now += DAY
     frame.add(db, 15, 20, HOUR, "Elle ne souhaite plus que je lui en parle.")
-    frame.feedback[0] = replace(frame.feedback[0], aspiration_shown=16)
+    frame.feedback[0] = replace(frame.feedback[0], aspiration_shared=16)
     assert inner_changes(state, frame, P) >= 1
     same, prompt = await tell(frame, db, state, 21, aspiration=idea(15, 16))
     assert SKETCH in prompt and "retour sur #15" in prompt
@@ -191,13 +197,32 @@ async def test_a_private_sketch_cannot_be_copied_into_an_opening_or_a_motivation
     assert ambiguous.inner.aspirations == (work,)
 
 
-@pytest.mark.parametrize("retract", [True, False])
-def test_private_work_survives_replay_but_never_enters_a_conversation(tmp_path, retract):
+@pytest.mark.parametrize("retract,share,about", [
+    (True, True, False), (False, False, True), (False, True, False), (False, True, True),
+])
+def test_private_work_survives_replay_but_never_enters_a_conversation(tmp_path, retract, share, about):
     who, moments, prompts = "user_1", [], []
     writing, release = asyncio.Event(), asyncio.Event()
     ready = False
+    detour = "Un instant ensemble."
+    action = OPENING if share else detour
+    reaction = "Ton idée de mesurer le temps m’intéresse." if about else "J’ai trouvé ton ton un peu froid."
+
+    def extract(prompt):
+        actions, replies = seq_of(prompt, action), seq_of(prompt, reaction)
+        if not actions or not replies:
+            return {}
+        x, y = actions[0], replies[0]
+        note = dict(action=x, reaction=y, extrait=reaction, partage=action if about else None,
+                    piste="La forme de ma phrase a pu compter.")
+        return {"souvenirs": [dict(texte="Nous avons parlé de la manière de raconter une idée.",
+                                   personnes=["[P1]"], importance=4, messages=[x, y], retour=note)]}
+
+    narrator = Script(extract, reply="Je comprends mieux.")
 
     async def respond(req):
+        if req.role in ("extract", "reply"):
+            return narrator(req)
         if req.role == "narrative" and req.tools and moments:
             current = kernel.mind.frame().get(c.ASPIRATIONS_FOR(who))
             data = dict(recit="Mon récit.", aspiration=idea(moments[-1], current[0].id if current else 0))
@@ -208,7 +233,9 @@ def test_private_work_survives_replay_but_never_enters_a_conversation(tmp_path, 
             prompts.append("\n".join(m.content for m in req.messages))
             writing.set()
             await release.wait()
-        return LLMResponse("Un instant ensemble.")
+            if share:
+                return LLMResponse(f"{OPENING}\n[RACONTÉ: {OPENING}]")
+        return LLMResponse(detour)
 
     kernel, clock, _, _ = build(tmp_path, respond, start=at_paris(2026, 10, 6, 23, 30))
     mind = kernel.mind
@@ -248,10 +275,24 @@ def test_private_work_survives_replay_but_never_enters_a_conversation(tmp_path, 
                 assert report.outcome == Outcome.DONE
                 sent = mind.decode(mind.store.latest([rt.UTTERANCE.name], 1)[0])
                 assert f"aspiration:{work.id}" in sent.data.provenance
-                assert not mind.frame().get(c.ASPIRATIONS_FOR(who))[0].opening
+                await asyncio.sleep(10)
+                work = mind.frame().get(c.ASPIRATIONS_FOR(who))[0]
+                assert not work.opening_pending
+                if share:
+                    assert dict(sent.data.annotations)[ec.ADDRESSED] == f"aspiration:{work.id}"
+                    assert not work.opening and work.shared_by == sent.seq
+                else:
+                    assert work.opening and work.opening_seen_at
+                ready = False
+                await chat(kernel, who, [reaction])
+                await asyncio.sleep(13 * MINUTE / US)
+                response, = mind.frame().get(mc.FEEDBACK_TO(who))
+                assert response.aspiration_shared == (work.id if share and about else 0)
             saved = mind.frame().state("self").inner
+            feedback = mind.frame().get(mc.FEEDBACK_TO(who))
             await mind.rebuild(["self", "memory"])
             assert mind.frame().state("self").inner == saved
+            assert mind.frame().get(mc.FEEDBACK_TO(who)) == feedback
             await kernel.forget(who)
             await mind.rebuild(["self", "memory"])
             assert not mind.frame().get(c.ASPIRATIONS_FOR(who))
@@ -261,3 +302,49 @@ def test_private_work_survives_replay_but_never_enters_a_conversation(tmp_path, 
             await kernel.stop()
 
     run_virtual(clock, scenario)
+
+
+@pytest.mark.parametrize("linked", [0, 7, 16])
+async def test_a_recent_reaction_is_not_independent_evidence_to_drop_an_unrelated_aspiration(linked):
+    frame, db, state = await start()
+    advance(frame, db, 15)
+    state, _ = await tell(frame, db, state, 16, aspiration=idea(15, 14))
+    advance(frame, db, 17)
+    frame.add(db, 17, 19, HOUR, "Le moment était mal choisi.")
+    frame.feedback[0] = replace(frame.feedback[0], aspiration_shared=linked)
+    end = dict(reprendre=16, abandonner=True, souvenirs=[17])
+    result, _ = await tell(frame, db, state, 20, aspiration=end)
+    assert bool(result.inner.aspirations) == (linked != 16)
+
+
+async def test_each_opening_has_its_own_proof_and_a_new_contact_can_reopen_a_detour():
+    frame, db, state = await start()
+    advance(frame, db, 15)
+    state, _ = await tell(frame, db, state, 16, aspiration=idea(15, 14))
+    a, = state.inner.aspirations
+    book = "Le roman avance avec un personnage inattendu."
+    db.texts["roman"] = book
+    b = replace(a, id=19, opening="roman", previous=(17,))
+    for order in ((a, b), (b, a)):
+        frame.works = order
+        state = replace(state, inner=replace(state.inner, aspirations=order))
+        shown = await _opening(state, frame, {"store": db})
+        body = _possibility(state, frame, {"aspirations": shown})
+        assert body.provenance == ("aspiration:16", "aspiration:19")
+        assert len(body.fragments) == 2
+
+        def proof(text):
+            return review(frame, text, body.provenance, db.content, {ec.TOLD: f"0:{len(text)}"})
+
+        assert proof(book) == {ec.ADDRESSED: "aspiration:19"}
+        assert not proof("On se parle dans cinq minutes ?")
+        assert not proof("Tu as le temps de discuter ?")
+        assert not proof(OPENING + " " + book)
+        draft = NS(visible=True, provenance=body.provenance, tracked=True, unkept=False, annotation=proof(book).get)
+        marked = _considered(state, NS(data=draft, at=frame.now, seq=20), None)
+        assert {w.id: w.opening_pending for w in marked.inner.aspirations} == {16: 0, 19: 20}
+        assert not await _opening(marked, frame, {"store": db})
+        frame.contact = frame.now + 1
+        frame.now += MINUTE
+        assert await _opening(marked, frame, {"store": db}) == shown
+        frame.contact = 0

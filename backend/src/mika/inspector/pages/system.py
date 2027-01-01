@@ -267,6 +267,7 @@ async def appels(ui: Any, request: Request) -> Any:
     roles = calls.usage(since, by="role")
     backends = calls.usage(since, by="backend")
     models = calls.usage(since, by="model")
+    workshop = calls.usage(since, process="self.experiment")
     total_cost = sum(u.cost_usd for u in days)
     today = next((u for u in days if u.key == day_of(now)), None)
     out: list[Any] = [Stats((
@@ -275,6 +276,8 @@ async def appels(ui: Any, request: Request) -> Any:
         Stat(f"Échecs ({words})", sum(u.failures for u in days), "",
              "danger" if any(u.failures for u in days) else ""),
         Stat(f"Part du cache ({words})", pct_fr(_cache(roles)), "entrée lue depuis le cache"),
+        Stat(f"Appels de l’atelier ({words})", sum(u.calls for u in workshop),
+             f"dont {sum(u.failures for u in workshop)} en échec · {money_fr(sum(u.cost_usd for u in workshop))}"),
     ))]
     # chaque jour de la période, du premier entamé à aujourd'hui, même sans appel : ``since`` et ``until``
     out.append(Chart((Series("coût", tuple((stamp(u.key), u.cost_usd) for u in days), 2),), kind="bars",

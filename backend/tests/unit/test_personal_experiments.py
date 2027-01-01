@@ -26,6 +26,7 @@ from mika.sim.clock import run_virtual
 from mika.vocab.affect import Emotion
 from tests.fixtures.memory import event
 from tests.fixtures.mika import at_paris, boot, build
+from tests.fixtures.workshop import engage
 from tests.unit.test_aspirations import Workshop, advance, idea
 from tests.unit.test_inner_story import her_life, remember, tell
 from tests.unit.test_self_story import ALICE, INES, P
@@ -92,7 +93,7 @@ async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=
 
     async def ask(req):
         if req.tools[0].name == "choose_activity":
-            i, target = next((i, a) for i, a in enumerate(ready, 1) if a.id == activity)
+            i, target = next((i, a) for i, a in enumerate(ready, 1) if a.id == activity or activity is None and len(ready) == 1)
             return response("choose_activity", dict(piste=i, extrait=db.texts[target.ref], affinite=0, minutes=1))
         # Ces scénarios isolent le choix et la comparaison. L’ancien bilan ne suggère rien.
         assert req.tools[0].name == "recall_work"
@@ -301,6 +302,8 @@ def test_real_scheduler_replay_forgetting_and_withdrawal_during_review(tmp_path,
     started, release = asyncio.Event(), asyncio.Event()
 
     async def answer(req):
+        if req.tools and req.tools[0].name == "choose_activity":
+            return engage(req)
         if req.role != "narrative" or not req.tools or not moments:
             return LLMResponse("[SILENCE]")
         name = req.tools[0].name

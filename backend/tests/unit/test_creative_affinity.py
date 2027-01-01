@@ -24,6 +24,7 @@ from mika.sim.clock import run_virtual
 from tests.fixtures.atelier import Atelier
 from tests.fixtures.memory import event
 from tests.fixtures.mika import DOC, at_paris, boot, build
+from tests.fixtures.workshop import engage
 from tests.unit.test_aspirations import idea
 from tests.unit.test_personal_experiments import NEXT, PAIR, QUESTION, REVIEW, response
 from tests.unit.test_personal_studio import LEFT, RIGHT
@@ -143,6 +144,8 @@ def test_from_the_first_impression_to_the_next_choice_on_the_scheduler(tmp_path,
     began, release = asyncio.Event(), asyncio.Event()
 
     async def answer(req):
+        if req.tools and req.tools[0].name == "choose_activity":
+            return engage(req, HINT, MOVE)
         if req.role != "narrative" or not req.tools or not moments:
             return LLMResponse("[SILENCE]")
         name = req.tools[0].name
@@ -251,6 +254,8 @@ def test_a_style_can_inform_a_local_project_without_leaving_the_private_workshop
     expectation = "Une forme discontinue suffit-elle à rendre sensible une durée ?"
 
     async def answer(req):
+        if req.tools and req.tools[0].name == "choose_activity":
+            return engage(req, HINT, MOVE)
         if req.role in ("step", "project"):
             outside.append(req)
             if req.role == "step":

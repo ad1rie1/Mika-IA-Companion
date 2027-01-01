@@ -8,9 +8,8 @@ from types import SimpleNamespace as NS
 import pytest
 
 from mika.contracts import self_ as c
-from mika.faculties.self import SelfParams
+from mika.faculties.self import SelfParams, activities
 from mika.faculties.self import autobiography as auto
-from mika.faculties.self.experiments import select_affinity
 from mika.faculties.self.inner import affinity_text
 from mika.faculties.self.inspect_evolution import _affinity
 from mika.kernel.clock import DAY
@@ -91,18 +90,19 @@ async def test_two_independent_intuitions_and_only_the_selected_one_is_consulted
     second, first = life.affinities
     cards = _affinity(state, frame, NS(store=db), INES)
     assert [dict(card.pairs)["intuition"] for card in cards] == [OTHER, HINT]
-    a = replace(state.inner.aspirations[0], attempt=25)
+    db.texts["question"] = "Comment représenter un souvenir ?"
+    a = replace(state.inner.aspirations[0], attempt=25, question="question")
     assert a and first.fits(a) and second.fits(a)
 
-    async def ask(req):
-        assert req.tools[0].name == "choose_affinity"
-        assert HINT in req.messages[0].content and OTHER in req.messages[0].content
-        return response("choose_affinity", dict(numero=number, extrait="deux voix" if number == 1 else "un détail"))
-
-    selected, text = await select_affinity(NS(state=state, frame=frame, ports={"store": db}, ask=ask, run_id="essai"), a, "Une idée")
+    option = activities.prepare(a, state.inner, db, frame)
+    text = "\n".join(activities.menu([option], frame))
+    assert HINT in text and OTHER in text
+    quote = "deux voix" if number == 1 else "un détail" if number else ""
+    choice = activities.Choice(piste=1, extrait=db.texts[a.ref], affinite=number, extrait_affinite=quote, minutes=1)
+    assert choice.valid([option]) == (number <= 2)
     if number not in (1, 2):
-        assert not selected and not text
         return
+    selected, text = option.hints[choice.affinite - 1]
     assert selected == life.affinities[number - 1] and text == (OTHER, HINT)[number - 1]
     marked = life.mark_affinity_seen(a, selected.revision, 26)
     assert [n.revision for n in marked.affinities if n.consulted] == [selected.revision]

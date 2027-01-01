@@ -82,3 +82,22 @@ async def test_episode_call_pages_reach_beyond_the_old_two_hundred_call_limit(tm
         assert not calls.for_correlation("long", offset=555)
     finally:
         await store.close()
+
+
+async def test_workshop_usage_counts_each_logged_call_and_failure_in_the_period(tmp_path):
+    store = store_at(tmp_path)
+    await store.open()
+    calls = CallLog(store)
+    await calls.open()
+    try:
+        for i, run in enumerate(("self.experiment:old", "self.experiment:one", "self.experiment:one",
+                                 "self.experiment:two", "self.experiment_extra:three", "self.confide:four")):
+            calls.record(LLMTrace(at=i, role="narrative", backend="fake", model="m", call_id=f"{run}#choose_activity",
+                                  correlation=run, lane="background", priority=4, latency_us=1, wait_us=0,
+                                  input_tokens=1, output_tokens=1, outcome="timeout" if i == 1 else "ok"))
+        await calls.flush()
+        workshop, = calls.usage(1, process="self.experiment")
+        assert (workshop.calls, workshop.failures) == (3, 1)
+        assert calls.usage(1)[0].calls == 5
+    finally:
+        await store.close()

@@ -259,7 +259,8 @@ class Remembered(Payload):
     scopes: tuple[int, ...] = ()
     #: Numéro du récit dont l'essai figurait dans le contexte de cette intervention.
     trial_shown: int = 0
-    aspiration_shown: int = 0
+    aspiration_shown: int = 0  # lecture des anciens événements, sans preuve de partage
+    aspiration_shared: int = 0
     motivations_shown: tuple[int, ...] = ()
 
     @model_validator(mode="after")
@@ -399,7 +400,8 @@ class Reinforced(Payload):
     pace: Pace | None = None
     scopes: tuple[int, ...] = ()
     trial_shown: int = 0
-    aspiration_shown: int = 0
+    aspiration_shown: int = 0  # lecture des anciens événements, sans preuve de partage
+    aspiration_shared: int = 0
     motivations_shown: tuple[int, ...] = ()
     #: les pensées restées fortes une nuit qui viennent de ce souvenir (ADR 0388) : y avoir repensé le renforce ; vide,
     #: c'est qu'on le lui a redit
@@ -888,7 +890,7 @@ class ReactionRef:
     trial_shown: int = 0
     reaction: int = 0  # l'expérience, dans l'ordre de la conversation
     entry: int = 0  # son inscription, parfois après une reprise
-    aspiration_shown: int = 0
+    aspiration_shared: int = 0
     motivations_shown: tuple[int, ...] = ()
     scopes: tuple[int, ...] = ()  # motifs précis du geste, pour les références de leur histoire
 

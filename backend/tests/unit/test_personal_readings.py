@@ -27,6 +27,7 @@ from mika.sim.outside import FakeFeeds
 from mika.vocab.episodes import goal_target
 from mika.vocab.interests import Exploration
 from tests.fixtures.mika import DOC, at_paris, boot, build
+from tests.fixtures.workshop import engage
 from tests.unit.test_aspirations import advance, idea
 from tests.unit.test_goals import when
 from tests.unit.test_inner_story import tell
@@ -198,6 +199,8 @@ def test_from_a_real_reading_to_a_private_aspiration_then_replay_and_erasure(tmp
     gid = 0
 
     async def answer(req):
+        if req.tools and req.tools[0].name == "choose_activity":
+            return engage(req)
         if req.role == "step" and req.meta.get("target") == goal_target(gid):
             if not any(m.role == "tool" for m in req.messages):
                 return llm_call(req, ("rss_read", {"entry": "e1"}))

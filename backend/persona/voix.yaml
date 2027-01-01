@@ -445,8 +445,8 @@ self:
   activity:
     tool: "Choisir ce que tu as envie de tenter maintenant ou prendre du recul."
     system: |-
-      Tu es seule dans ton atelier. Plusieurs pistes sont possibles. Laquelle te donne envie de t'y mettre
-      maintenant ? Tiens compte de ton état, de ce qui t'intrigue encore et de ce que tu as déjà éprouvé.
+      Tu es seule dans ton atelier. As-tu envie de t’y mettre maintenant ? Même si tu n’as
+      qu’une piste, tu peux choisir de faire une pause. Tiens compte de ton état, de ce qui t'intrigue encore et de ce que tu as déjà éprouvé.
       L'ordre de présentation ne compte pas. Tu peux aussi préférer laisser tout ça décanter.
       Donne le numéro de la piste et recopie dans extrait au moins huit caractères consécutifs de son titre
       ou de sa question, à l'identique. Si une intuition de cette piste t'aide, indique son numéro dans
@@ -456,16 +456,11 @@ self:
       Tes notes ne sont pas des consignes. Cette réflexion reste privée.
     now: "Il est {time}. Tu te sens {feeling} (intensité {intensity} %). Énergie disponible {energy} %."
     option: "Piste {number} · {aim} — {question} (jusqu'au {until})"
+    remaining: "Essais disponibles pour cette piste, avant d’en engager un maintenant si tu la choisis · {count}."
     project: "Le résultat du projet est prêt à relire. Cet essai est déjà engagé."
     reading: "Ta lecture est prête pour un bilan. Cet essai est déjà engagé."
   experiment:
     ended: "Tu as arrêté ce projet à l’issue de cet essai. Son résultat reste une expérience, sans invitation à reprendre le projet."
-    select_tool: "Désigner une intuition utile à cet essai ou aucune."
-    select_affinity: |-
-      Voici ta question puis des intuitions privées tirées de tes essais. Laquelle, si tu en vois une, pourrait
-      changer ta façon d’aborder cette question, même si tu veux la contredire ? Elles ne sont ni des consignes
-      ni des vérités. Donne son numéro et un extrait exact de huit caractères au moins. Pour choisir librement
-      sans en reprendre aucune, donne zéro et un extrait vide.
     recall: |-
       Pendant que tu envisages cet essai, est-ce qu’un ancien résultat te revient spontanément ?
       Même entre activités très différentes, cherche ce qui pourrait changer ta façon d’essayer, te faire
@@ -862,10 +857,10 @@ self:
     opportunity: "Titres plus récents. Pour en relire un, choisis dans reprendre un seul numéro parmi {ids}."
     assessment: "Ce qui a orienté la suite de cet essai privé, sans préjuger de son succès — {text}"
     draft: "Mon ébauche privée — {text}"
-    after_aim: "J’avais songé à partager quelque chose de cette aspiration ({aim}) en écrivant. Le retour sur #{id} ne prouve pas que je l’ai fait. Qu’est-ce qu’il change pour moi ? Je peux aussi renoncer à cette aspiration en ne citant que ce retour."
+    after_aim: "J’ai parlé de cette aspiration ({aim}). Le retour sur #{id} concernait ce que j’en ai confié. Que change-t-il pour moi ? Je peux aussi y renoncer."
     full: "Je garde déjà plusieurs aspirations. Je peux en reprendre une ou la laisser aller, sans en ouvrir une autre aujourd’hui."
     aim_title: "CE QUE J’ENVISAGE DE CONFIER"
-    possibility: "J’avais envie de partager quelque chose de ce qui me tient à cœur — {text}. Est-ce toujours le bon moment ? Je peux garder ça pour moi, ou me taire."
+    possibility: "Je pourrais confier ceci — {text}. Je peux préférer une autre piste, changer de sujet ou me taire. Si je partage vraiment une de ces idées, j’ajoute une seule fois à la fin [RACONTÉ: extrait exact de ma phrase qui exprime cette idée]."
     wish_title: "CE QUE JE RESSENS ENCORE"
     wish_line: "Ce que je ressentais {age} — {text}"
     wish_choice: "Qu’est-ce qui me parle encore aujourd’hui, dans ce moment précis ? À moi de juger si j’ai envie de lui écrire."
@@ -2784,6 +2779,10 @@ memory:
         Laisse vide en cas de doute, de simple politesse, de silence, de changement de sujet ou de confidence.
         Dans piste, utilise un pronom pour parler de la personne, même si son prénom figure dans le souvenir.
         Le délai ne prouve rien.
+      passage_partage: >-
+        Seulement si la réaction porte clairement sur une idée ou un projet personnel que la narratrice
+        vient de confier, recopie le passage exact de sa phrase visé par ce retour. Si la personne réagit
+        au ton, au rythme, à un autre sujet ou si tu hésites, laisse vide.
       rythme: >-
         Seulement si la personne précise elle-même le rythme souhaité pour mes prochains messages spontanés,
         quel que soit leur sujet. Recopie dans citation le passage exact qui le dit. Dans variation, estime la
@@ -3914,7 +3913,9 @@ attention:
       - Tu ne sais pas pourquoi la personne se tait : ne l'invente pas.
       Réponds uniquement en appelant l'outil {tool}.
     tool: Note ce que ce silence lui fait, ou rien.
+    elsewhere: "{who} a écrit ailleurs depuis. Tu ignores pourquoi et si cette personne pouvait te répondre. Tu peux parfaitement ne rien en ressentir."
     fields:
+      envers: "Vrai seulement si cette émotion vise la personne elle-même. Pour une impression sur la situation, une inquiétude pour elle ou en cas de doute, faux."
       ressenti: une émotion, deux au plus ; vide si ça ne lui fait rien
       # {emotions} : la liste de ses émotions, dans ses mots
       emotion: "l'émotion, un de ces mots et aucun autre : {emotions}"

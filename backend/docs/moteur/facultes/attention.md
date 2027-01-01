@@ -67,9 +67,8 @@ et une décision de rester sur le fil se distinguent. Aucun choix ne vaut divulg
 - Une amie silencieuse lui manque encore, de plus en plus rarement.
 - Le moment qui approche le plus, d'une personne qui compte ou du monde, se ressent une fois par jour : espoir ou
   inquiétude (`attention.anticipated`).
-- La jalousie : quelqu'un qu'elle attend et qui écrit aux autres la pique (`attention.envied`, ADR 0100), au cran de
-  leur lien, comme le remords et l'envie de reparler d'un bel échange (ADR 0150). Dans un salon où elle est, ou vu
-  passer ailleurs : une source (Teams, le courrier) déclare un événement public de la forme `WroteElsewhere` (qui,
-  quand ; jamais quoi ni à qui) et garantit que la personne a écrit elle-même — l'attention ne vérifie rien. La
-  veille ne s'en pique que pour une vraie attente, un moment après son dernier message, une fois par attente,
-  éveillée (sinon au réveil) ; `attention.envied` dit d'où elle l'a vu (`source`, ADR 0365).
+- Un message en salon ou un événement `WroteElsewhere` laisse une heure pendant une attente.
+  Si Mika relit ensuite ce silence, elle peut apprendre que la personne a écrit ailleurs, sans contenu,
+  canal ni destinataire. Elle peut ne rien ressentir. Seules les émotions qu’elle dirige explicitement
+  vers la personne modifient sa posture. Le tempérament module une jalousie exprimée. Les anciens
+  événements `attention.envied` restent lisibles (ADR 0100, 0365, 0393 et 0460).

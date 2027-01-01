@@ -144,6 +144,11 @@ async def _before(kernel: Any) -> None:
         [memory_c.REMEMBERED.draft(text=Content.of(text, level=1), sensitivity=1, importance=0.6, emotion="happy")
          for text in BEFORE], emitter="memory", correlation="genese", origin=Origin.GENESIS)
     frame = kernel.mind.frame()
+    # Faire entendre sa voix compacte sans dépendre d’un tirage après une émotion particulière.
+    voice = frame.env.params_of("expression", frame.root)
+    await kernel.set_params("expression", voice.model_copy(update={"murmur_chance": 1.0,
+                                                                    "murmur_charged_chance": 1.0,
+                                                                    "murmur_adrift": 0.0}))
     mine = frame.env.params_of("self", frame.root)
     await kernel.set_params("self", mine.model_copy(update={"dream_chance": 1.0}))
 
@@ -170,7 +175,6 @@ async def _days(kernel: Any, voice: Voice) -> dict[str, Any]:
         await asyncio.sleep(60)
     envied = _events(kernel, attention_c.ENVIED.name)
     out["envied"] = len(envied)
-    out["envied_felt"] = max((e.data.intensity for e in envied), default=0.0)
 
     await _until(kernel, at_paris(2026, 9, 28, 11, 0))
     await befriend(kernel, ALICE)

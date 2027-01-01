@@ -22,6 +22,7 @@ from mika.ports.llm import LLMResponse
 from mika.sim.clock import run_virtual
 from tests.fixtures.memory import event
 from tests.fixtures.mika import at_paris, boot, build
+from tests.fixtures.workshop import engage
 from tests.unit.test_aspirations import advance, idea
 from tests.unit.test_goals import when
 from tests.unit.test_inner_story import her_life, remember, tell, write
@@ -184,6 +185,8 @@ def test_a_connection_reaches_a_real_workshop_with_both_rights_and_can_be_retrac
     busy, release = asyncio.Event(), asyncio.Event()
 
     async def answer(req):
+        if req.tools and req.tools[0].name == "choose_activity":
+            return engage(req)
         if req.role != "narrative" or not req.tools or not moments:
             return LLMResponse("[SILENCE]")
         name = req.tools[0].name

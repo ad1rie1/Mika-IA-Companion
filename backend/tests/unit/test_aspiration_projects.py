@@ -20,6 +20,7 @@ from mika.ports.llm import LLMResponse
 from mika.sim.clock import run_virtual
 from tests.fixtures.atelier import Atelier
 from tests.fixtures.mika import DOC, at_paris, boot, build
+from tests.fixtures.workshop import engage
 from tests.unit.test_aspirations import AIM, SKETCH, idea
 from tests.unit.test_goals import events, when
 from tests.unit.test_personal_experiments import QUESTION, response
@@ -50,6 +51,8 @@ def test_from_personal_choice_to_local_work_and_back_to_her_own_voice(tmp_path, 
     observation = "Un seul trajet est décrit en détail."
 
     async def answer(req):
+        if req.tools and req.tools[0].name == "choose_activity":
+            return engage(req)
         if req.role in ("step", "project"):
             outside.append(req)
             tools = [m for m in req.messages if m.role == "tool"]

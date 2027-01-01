@@ -73,7 +73,8 @@ class Line:
     scopes: tuple[int, ...] = ()
     decision: bool = True
     trial_shown: int = 0
-    aspiration_shown: int = 0
+    aspiration_shared: int = 0
+    shared_passage: str = ""
     motivations_shown: tuple[int, ...] = ()
     reminders: tuple[int, ...] = ()
     voluntary: bool = False

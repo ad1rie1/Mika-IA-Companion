@@ -212,17 +212,18 @@ def _choice(s: SelfState, frame: Frame, enrich: Mapping[str, Any]) -> SectionBod
 
 
 @SELF.enricher("aspirations", episodes=[Kind.INITIATIVE], deadline_ms=300, reads=_READS)
-async def _opening(s: SelfState, frame: Frame, ports: Mapping[str, Any]) -> tuple[int, str] | None:
-    """L'aspiration n'a pas de besoin assigné. Seule l'occasion de converser doit rester libre."""
+async def _opening(s: SelfState, frame: Frame, ports: Mapping[str, Any]) -> tuple[tuple[int, str], ...]:
+    """La voix peut comparer toutes les ouvertures admissibles, sans lire les travaux privés."""
     audience, store = frame.audience, ports.get("store")
     if not s.inner.aspirations or not audience or store is None or not _conversation(s, frame):
-        return None
+        return ()
     resolve, presumed = identity_c.resolvers(frame.get)
-    for a in s.inner.aspirations:
-        if a.active(frame.now) and a.allowed(s.inner.keeper, audience, resolve, presumed):
-            if text := store.content([a.opening]).get(a.opening):
-                return a.id, text
-    return None
+    last_in = frame.get(attention_c.AWAITING(s.inner.keeper)).last_in
+    available = [a for a in s.inner.aspirations if a.active(frame.now)
+                 and a.can_offer(last_in)
+                 and a.allowed(s.inner.keeper, audience, resolve, presumed)]
+    texts = store.content([a.opening for a in available]) if available else {}
+    return tuple((a.id, texts[a.opening]) for a in sorted(available, key=lambda a: a.id) if texts.get(a.opening))
 
 
 @SELF.section("aspirations", zone=Zone.VOLATILE, episodes=[Kind.INITIATIVE], trim_rank=29,
@@ -231,9 +232,11 @@ def _possibility(s: SelfState, frame: Frame, enrich: Mapping[str, Any]) -> Secti
     opening = enrich.get("aspirations")
     if not opening or not _private_initiative(s, frame):
         return None
-    revision, words = opening
-    if not any(a.id == revision and a.opening and a.active(frame.now) for a in s.inner.aspirations):
+    active = {a.id for a in s.inner.aspirations if a.opening and a.active(frame.now)}
+    parts = tuple(Fragment(phrase("self.inner.possibility", text=quoted(neutral(words))),
+                           (memory_c.provenance_of(revision, c.ASPIRATION_PROVENANCE),))
+                  for revision, words in opening if revision in active)
+    if not parts:
         return None
-    text = phrase("self.inner.possibility", text=quoted(neutral(words)))
-    sources = (memory_c.provenance_of(revision, c.ASPIRATION_PROVENANCE),)
-    return SectionBody(text, level=int(Sensitivity.PERSONAL), provenance=sources, fragments=(Fragment(text, sources),))
+    return SectionBody("\n".join(f.text for f in parts), level=int(Sensitivity.PERSONAL),
+                       provenance=tuple(f.provenance[0] for f in parts), fragments=parts)

@@ -236,27 +236,21 @@ class AttentionParams(BaseModel):
              "combien ça pèse sur son humeur, sur ce qu'elle ressent pour la personne, et dans sa tête. 0 : elle ne "
              "se le demande pas. Dérivé de la peur de l'abandon : au milieu, 0,6.")] = 0.6
     envy_intensity: Annotated[float, Knob(
-        label="Jalousie : quand on l'attend et qu'on écrit aux autres", group="Révision, manque, blocage", lo=0.0,
-        hi=1.0, step=0.05,
-        help="Ce qu'elle ressent (de la jalousie, pour elle et envers la personne) quand quelqu'un dont elle attend "
-             "la réponse écrit aux autres sans s'adresser à elle — une fois par attente, davantage pour sa "
-             "propriétaire, au cran de leur lien (ci-dessous). Dérivé de la jalousie, sans coupure : rien tout en "
-             "bas, 0,15 au milieu, 0,6 tout en haut.")] = 0.15
+        label="Poids d’une jalousie ressentie", group="Révision, manque, blocage", lo=0.0, hi=1.0, step=0.05,
+        help="Quand elle nomme elle-même de la jalousie en relisant un silence, son tempérament et leur "
+             "proximité en modulent l’intensité. Zéro la neutralise.")] = 0.15
     envy_by_closeness: Annotated[social_c.ByCloseness, Knob(
         label="Jalousie, selon la proximité", group="Révision, manque, blocage", keys=social_c.CLOSENESS_NAMES,
         help="Ce que garde cette jalousie à chaque cran de leur lien (son intensité en est multipliée), de 0 "
              "(jamais) à 1 (entière) : une connaissance la pique moins qu'une amie.")] = {
         social_c.STRANGER: 0.0, social_c.ACQUAINTANCE: 0.5, social_c.FRIEND: 1.0, social_c.CLOSE: 1.0}
     envy_after_us: Annotated[int, Knob(
-        label="Jalousie ailleurs : pas avant", group="Révision, manque, blocage", lo=0, hi=DAY,
-        help="Ce qu'elle voit passer dans les comptes qu'on lui a confiés (Teams, un mail) ne la pique que si la "
-             "personne écrit aux autres au moins ce délai après son dernier message à elle : on peut lui parler "
-             "tout en travaillant, ce n'est pas l'ignorer (ADR 0365).")] = 30 * MINUTE
+        label="Activité ailleurs : délai minimal", group="Révision, manque, blocage", lo=0, hi=DAY,
+        help="Pour éclairer un silence, ne retenir que l’activité observée au moins ce délai après son "
+             "dernier message. Aucun texte, destinataire ou nom de service n’est joint.")] = 30 * MINUTE
     envy_asked_only: Annotated[bool, Knob(
-        label="Jalousie ailleurs : seulement une vraie attente", group="Révision, manque, blocage",
-        help="Ce qu'elle voit passer ailleurs ne la pique que si son dernier message attend vraiment une réponse : "
-             "une question, ou un message d'elle-même. Décoché : après n'importe quel dernier mot d'elle, une "
-             "réponse comprise — presque chaque jour pour qui lui parle en travaillant (ADR 0365).")] = True
+        label="Activité ailleurs : seulement une attente explicite", group="Révision, manque, blocage",
+        help="Réserver cet indice aux questions et aux initiatives qui attendent une réponse.")] = True
     broken_promise_felt: Annotated[float, Knob(
         label="Promesse non tenue : la gêne ressentie", group="Promesses", lo=0.0, hi=1.0, step=0.05,
         help="Ce qu'elle ressent (de la gêne, pour elle et envers la personne) quand une promesse passe son échéance "
@@ -573,10 +567,8 @@ class Exchange:
     seen_at: int = 0
     #: la dernière fois qu'elle a été jalouse de ce silence-là (la personne écrivait aux autres ; ADR 0100)
     envied_at: int = 0
-    #: le dernier message que la personne a écrit aux autres, vu ailleurs (Teams, un mail ; ADR 0365), pendant que
-    #: son dernier message à elle attend, et d'où elle l'a vu
+    #: Un indice temporel pour la lecture du silence. Aucun destinataire, canal ou contenu.
     elsewhere_at: int = 0
-    elsewhere_from: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -652,8 +644,7 @@ def derive(t: Temperament, overrides: Any = None) -> AttentionParams:
     """La matrice de personnalité (ADR 0100), au milieu les valeurs d'avant elle : les scrupules règlent le remords,
     la gêne d'une promesse non tenue et d'un mensonge ; l'anxiété, ce qui lui revient en tête, souvent et longtemps ;
     la peur de l'abandon, ce que lui fait le silence des autres ; l'introspection, ce que la nuit digère et garde
-    comme réflexion ; la jalousie, ce que lui fait quelqu'un qui écrit aux autres pendant qu'elle attend sa
-    réponse."""
+    comme réflexion ; la jalousie, l'intensité de celle qu'elle exprime en relisant un silence."""
     values: dict[str, Any] = {
         "remorse_from": shift(t.scruples, 0.6, -0.25),
         "remorse_intensity": around(t.scruples, 0.55, 1.6),
@@ -690,7 +681,7 @@ ATTENTION = Faculty("attention", state=AttentionState, init=lambda p: AttentionS
                     # 21 : ce que lui fait un silence, le modèle le dit (``silence_felt``, ADR 0393)
                     # 22 : une source devenue une confidence laisse la pensée, fermée aux autres (ADR 0401)
                     # 26 : un blocage sans preuve ne crée pas de frustration (ADR 0438)
-                    derive=derive, state_version=27,  # continuité de l’attention (ADR 0456)
+                    derive=derive, state_version=28,  # une seule interprétation du silence (ADR 0460)
                     retired_params=("marking_intensity", "marking_valence", "marking_min_intensity",
                                     "unanswered_felt", "unanswered_intensity"))
 #: les manques dont on retient la dernière pensée (les plus récents)
@@ -1123,9 +1114,11 @@ def _heard_from(s: AttentionState, e, cx) -> AttentionState:
     d'elle), ce qu'elle ressentait de son silence s'éteint — et elle n'est plus
     seule. Une réponse qui arrive trop tard pour compter n'est plus attendue."""
     d = e.data
-    if not d.addressed or not is_identifiable(d.handle):
+    if not is_identifiable(d.handle):
         return s
     person = cx.facts.get(identity_c.PERSON(d.handle))
+    if not d.addressed:
+        return _observed(s, person, e.at) if d.room else s
     before = s.exchanges.get(person) or Exchange()
     thoughts = s.thoughts
     for t in s.thoughts.values():
@@ -1622,6 +1615,7 @@ def _met_felt(e, cx) -> list[Appraisal]:
 # s'efface avant le matin) : c'est ``self.woke_with`` qui le porte (ADR 0036).
 
 
+# Compatibilité du journal des versions 0100–0459. Aucun nouvel événement de ce type.
 @ATTENTION.reducer(c.ENVIED)
 def _envied(s: AttentionState, e, cx) -> AttentionState:
     """Jalouse de ce silence-là : une fois par attente (la personne lui répond, ça repart de zéro)."""
@@ -1641,37 +1635,14 @@ def _envied_felt(e, cx) -> list[Appraisal]:
 
 @ATTENTION.reducer(shapes=[c.WroteElsewhere])
 def _wrote_elsewhere(s: AttentionState, e, cx) -> AttentionState:
-    """Une source a vu la personne écrire aux autres (ADR 0365) : retenu seulement si son dernier message à elle
-    attend encore et que la personne a écrit après lui — l'heure bornée à l'arrivée. La veille en tire la
-    jalousie."""
-    d = e.data
-    ex = s.exchanges.get(d.person)
-    wrote = min(d.wrote_at, e.at)
-    if ex is None or not ex.unanswered or wrote <= max(ex.last_out, ex.elsewhere_at):
-        return s
-    return replace(s, exchanges=s.exchanges.set(d.person, replace(ex, elsewhere_at=wrote, elsewhere_from=d.source)))
+    return _observed(s, e.data.person, min(e.data.wrote_at, e.at))
 
 
-def envied_elsewhere(s: AttentionState, p: Any) -> list[str]:
-    """Les personnes dont elle attend la réponse — une question, ou un message d'elle-même, si
-    ``envy_asked_only`` — et qu'elle a vues écrire aux autres un moment après son dernier message
-    (``envy_after_us``), pas encore jalousée pour cette attente : ni quand son application dit qu'elle n'a pas lu
-    ce message (ADR 0365)."""
-    return sorted(person for person, ex in s.exchanges.items()
-                  if ex.unanswered and ex.elsewhere_at >= ex.last_out + max(1, p.envy_after_us)
-                  and (ex.asked or ex.initiatives > 0 or not p.envy_asked_only)
-                  and ex.envied_at < ex.last_out and not 0 < ex.seen_upto < ex.initiative_seq)
-
-
-def envy(s: AttentionState, person: str, closeness: str, weight: float, p: Any) -> float:
-    """Ce que lui fait une personne qui écrit aux autres sans s'adresser à elle (0 : rien) : quelqu'un dont son dernier
-    message attend encore la réponse, une fois par attente, au cran de leur lien (``envy_by_closeness``, ADR 0150) —
-    davantage pour sa propriétaire (``social.WEIGHT``)."""
+def _observed(s: AttentionState, person: str, wrote: int) -> AttentionState:
     ex = s.exchanges.get(person)
-    share = p.envy_by_closeness.get(closeness, 0.0)
-    if p.envy_intensity <= 0 or share <= 0 or ex is None or not ex.unanswered or ex.envied_at >= ex.last_out:
-        return 0.0
-    return round(min(1.0, p.envy_intensity * weight * share), 3)
+    if ex is None or not ex.unanswered or ex.felt or wrote <= max(ex.last_out, ex.elsewhere_at):
+        return s
+    return replace(s, exchanges=s.exchanges.set(person, replace(ex, elsewhere_at=wrote)))
 
 
 @ATTENTION.appraisal(c.EXPECTATION_MISSED)
@@ -1691,14 +1662,14 @@ def _missed_felt(e, cx) -> list[Appraisal]:
 
 @ATTENTION.appraisal(c.SILENCE_FELT)
 def _silence_weighs(e, cx) -> list[Appraisal]:
-    """Ce que lui fait quelqu'un qui ne répond pas, tel que le modèle l'a dit : pour elle, et envers la personne. La
-    contagion de son tempérament s'applique, comme à tout ce que les autres lui font vivre (ADR 0100)."""
+    """N’attribuer à la personne que les émotions dirigées vers elle (ADR 0460)."""
     p = params(cx.params if cx is not None else None)
     out: list[Appraisal] = []
     for name, x in e.data.felt:
-        for toward in (None, e.data.person):
+        directed = e.data.toward is None or name in e.data.toward
+        for toward in ((None, e.data.person) if directed else (None,)):
             out.append(Appraisal(Emotion(name), round(x * p.silence_weight, 3), toward=toward,
-                                 reason=causes.UNANSWERED, relational=True))
+                                 reason=causes.UNANSWERED, relational=directed))
     return out
 
 

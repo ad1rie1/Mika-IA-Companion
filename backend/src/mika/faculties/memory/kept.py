@@ -363,9 +363,15 @@ def _feedback(k: KeepContext, s: x.XSouvenir, sources: tuple[int, ...], about: t
         duration = round(p.heures * HOUR)
         if quote and quote in " ".join(reaction.text.split()) and duration > 0 and not (p.pause and p.variation > 0):
             pace = c.Pace(shift=p.variation, duration_us=duration, pause=p.pause)
+    # La citation est jugée sur la parole transmise. Ne pas conserver une seconde copie.
+    quote = " ".join((note.partage or "").split())
+    passage = " ".join(action.shared_passage.split())
+    related = bool(len(quote) >= 8 and any(ch.isalnum() for ch in quote) and passage
+                   and (passage in quote or quote in passage)
+                   and quote in " ".join(action.text.split()))
     return {"exchange": pair, "reaction_at": reaction.at, "scopes": action.scopes, "pace": pace,
             "trial_shown": action.trial_shown,
-            "aspiration_shown": action.aspiration_shown,
+            "aspiration_shared": action.aspiration_shared if related else 0,
             "motivations_shown": action.motivations_shown,
             "lesson": Content.of(text, level=max(sensitivity, int(Sensitivity.PERSONAL)))}
 

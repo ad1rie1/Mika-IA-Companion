@@ -199,15 +199,18 @@ class CallLog:
             .limit(max(1, min(limit, 1000))).offset(max(0, offset)))
         return [_trace(r) for r in rows]
 
-    def usage(self, since: int, *, by: str = "role", day_of: Any = None) -> list[Usage]:
+    def usage(self, since: int, *, by: str = "role", day_of: Any = None, process: str = "") -> list[Usage]:
         """Agrégats depuis ``since``, par ``role``, ``backend``, ``model`` ou jour
         (``by="day"``, ``day_of(at) -> str`` donne le jour local)."""
         if not self._ready:
             return []
-        rows = self.store.query_views(
-            select(CallRow.at, CallRow.role, CallRow.backend, CallRow.outcome, CallRow.input_tokens,
-                   CallRow.output_tokens, CallRow.cache_read, CallRow.cache_write, CallRow.cost_usd, CallRow.latency_us,
-                   CallRow.model).where(CallRow.at >= since).order_by(CallRow.at))
+        query = select(CallRow.at, CallRow.role, CallRow.backend, CallRow.outcome, CallRow.input_tokens,
+                       CallRow.output_tokens, CallRow.cache_read, CallRow.cache_write, CallRow.cost_usd,
+                       CallRow.latency_us, CallRow.model).where(CallRow.at >= since)
+        if process:
+            # Un passage peut appeler plusieurs fois le même outil, y compris après un échec.
+            query = query.where(CallRow.correlation.startswith(process + ":", autoescape=True))
+        rows = self.store.query_views(query.order_by(CallRow.at))
         acc: dict[str, list[float]] = {}
         for at, role, backend, outcome, i, o, cr, cw, cost, lat, model in rows:
             key = day_of(at) if by == "day" and day_of is not None else backend if by == "backend" else \

@@ -157,7 +157,8 @@ class SelfState:
 #: v51 : bilans personnels hors des repères du récit et rappels au choix d’un essai (ADR 0457).
 #: v52 : affinités indépendantes et relecture des bilans archivés (ADR 0458).
 #: v53 : choix du prochain essai et délai de réexamen des autres pistes (ADR 0459).
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=53,
+#: v54 : confidences proposées, en attente de remise ou partagées (ADR 0460).
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=54,
                retired_params=("achieved_knock",))
 SELF.declare(c.LOOKED_BACK, c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.COMPARED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN, c.EXPERIMENT_STARTED, c.WORKSHOP_PAUSED, c.WORK_RECALLED, c.INQUIRED,

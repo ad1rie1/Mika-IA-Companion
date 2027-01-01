@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from mika.contracts import agency as agency_c
+from mika.contracts import expression as ec
 from mika.contracts import memory as c
 from mika.contracts import others as others_c
 from mika.contracts import runtime as rt
@@ -19,7 +20,7 @@ from mika.contracts import social as social_c
 from mika.faculties.expression.faculty import ExpressionParams
 from mika.faculties.memory import faculty, kept, recall, recall_sections, tools
 from mika.faculties.memory.conversation import Conversation, Line, Speaker
-from mika.faculties.memory.extraction import Extraction, XCroyance, XSouvenir
+from mika.faculties.memory.extraction import Extraction, XCroyance, XEvenement, XRetour, XSouvenir
 from mika.faculties.memory.faculty import MemoryState
 from mika.faculties.memory.hearing import items_by_id
 from mika.faculties.memory.inspect import KeptLine, _detail
@@ -53,6 +54,12 @@ REACTION = "Ta liste ne m’a pas aidée, je voulais juste parler de ma peur."
 MEMORY = "Alice m’a dit que ma liste pour préparer son entretien lui avait pesé."
 LESSON = "J’ai peut-être proposé un plan trop tôt."
 NOTE = dict(action=101, reaction=102, extrait=REACTION, piste=LESSON)
+
+
+def test_feedback_and_future_events_give_different_meanings_to_sharing():
+    passage = XRetour.model_fields["partage"].description
+    assert "passage exact" in passage and "ton" in passage
+    assert passage != XEvenement.model_fields["partage"].description
 
 
 def memory(**changes):
@@ -241,7 +248,11 @@ def test_real_private_exchange_recall_replay_and_forgetting(tmp_path):
     run_virtual(clock, main)
 
 
-def test_delayed_initiatives_and_opposite_reactions_share_a_memory_but_keep_their_own_evidence(tmp_path):
+@pytest.mark.parametrize("confirmed,quote,credit", [
+    ("", ACTION, 0), ("aspiration:1", ACTION, 0), ("aspiration:2", None, 0),
+    ("aspiration:2", "une autre liste", 0), ("aspiration:2", "une liste pour préparer", 2),
+])
+def test_delayed_reactions_share_a_memory_but_keep_their_own_evidence(tmp_path, confirmed, quote, credit):
     other = "Cette fois, ta liste m’a aidée à commencer."
     positive = "Une liste a pu m’aider à rendre le début plus facile cette fois."
     shared = "On a discuté de la liste de préparation pour son entretien."
@@ -258,7 +269,8 @@ def test_delayed_initiatives_and_opposite_reactions_share_a_memory_but_keep_thei
                 seen.append((a, b))
                 return {"souvenirs": [
                     memory(texte="J’ai déjà parlé d’une liste autrefois.", messages=[a], retour=None),
-                    memory(texte=shared, messages=[a, b], retour=dict(action=a, reaction=b, extrait=text, piste=lesson))]}
+                    memory(texte=shared, messages=[a, b], retour=dict(action=a, reaction=b, extrait=text,
+                                                                    piste=lesson, partage=quote))]}
         return None
 
     script = Script(extract, reply="Je vois.")
@@ -277,9 +289,15 @@ def test_delayed_initiatives_and_opposite_reactions_share_a_memory_but_keep_thei
                                                              subject=subject)], **stamp)
                 shown = (c.provenance_of(1, c.TRIAL_PROVENANCE), c.provenance_of(2, self_c.ASPIRATION_PROVENANCE),
                          c.provenance_of(4, self_c.MOTIVATION_PROVENANCE), c.provenance_of(3, self_c.MOTIVATION_PROVENANCE))
-                await mind.append([rt.UTTERANCE.draft(kind=Kind.INITIATIVE, text=Content.of(ACTION), target=PERSON,
-                                                       provenance=shown if n else (),
-                                                       channel="web", voice=voice)], **stamp)
+                proof = "aspiration:2"
+                marks = ((ec.ADDRESSED, proof), (ec.TOLD, f"0:{len(ACTION)}"))
+                utterance = rt.UTTERANCE.draft(kind=Kind.INITIATIVE, text=Content.of(ACTION), target=PERSON,
+                                                provenance=shown if n else (), tracked=bool(n and confirmed),
+                                                annotations=marks if n and confirmed else (), channel="web", voice=voice)
+                said = await mind.append([utterance], **stamp)
+                if n and confirmed:
+                    receipt = ec.HANDED_OVER.draft(utterance=said.seqs[0], subject=confirmed)
+                    await mind.append([receipt], emitter="expression", correlation=stamp["correlation"], origin=Origin.KERNEL)
                 await mind.append([rt.EPISODE_ENDED.draft(kind=Kind.INITIATIVE, outcome="done", target=PERSON)], **stamp)
                 await asyncio.sleep(12 * 60)
                 assert ACTION in script.extracts()[-1]
@@ -289,7 +307,7 @@ def test_delayed_initiatives_and_opposite_reactions_share_a_memory_but_keep_thei
             first, second = mind.frame().state("memory").feedback
             assert not first.trial_shown and second.trial_shown == 1
             assert [r.trial_shown for r in mind.frame().get(c.FEEDBACK_TO(PERSON))] == [0, 1]
-            assert [r.aspiration_shown for r in mind.frame().get(c.FEEDBACK_TO(PERSON))] == [0, 2]
+            assert [r.aspiration_shared for r in mind.frame().get(c.FEEDBACK_TO(PERSON))] == [0, credit]
             assert [r.motivations_shown for r in mind.frame().get(c.FEEDBACK_TO(PERSON))] == [(), (3, 4)]
             assert first.item == first.entry == second.item < second.entry and first.at < second.at
             assert [b for a, b in seen] == [first.reaction, second.reaction]

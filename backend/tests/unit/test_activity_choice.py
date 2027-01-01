@@ -151,9 +151,9 @@ async def test_an_interrupted_choice_leaves_no_reservation_or_personal_pause(int
 async def test_one_unreadable_option_neither_blocks_nor_influences_the_other():
     frame, db, state = await workshop()
     db.texts.pop(frame.works[0].test_question)
-    reqs, events = await decide(frame, db, state, None)
+    reqs, events = await decide(frame, db, state, CHOOSE | dict(extrait=FIRST))
     assert all(SECOND not in r.messages[0].content for r in reqs)
-    assert events[0].data.aspiration == 14 and events[0].data.decision is None
+    assert events[0].data.aspiration == 14 and events[0].data.decision.options == (14,)
 
 
 async def test_an_already_paid_review_is_eligible_even_at_the_limit_and_keeps_its_deadline():
@@ -264,3 +264,25 @@ async def test_only_a_grounded_intuition_may_follow_the_choice_to_the_work(numbe
     assert events[-1].data.affinity_seen == state.inner.life.affinities[1].revision
     result = apply(state, db, frame, events[-1].data, seq=29)
     assert [a.consulted for a in result.inner.life.affinities] == [0, 29]
+
+
+@pytest.mark.parametrize("answer", [None, PAUSE, CHOOSE])
+async def test_a_single_option_is_a_real_choice_before_any_spending(answer):
+    frame, db, state = await workshop()
+    option = frame.works[0]
+    frame.works = (option,)
+    state = replace(state, inner=replace(state.inner, aspirations=frame.works))
+    calls, events = await decide(frame, db, state, answer)
+    assert "Essais disponibles" in calls[0].messages[0].content
+    assert "Piste 2" not in calls[0].messages[0].content
+    if answer is None:
+        assert len(calls) == 1 and not events
+    elif answer == PAUSE:
+        assert len(calls) == 1 and events[0].type == c.WORKSHOP_PAUSED
+        assert events[0].data.options == (option.id,)
+        assert frame.works == (replace(option, reconsider_at=frame.now + 3 * HOUR),)
+        assert Experiment().next_due(frame.reserved, frame, None) == frame.now + 3 * HOUR
+    else:
+        assert [r.tools[0].name for r in calls] == ["choose_activity", "make_pair", "compare_pair"]
+        assert events[0].data.decision.options == (option.id,)
+        assert frame.works[0].attempts == option.attempts + 1

@@ -27,6 +27,26 @@ def _voice(language: str) -> dict[str, str | tuple[str, ...]]:
     return read_file(PERSONA / ("voix.yaml" if language == FRENCH else f"voix.{language}.yaml"))
 
 
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_phrase_never_silently_overwrites_another(language: str) -> None:
+    # Après la construction du dictionnaire, seule la dernière définition resterait visible.
+    path = PERSONA / ("voix.yaml" if language == FRENCH else f"voix.{language}.yaml")
+
+    def check(node: yaml.Node) -> None:
+        if isinstance(node, yaml.MappingNode):
+            seen = {}
+            for key, child in node.value:
+                line = key.start_mark.line + 1
+                assert key.value not in seen, f"{path.name}:{line} écrase {key.value} ligne {seen[key.value]}"
+                seen[key.value] = line
+                check(child)
+        elif isinstance(node, yaml.SequenceNode):
+            for item in node.value:
+                check(item)
+
+    check(yaml.compose(path.read_text(encoding="utf-8"), Loader=yaml.SafeLoader))
+
+
 def _lines(leaf: str | tuple[str, ...]) -> tuple[str, ...]:
     return (leaf,) if isinstance(leaf, str) else leaf
 

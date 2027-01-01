@@ -396,7 +396,7 @@ class InnerNarrated(Payload):
 
 class ActivityDecision(Payload):
     """Les versions réellement proposées et le temps laissé aux autres. Aucun texte des pistes."""
-    options: tuple[int, ...] = Field(min_length=2, max_length=3)
+    options: tuple[int, ...] = Field(min_length=1, max_length=3)
     minutes: int = Field(ge=1, le=90 * 24 * 60)
     voice: VoiceProvenance
 
@@ -977,6 +977,9 @@ class AspirationRef:
     withheld: bool = False  # la dernière tentative a buté sur le contrôle de transmission
     recalled: tuple[int, ...] = ()  # expériences déjà retenues pour les choix de ce fil
     recalled_at: int = 0  # réservation associée au dernier rapprochement
+    opening_seen_at: int = 0  # après un détour, attendre un autre échange avant de la proposer à nouveau
+    opening_pending: int = 0  # parole où elle dit l’avoir abordée, en attente du reçu
+    shared_by: int = 0  # parole effectivement remise, sans présumer une lecture
     reconsider_at: int = 0  # prochain choix libre de cette version, sans déplacer son échéance
 
     @property
@@ -1090,6 +1093,9 @@ class AspirationRef:
         if self.kept:
             refs = (*refs, self.kept.ref, self.kept.program) if self.kept.program else (*refs, self.kept.ref)
         return tuple(dict.fromkeys((*refs, *(r for result in self.experiences for r in result.private_refs()))))
+
+    def can_offer(self, last_in: int) -> bool:
+        return bool(self.opening and (not self.opening_seen_at or last_in > self.opening_seen_at))
 
     def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],
                 presumed: Callable[[str], str]) -> bool:

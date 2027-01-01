@@ -333,6 +333,7 @@ def _her_lines(store: Any, conv: Conversation, *, before: int = 0) -> Conversati
     # Même à heure égale, une confirmation après la réaction ne lui donne pas de cause rétroactive.
     tracked = {seq for seq, d in said.items() if d.get("tracked")}
     pending: set[int] = set()
+    receipts: dict[int, int | None] = {}
     if tracked:
         t = transcript_c.thread_table()
         receipts = dict(store.query_mind(select(t.c.id, t.c.handed_seq).where(t.c.id.in_(tracked))))
@@ -376,6 +377,26 @@ def _her_lines(store: Any, conv: Conversation, *, before: int = 0) -> Conversati
 
     # La réponse à un détour porte sur les mots prononcés. Ne pas l'attribuer au partage resté en tête.
     diverted = {seq for seq in sent if note(said[seq], expression_c.ADDRESSED) == ""}
+
+    checks = {seq: receipt for seq in sent if (receipt := receipts.get(seq)) and receipt > seq
+              and c.cited_item(note(said[seq], expression_c.ADDRESSED) or "", self_c.ASPIRATION_PROVENANCE)}
+    handed = {ev.seq: expression_c.HandedOver.model_validate_json(ev.data)
+              for ev in store.get_events(list(checks.values())) if ev.type == expression_c.HANDED_OVER.name} if checks else {}
+
+    def confided(seq: int, text: str) -> tuple[int, str]:
+        receipt = handed.get(checks.get(seq, 0))
+        if not receipt or receipt.utterance != seq:
+            return 0, ""
+        d = said[seq]
+        proof = note(d, expression_c.ADDRESSED)
+        if proof and proof == receipt.subject and proof in (d.get("provenance") or ()):
+            aim = c.cited_item(proof, self_c.ASPIRATION_PROVENANCE)
+            passage = expression_c.passage(text, note(d, expression_c.TOLD) or "")
+            if aim and 0 < aim < seq and passage:
+                return aim, passage
+        return 0, ""
+
+    shared = {ln.seq: confided(ln.seq, ln.text) for ln in conv.lines if ln.person is None}
     lied = {seq for seq, d in said.items() if note(d, expression_c.LIE_ANNOTATION) is not None}
     # ce qu'elle a raconté sans nommer personne (ADR 0091) : la relecture n'en voit pas le texte
     veiled = {seq for seq, d in said.items()
@@ -401,7 +422,7 @@ def _her_lines(store: Any, conv: Conversation, *, before: int = 0) -> Conversati
                 voluntary=ln.seq in voluntary,
                 reminders=shown(ln.seq, goals_c.REMINDER_PROVENANCE, 3) if ln.seq not in sent else (),
                 trial_shown=0 if ln.seq in diverted else single(ln.seq, c.TRIAL_PROVENANCE),
-                aspiration_shown=0 if ln.seq in diverted else single(ln.seq, self_c.ASPIRATION_PROVENANCE),
+                aspiration_shared=shared[ln.seq][0], shared_passage=shared[ln.seq][1],
                 motivations_shown=() if ln.seq in diverted else shown(ln.seq, self_c.MOTIVATION_PROVENANCE, 2),
                 unkept=ln.seq in unkept, floor=floors.get(ln.seq, 0))
         if ln.person is None

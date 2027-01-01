@@ -27,6 +27,7 @@ from mika.sim.outside import FakeFeeds
 from mika.vocab.episodes import goal_target
 from tests.fixtures.memory import event
 from tests.fixtures.mika import DOC, at_paris, boot, build
+from tests.fixtures.workshop import engage
 from tests.unit.test_aspiration_connections import LINK, REASON, TRY
 from tests.unit.test_aspirations import idea
 from tests.unit.test_goals import when
@@ -199,6 +200,8 @@ def test_a_later_event_can_reach_the_workshop_without_requesting_another_search(
     busy, release = asyncio.Event(), asyncio.Event()
 
     async def answer(req):
+        if req.tools and req.tools[0].name == "choose_activity":
+            return engage(req)
         if req.role == "step" and req.meta.get("target") == goal_target(gid):
             if not any(m.role == "tool" for m in req.messages):
                 return llm_call(req, ("rss_read", {"entry": "e1"}))

@@ -197,6 +197,9 @@ class SilenceFelt(Payload):
     since: int  # son dernier message à elle, resté sans réponse
     #: une question laissée en suspens par quelqu'un qui est resté là ; sinon, une initiative sans réponse
     question: bool = False
+    #: None pour le journal antérieur, où toute émotion était attribuée à la personne.
+    toward: tuple[str, ...] | None = None
+    elsewhere: bool = False
     felt: Annotated[tuple[Facet, ...], BeforeValidator(facets)] = ()
     call_id: str = ""
     model: str = ""

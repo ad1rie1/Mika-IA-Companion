@@ -187,11 +187,10 @@ class Temperament(BaseModel):
     abandonment: Annotated[float, _slider("Peur de l'abandon", "Ce que le silence des autres lui fait.", 160,
                                           "le silence ne l'inquiète pas", "un silence est un drame",
                                           OTHERS)] = Slider
-    #: Ce que pèse la jalousie qu'elle déclare (``affect.jealous_weight``), et ce que lui fait une amie dont elle
-    #: attend la réponse et qui écrit aux autres (``attention.envy_intensity``) ; se dit aussi au modèle.
-    jealousy: Annotated[float, _slider("Jalousie", "Ce que lui fait l'attention portée à d'autres qu'elle : une amie "
-                                       "dont elle attend la réponse et qui écrit aux autres, la jalousie qu'elle "
-                                       "ressent. Dite aussi au modèle.", 165, "jamais jalouse", "jalouse",
+    #: La jalousie qu’elle exprime en parlant ou en relisant un silence (ADR 0460).
+    jealousy: Annotated[float, _slider("Jalousie", "Poids de la jalousie qu’elle exprime dans ses paroles ou en "
+                                       "relisant un silence. Ce trait figure aussi dans son portrait.",
+                                       165, "jamais jalouse", "jalouse",
                                        OTHERS)] = Slider
     #: La confiance qu'elle accorde d'emblée : la méfiance qu'une hostilité laisse.
     trust: Annotated[float, _slider("Confiance a priori", "Ce qu'elle accorde d'emblée à qui elle connaît peu.",

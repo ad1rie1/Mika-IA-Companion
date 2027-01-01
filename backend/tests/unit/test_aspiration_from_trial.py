@@ -25,6 +25,7 @@ from mika.sim.clock import run_virtual
 from mika.vocab.lineage import Lineage
 from tests.fixtures.memory import event
 from tests.fixtures.mika import at_paris, boot, build
+from tests.fixtures.workshop import engage
 from tests.unit.test_aspiration_maturation import assessed
 from tests.unit.test_aspirations import AIM, advance, idea
 from tests.unit.test_inner_story import tell, write
@@ -167,6 +168,8 @@ def test_a_month_on_the_scheduler_including_a_change_during_generation(tmp_path,
     calls = []
 
     async def answer(req):
+        if req.tools and req.tools[0].name == "choose_activity":
+            return engage(req)
         if req.role != "narrative" or not req.tools or not moments:
             return LLMResponse("[SILENCE]")
         name = req.tools[0].name

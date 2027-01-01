@@ -66,6 +66,32 @@ def _mentioned(frame: Frame, text: str, shown: tuple[str, ...], subject: str | N
     return subject if takes_up(f"{texts.get(title, '')} {detail}", text, names) else ""
 
 
+def _confided(frame: Frame, target: str, shown: tuple[str, ...], content: Callable, passage: str) -> str:
+    """Ne retenir qu’une ouverture désignée sans ambiguïté par les mots de la parole finale."""
+    presented = {i for ref in shown if (i := memory_c.cited_item(ref, self_c.ASPIRATION_PROVENANCE))}
+    if not presented or not passage:
+        return ""
+    person = frame.get(identity_c.PERSON(target))
+    refs = {a.id: a.opening for a in frame.get(self_c.ASPIRATIONS_FOR(person))
+            if a.id in presented and a.opening}
+    if set(refs) != presented:
+        return ""
+    texts = content(list(refs.values()))
+    if not all(texts.get(r) for r in refs.values()):
+        return ""
+    names = (frame.get(identity_c.IDENTITY(person)).name, self_c.name_of(frame.get(self_c.PERSONA)))
+    matched = [i for i, ref in refs.items() if takes_up(texts[ref], passage, names)]
+    if len(matched) != 1:
+        return ""
+    aim = matched[0]
+    opening = texts[refs[aim]]
+    shared = (stems(opening) & stems(passage)) - {s for name in names if name for s in stems(name)}
+    # Un seul mot commun (« temps ») dans deux phrases différentes ne suffit pas à clore une piste.
+    if len(shared) < 2 and fold(opening) not in fold(passage):
+        return ""
+    return memory_c.provenance_of(aim, self_c.ASPIRATION_PROVENANCE)
+
+
 def review(frame: Frame, text: str, shown: tuple[str, ...],
            content: Callable[[Sequence[str]], Mapping[str, str]], annotations: Mapping[str, str]) -> str | Mapping[str, str]:
     """Seul l'engagement retenu et effectivement montré peut être tenu par ce message.
@@ -83,14 +109,18 @@ def review(frame: Frame, text: str, shown: tuple[str, ...],
             told = annotations.get(expression_c.TOLD, "") if goals_c.DISCOVERY in reasons else None
             proof = _mentioned(frame, text, shown, subject, content, told)
             return {expression_c.ADDRESSED: proof}
+        marks = {}
+        passage = expression_c.passage(text, annotations.get(expression_c.TOLD, ""))
+        if not subject and (proof := _confided(frame, ep.target, shown, content, passage)):
+            marks[expression_c.ADDRESSED] = proof
         # La suggestion effectivement affichée peut avoir changé depuis le début de la rédaction.
         if refs := needs_c.suggestions(shown):
             topic = content([refs[0]]).get(refs[0])
             person = frame.get(identity_c.PERSON(ep.target))
             names = (frame.get(identity_c.IDENTITY(person)).name, self_c.name_of(frame.get(self_c.PERSONA)))
             if topic and takes_up(topic, text, names):
-                return {needs_c.MENTIONED: "1"}
-        return ""
+                marks[needs_c.MENTIONED] = "1"
+        return marks or ""
     person = frame.get(identity_c.PERSON(ep.target))
     ref = ""
     if goals_c.REMIND in reasons:

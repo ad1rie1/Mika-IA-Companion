@@ -29,12 +29,10 @@ def test_her_temperament_reaches_every_voice(lives):  # type: ignore[no-untyped-
     assert her.block != middle.block
 
 
-def test_he_writes_to_others_while_she_waits_and_she_is_jealous_once(lives):  # type: ignore[no-untyped-def]
-    """Sa réponse à Adrien attend ; il écrit deux fois dans un salon, sans s'adresser à elle : elle en est jalouse —
-    une fois pour cette attente. Au milieu, une piqûre bien plus légère (sans coupure depuis l'ADR 0150)."""
+def test_his_activity_alone_cannot_decide_what_she_feels(lives):  # type: ignore[no-untyped-def]
+    """Même avec un tempérament jaloux, les deux messages du salon restent des observations."""
     her, middle = lives
-    assert her.m["envied"] == 1 == middle.m["envied"]
-    assert her.m["envied_felt"] > 2 * middle.m["envied_felt"] > 0
+    assert her.m["envied"] == 0 == middle.m["envied"]
 
 
 def test_she_attaches_fast_and_her_owner_counts_above_all(lives):  # type: ignore[no-untyped-def]

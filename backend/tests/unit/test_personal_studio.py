@@ -22,6 +22,7 @@ from mika.kernel.events import Content, Origin
 from mika.ports.llm import LLMResponse
 from mika.sim.clock import run_virtual
 from tests.fixtures.mika import at_paris, boot, build
+from tests.fixtures.workshop import engage
 from tests.unit.test_aspirations import idea
 from tests.unit.test_inner_story import tell
 from tests.unit.test_personal_experiments import NEXT, REVIEW, apply, response, run, start
@@ -158,6 +159,8 @@ def test_private_drawing_through_scheduler_rebuild_and_forgetting(tmp_path):
     who, moments, reviews = "user_1", [], []
 
     async def answer(req):
+        if req.tools and req.tools[0].name == "choose_activity":
+            return engage(req)
         if req.role != "narrative" or not req.tools or not moments:
             return LLMResponse("[SILENCE]")
         name = req.tools[0].name

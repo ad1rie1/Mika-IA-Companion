@@ -29,6 +29,7 @@ from mika.ports.mcp import CallResult
 from mika.sim.clock import run_virtual
 from mika.sim.outside import FakeFeeds
 from tests.fixtures.mika import DOC, at_paris, boot, build
+from tests.fixtures.workshop import engage
 from tests.unit.test_aspirations import AIM, SKETCH, idea
 from tests.unit.test_goals import events, when
 from tests.unit.test_interests import event, persona
@@ -70,6 +71,8 @@ def test_the_private_reason_never_reaches_a_real_step_and_only_its_new_reading_r
     busy, release = asyncio.Event(), asyncio.Event()
 
     async def answer(req):
+        if req.tools and req.tools[0].name == "choose_activity":
+            return engage(req)
         if req.role == "step":
             steps.append(req)
             if feeds:

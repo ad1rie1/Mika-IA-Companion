@@ -24,13 +24,13 @@ from mika.faculties.self import (
     studio,
     writings,
 )
-from mika.faculties.self.aspirations import Workshop, bearings, excerpt_in, origin, private
+from mika.faculties.self.aspirations import Workshop, bearings, origin, private
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.inner import affinity_text, keeper_of, recovered_personal
 from mika.faculties.self.narrative import known_names
 from mika.faculties.self.params import params
 from mika.faculties.self.persona import persona_for
-from mika.faculties.self.records import Affinity, WorkMemory
+from mika.faculties.self.records import WorkMemory
 from mika.faculties.self.studies import EXCERPT, Book, Source, books_from, shelf
 from mika.faculties.self.work_memory import Result, passage
 from mika.kernel.clock import DAY, HOUR
@@ -626,31 +626,6 @@ def _experiment_budget(s: SelfState, cx) -> int:
     return params(cx.params).experiment_budget
 
 
-class AffinityChoice(BaseModel):
-    model_config = ConfigDict(strict=True, extra="forbid")
-    numero: int = Field(ge=0)
-    extrait: str = Field(max_length=360)
-
-
-async def select_affinity(ctx: Any, a: c.AspirationRef, topic: str, *,
-                          options: tuple[tuple[Affinity, str], ...] | None = None) -> tuple[Affinity | None, str]:
-    if options is None:
-        options = activities.affinities(ctx.state.inner, a, ctx.ports["store"], ctx.frame)
-    if len(options) == 1:
-        return options[0]
-    if options:
-        lines = [UNTRUSTED_NOTE, quoted(neutral(topic))]
-        lines.extend(phrase("self.autobiography.prior", number=i, text=quoted(neutral(text)))
-                     for i, (_, text) in enumerate(options, 1))
-        choice = await write(ctx, AffinityChoice, "choose_affinity", phrase("self.experiment.select_tool"),
-                             phrase("self.experiment.select_affinity"), lines, optional=True)
-        if choice and 1 <= choice[0].numero <= len(options):
-            note, text = options[choice[0].numero - 1]
-            if excerpt_in(choice[0].extrait, text):
-                return note, text
-    return None, ""
-
-
 @SELF.process("self.experiment", wake_on=[c.INNER_NARRATED, body_c.WOKE, c.COMPARED, c.STUDIED,
                                           c.PROJECT_REVIEWED, goals_c.GOAL_CLOSED, projects_c.OBJECTIVE_CLOSED],
               catch_up=CatchUp.ONCE,
@@ -686,47 +661,41 @@ class Experiment:
                 options.append(option)
         if not options:
             return
-        decision = None
+        # La décision, même sur une piste unique, ne réserve rien. Un refus technique ne choisit pas à sa place.
+        active = frame.get(c.ASPIRATIONS_FOR(keeper))
+        offered = tuple(o.work.id for o in options)
+
+        def unchanged(view):
+            return (available(view) and keeper_of(view) == keeper
+                    and view.get(memory_c.WITHDRAWAL_SEQ) == withdrawals
+                    and view.get(c.EXPERIMENT_BUDGET) == budget
+                    and view.get(c.ASPIRATIONS_FOR(keeper)) == active
+                    and all(o.work.active(view.now) and activities.waiting(o.work, view) == o.resume
+                            for o in options))
+
+        response = await write(ctx, activities.Choice, "choose_activity", phrase("self.activity.tool"),
+                               phrase("self.activity.system"), activities.menu(options, frame), optional=True)
+        if not response or not response[0].valid(options):
+            return
+        view = await ctx.refresh()
+        if not unchanged(view) or any(activities.prepare(o.work, ctx.state.inner, store, view) != o for o in options):
+            return
+        choice, voice = response
+        decision = c.ActivityDecision(options=offered, minutes=choice.minutes, voice=voice)
+        if not choice.piste:
+            try:
+                draft = c.WORKSHOP_PAUSED.draft(**decision.model_dump())
+                await ctx.emit(draft, guard=Guard("temps de réflexion", reads=(memory_c.WITHDRAWAL_SEQ,),
+                                                  predicate=unchanged))
+            except Superseded:
+                return
+            for i in offered:
+                self.retry.pop(i, None)
+            return
+        selected = options[choice.piste - 1]
         note, hint = None, ""
-        if len(options) == 1:
-            selected = options[0]
-            if not selected.resume:
-                note, hint = await select_affinity(ctx, selected.work, selected.topic, options=selected.hints)
-        else:
-            # La mise en concurrence ne réserve rien. Un refus technique ne choisit pas à sa place.
-            active = frame.get(c.ASPIRATIONS_FOR(keeper))
-            offered = tuple(o.work.id for o in options)
-
-            def unchanged(view):
-                return (available(view) and keeper_of(view) == keeper
-                        and view.get(memory_c.WITHDRAWAL_SEQ) == withdrawals
-                        and view.get(c.EXPERIMENT_BUDGET) == budget
-                        and view.get(c.ASPIRATIONS_FOR(keeper)) == active
-                        and all(o.work.active(view.now) and activities.waiting(o.work, view) == o.resume
-                                for o in options))
-
-            response = await write(ctx, activities.Choice, "choose_activity", phrase("self.activity.tool"),
-                                   phrase("self.activity.system"), activities.menu(options, frame), optional=True)
-            if not response or not response[0].valid(options):
-                return
-            view = await ctx.refresh()
-            if not unchanged(view) or any(activities.prepare(o.work, ctx.state.inner, store, view) != o for o in options):
-                return
-            choice, voice = response
-            decision = c.ActivityDecision(options=offered, minutes=choice.minutes, voice=voice)
-            if not choice.piste:
-                try:
-                    draft = c.WORKSHOP_PAUSED.draft(**decision.model_dump())
-                    await ctx.emit(draft, guard=Guard("temps de réflexion", reads=(memory_c.WITHDRAWAL_SEQ,),
-                                                      predicate=unchanged))
-                except Superseded:
-                    return
-                for i in offered:
-                    self.retry.pop(i, None)
-                return
-            selected = options[choice.piste - 1]
-            if choice.affinite:
-                note, hint = selected.hints[choice.affinite - 1]
+        if choice.affinite:
+            note, hint = selected.hints[choice.affinite - 1]
 
         a, resume, texts, memories = selected.work, selected.resume, selected.texts, selected.memories
         refs = tuple(texts)
@@ -753,12 +722,11 @@ class Experiment:
             draft = c.EXPERIMENT_STARTED.draft(aspiration=a.id, question_ref=a.test_question,
                                                resume=resume.id if resume else 0, decision=decision)
             commit = await ctx.emit(draft, guard=Guard("question privée", reads=(memory_c.WITHDRAWAL_SEQ,),
-                                                       predicate=lambda v: current(v) and (not decision or unchanged(v))))
+                                                       predicate=lambda v: current(v) and unchanged(v)))
         except Superseded:
             return
-        if decision:
-            for i in decision.options:
-                self.retry.pop(i, None)
+        for i in decision.options:
+            self.retry.pop(i, None)
         self.retry[a.id] = frame.now + DAY
         reserved = next((v for v in ctx.frame.get(c.ASPIRATIONS_FOR(keeper)) if v.attempt == commit.seqs[0]), None)
         if not reserved or activities.testimony(reserved, keeper, store, ctx.frame) != memories:
@@ -796,12 +764,12 @@ class Experiment:
         # Le rapprochement précède seulement le choix, jamais le bilan ni une reprise d’enquête.
         echoes = []
         if not resume and not hint and not funded and (history := ctx.frame.get(c.WORK_HISTORY)):
-            options = recollection.candidates(history, a, keeper, ctx.frame, store, topic)
-            if options:
+            candidates = recollection.candidates(history, a, keeper, ctx.frame, store, topic)
+            if candidates:
                 association = await write(ctx, recollection.Recall, "recall_work", phrase("self.experiment.recall_tool"),
-                                          phrase("self.experiment.recall"), recollection.menu(frame, topic, options),
+                                          phrase("self.experiment.recall"), recollection.menu(frame, topic, candidates),
                                           optional=True)
-                if association and (past := association[0].match(options)):
+                if association and (past := association[0].match(candidates)):
                     source = next(w for w in history if w.id == past.id)
                 if not await valid():
                     return

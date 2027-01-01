@@ -94,7 +94,7 @@ class Feedback:
     moment: int = 0
     requested: bool = False
     trial_shown: int = 0
-    aspiration_shown: int = 0
+    aspiration_shared: int = 0
     motivations_shown: tuple[int, ...] = ()
     pace: c.Pace | None = None
 
@@ -231,7 +231,7 @@ class MemoryState:
 #: v35 : la dernière demande de rythme reste attachée au retour qui la justifie.
 #: v36 : les engagements et les mensonges du fil suivi attendent la transmission (ADR 0425).
 #: v37 : personnes et sources effectivement présentées lors d’une révision intime.
-MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=38,
+MEMORY = Faculty("memory", state=MemoryState, init=lambda p: MemoryState(), params=MemoryParams, state_version=39,
                  retired_params=("night_merge_similarity", "night_max_merges"))
 MEMORY.declare(*c.ALL)
 
@@ -639,7 +639,7 @@ def _feedback(s: MemoryState, e, cx) -> MemoryState:
             prior = tuple(replace(f, pace=None) if f.reaction in superseded else f for f in prior)
     note = Feedback(e.seq, item, d.about[0], reaction, d.lesson.ref, d.reaction_at or e.at, scopes,
                     moment.id if moment else 0, requested, d.trial_shown if 0 < d.trial_shown < action else 0,
-                    d.aspiration_shown if 0 < d.aspiration_shown < action else 0,
+                    d.aspiration_shared if 0 < d.aspiration_shared < action else 0,
                     d.motivations_shown if len(d.motivations_shown) == len(set(d.motivations_shown)) <= 2
                     and all(0 < i < action for i in d.motivations_shown) else (), pace)
     # Une reprise tardive conserve la place de l'expérience, même après un redémarrage.
@@ -872,7 +872,7 @@ def _history_inputs(s: MemoryState, cx, person: str) -> tuple[c.ReactionRef, ...
 @MEMORY.fact(c.FEEDBACK_TO)
 def _feedback_to(s: MemoryState, cx, person: str) -> tuple[c.ReactionRef, ...]:
     return tuple(c.ReactionRef(f.item, f.at, f.ref, f.requested, f.trial_shown, f.reaction, f.entry,
-                               f.aspiration_shown, f.motivations_shown)
+                               f.aspiration_shared, f.motivations_shown)
                  for f in s.feedback if f.person == person)
 
 

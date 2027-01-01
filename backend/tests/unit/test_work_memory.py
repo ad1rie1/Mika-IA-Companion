@@ -25,6 +25,7 @@ from mika.sim.clock import run_virtual
 from mika.vocab.episodes import Kind
 from tests.fixtures.memory import event
 from tests.fixtures.mika import at_paris, boot, build, connect
+from tests.fixtures.workshop import engage
 from tests.unit.test_aspirations import idea
 from tests.unit.test_inner_story import INES, tell
 from tests.unit.test_personal_experiments import (
@@ -155,6 +156,8 @@ def test_the_scheduler_can_review_her_own_work_in_silence_and_follows_its_source
     calls, prompts = [], []
 
     async def answer(req):
+        if req.tools and req.tools[0].name == "choose_activity":
+            return engage(req)
         if req.role == "reply":
             prompts.append("\n".join(m.content for m in req.messages))
             return LLMResponse("Je pensais aux fins qui laissent un peu de silence.")

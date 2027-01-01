@@ -13,6 +13,7 @@ from typing import Any
 
 from mika.app.paths import PERSONA
 from mika.contracts import agency as agency_c
+from mika.contracts import attention as attention_c
 from mika.contracts import body as body_c
 from mika.contracts import expression as expression_c
 from mika.contracts import identity as identity_c
@@ -133,7 +134,9 @@ def _feedback_guard(frame: Frame, provenance: tuple[str, ...]) -> Guard | None:
                     return False
             if aims:
                 available = view.get(self_c.ASPIRATIONS_FOR(person))
-                if not aims <= {v.id for v in available if v.allowed(person, audience, resolve, presumed)}:
+                last_in = view.get(attention_c.AWAITING(person)).last_in
+                if not aims <= {v.id for v in available if v.can_offer(last_in)
+                                and v.allowed(person, audience, resolve, presumed)}:
                     return False
             active = view.get(self_c.MOTIVATIONS_FOR(person)) if wishes else ()
             if not wishes <= {v.id for v in active if v.allowed(person, audience, resolve, presumed)}:

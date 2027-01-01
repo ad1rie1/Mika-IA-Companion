@@ -134,12 +134,10 @@ reste reconnaissable un horizon de plus, sans relance ni partage (ADR 0441). Un 
 Le récit hérite des personnes et des restrictions des travaux relus. Au-delà du budget de sources,
 il les laisse de côté. Le retrait d’une source atteint toutes les reprises qui en dépendent.
 
-`self.aspirations_for` donne les références actives du même cercle. L’envie de confier quelque chose
-se rédige à part. Le composeur ne va chercher que ces quelques mots, jamais l’ébauche. Un retour relié à
-la version montrée ou à une version récente du même fil peut éclairer sa prochaine réflexion. À lui seul,
-ce retour permet un abandon explicite. Le filtre de copie intégrale protège l’ébauche contre une reprise
-littérale dans un autre champ. Il ne garantit pas la détection des paraphrases. Les numéros
-attestent les occasions et les sources. C’est la voix qui juge le lien, la nouveauté et l’intérêt du projet.
+Pour une initiative privée, chaque ouverture admissible a son fragment. Une digression laisse la
+proposition en attente d’un nouveau contact. Seule la confirmation du canal clôt celle que Mika a
+désignée dans ses mots. Le retour doit citer ce passage pour justifier à lui seul un abandon (ADR 0460).
+Le filtre de copie intégrale protège l’ébauche. Il peut manquer une paraphrase.
 
 Deux aspirations indépendantes peuvent en inspirer une troisième (ADR 0432). Mika précise leur lien.
 Chaque fil garde ses droits, ses essais et ses réactions. Aucune piste n’est évincée.
@@ -161,10 +159,10 @@ nourrie, l’intuition expire au plus tard à la première des deux échéances 
 
 ## Ses essais privés (ADR 0426 et 0428)
 
-Mika choisit sa question et son délai. Entre plusieurs essais ou bilans prêts, elle peut choisir
-ou faire une pause. Son délai pour les autres survit au redémarrage (`activities.py`, ADR 0459).
+Même seule, une piste ou un bilan attend le choix de Mika. Une pause avant réservation respecte son
+budget et son délai survit au redémarrage (`activities.py`, ADR 0459 et 0460). Un bilan déjà payé le reste.
 Dans `experiments.py`, elle écrit, dessine ou calcule deux variantes et peut en garder une (ADR 0436, 0451).
-Elle retrouve ébauche, créations récentes et choix. Un second appel compare les pièces privées.
+Elle retrouve ébauche, créations récentes et choix. Un autre appel compare les pièces privées.
 Pour un programme, le bilan cite un écart entre les sorties de `studio.py` (grilles ou nombres).
 Les PNG dépendent du modèle du récit.
 

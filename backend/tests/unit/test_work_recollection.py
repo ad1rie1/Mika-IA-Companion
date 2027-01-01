@@ -22,6 +22,7 @@ from mika.ports.llm import LLMResponse
 from mika.sim.clock import run_virtual
 from tests.fixtures.memory import event
 from tests.fixtures.mika import at_paris, boot, build
+from tests.fixtures.workshop import engage
 from tests.unit.test_aspirations import idea
 from tests.unit.test_inner_story import INES
 from tests.unit.test_personal_experiments import (
@@ -100,6 +101,8 @@ def test_from_abandoned_attempt_to_a_new_private_workshop_choice_on_the_schedule
     began, release = asyncio.Event(), asyncio.Event()
 
     async def answer(req):
+        if req.tools and req.tools[0].name == "choose_activity":
+            return engage(req)
         if req.role != "narrative" or not req.tools or not moments:
             return LLMResponse("[SILENCE]")
         name, prompt = req.tools[0].name, req.messages[0].content

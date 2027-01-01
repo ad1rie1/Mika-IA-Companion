@@ -153,7 +153,7 @@
           {% set piece = {'drawing': 'Dessin', 'calculation': 'Calcul', 'writing': 'Écrit'}[medium] %}
           <p class="ev-saved">{{ glyph(medium) }} {{ piece }} gardé · version {{ a.text('version gardée') }}</p>
         {% endif %}
-        {% if a.text('ouverture') != '—' %}<p>Une ouverture au partage est disponible.</p>{% endif %}
+        {% if a.text('ouverture') != '—' %}<p>{{ a.text('ouverture') }}</p>{% endif %}
       </div>
       <div class="ev-history">
         {% for step in work.steps %}
@@ -173,7 +173,7 @@
     </div>
   </article>
 {% else %}{{ tab.empty("Aucun fil actif à examiner pour le moment.") }}{% endfor %}
-<p class="ev-meta">Les trois dernières expériences de chaque fil sont conservées ici. Les tentatives sans bilan comptent dans le budget de la version actuelle. Les textes, les programmes et leurs résultats restent dans l’atelier privé.</p>
+<p class="ev-meta">Les trois dernières expériences de chaque fil sont conservées ici. Une pause avant réservation ne consomme aucun essai. Un essai commencé compte même sans résultat. Relire son résultat ne le débite pas une seconde fois. Choix, rappel, réalisation et bilan peuvent chacun appeler le modèle. Le registre « Appels et coûts » détaille la consommation de l’atelier. Les textes, les programmes et leurs résultats restent dans l’atelier privé.</p>
 </section>
 
 <section id="devenir-elans" data-pane class="ev-split" aria-label="Élans et hypothèses">

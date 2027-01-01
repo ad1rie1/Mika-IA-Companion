@@ -9,6 +9,7 @@ attend la reprise un jour, puis se tait."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,6 +20,7 @@ from mika.contracts import attention as c
 from mika.contracts import body as body_c
 from mika.contracts import expression as expression_c
 from mika.contracts import identity as identity_c
+from mika.contracts import memory as memory_c
 from mika.contracts import others as others_c
 from mika.contracts import presence as presence_c
 from mika.contracts import runtime as rt
@@ -91,6 +93,7 @@ class XFelt(BaseModel):
     model_config = ConfigDict(extra="ignore")
     emotion: str = Field(description=phrase("attention.silence.fields.emotion", emotions=_WORDS))
     intensite: float = Field(description=phrase("attention.silence.fields.intensite"))
+    envers: bool = Field(default=False, description=phrase("attention.silence.fields.envers"))
 
 
 class Judged(BaseModel):
@@ -104,8 +107,31 @@ def tool() -> ToolDecl:
 def parse(response: LLMResponse) -> tuple[A.Facet, ...]:
     """Ce que ce silence lui fait, d'après le modèle : deux émotions au plus, ou rien — comme quand il ne répond pas
     par l'outil. Rien n'est deviné dans son texte."""
-    raw = next((call.args.get("ressenti") for call in response.tool_calls if call.name == TOOL_NAME), None)
+    if (response.truncated_tool_call or response.stop in ("refusal", "max_tokens")
+            or len(response.tool_calls) != 1 or response.tool_calls[0].name != TOOL_NAME):
+        return ()
+    raw = response.tool_calls[0].args.get("ressenti")
     return A.facets(raw)[:FELT_MAX] if raw else ()
+
+
+def directed(response: LLMResponse) -> tuple[str, ...]:
+    """Une intensité ne désigne personne. Une attribution exige un accord explicite et univoque."""
+    if len(response.tool_calls) != 1 or response.tool_calls[0].name != TOOL_NAME:
+        return ()
+    raw = response.tool_calls[0].args.get("ressenti")
+    if not isinstance(raw, (tuple, list)):
+        return ()
+    mentions = [(name, v.get("envers") is True) for v in raw if isinstance(v, Mapping)
+                for name, _ in A.facets([v])]
+    return tuple(name for name, marked in mentions if marked and sum(n == name for n, _ in mentions) == 1)
+
+
+def observed(x: Silence, state: AttentionState, frame: Frame, p: Any) -> bool:
+    ex = state.exchanges[x.person]
+    return (ex.elsewhere_at >= ex.last_out + max(1, p.envy_after_us) and ex.elsewhere_at <= frame.now
+            and ex.envied_at < ex.last_out and not 0 < ex.seen_upto < ex.initiative_seq
+            and (ex.asked or ex.initiatives > 0 or not p.envy_asked_only)
+            and p.envy_by_closeness.get(frame.get(social_c.CLOSENESS(x.person)), 0.0) > 0)
 
 
 def _bond(frame: Frame, person: str) -> str:
@@ -146,6 +172,8 @@ def prompt_of(x: Silence, state: AttentionState, frame: Frame, store: Any) -> st
         facts.append(phrase("attention.silence.stayed", who=who))
     elif ex.seen_at:
         facts.append(phrase("attention.silence.seen", who=who))
+    if observed(x, state, frame, params(frame.env.params_of("attention", frame.root))):
+        facts.append(phrase("attention.silence.elsewhere", who=who))
     if ex.initiatives > 1:
         facts.append(phrase("attention.silence.again", count=ex.initiatives, name=her))
     if not x.question:
@@ -208,19 +236,31 @@ class Hush:
         response = await ctx.llm.call(request)
         self.retry_at = 0
         since = state.exchanges[x.person].last_out
+        felt = parse(response)
+        # Le tempérament peut pondérer un ressenti nommé, jamais le créer.
+        if any(name == A.Emotion.JEALOUS for name, _ in felt):
+            link = p.envy_by_closeness.get(frame.get(social_c.CLOSENESS(x.person)), 0.0)
+            seen = state.exchanges[x.person].envied_at >= since  # journal antérieur à 0460
+            gain = 0 if seen else min(1.0, p.envy_intensity * link * frame.get(social_c.WEIGHT(x.person)))
+            felt = A.facets([(name, v * gain if name == A.Emotion.JEALOUS else v) for name, v in felt])
         try:
-            await ctx.emit(*self._felt(x, state, frame, p, parse(response), request.call_id, response.model),
-                           guard=Guard("toujours sans réponse", predicate=lambda view: _same_silence(view, x, since)))
+            await ctx.emit(*self._felt(x, state, frame, p, felt, request.call_id, response.model, directed(response)),
+                           guard=Guard("toujours sans réponse", reads=(memory_c.WITHDRAWAL_SEQ,
+                                                                        c.AWAITING(x.person), body_c.SLEEP,
+                                                                        social_c.CLOSENESS(x.person)),
+                                       predicate=lambda view: _same_silence(view, x, since)))
         except Superseded:
             return  # la réponse est arrivée pendant qu'elle se le demandait
 
     @staticmethod
     def _felt(x: Silence, state: AttentionState, frame: Frame, p: Any, felt: tuple[A.Facet, ...], call_id: str,
-              model: str) -> list[Draft[Any]]:
+              model: str, toward: tuple[str, ...] = ()) -> list[Draft[Any]]:
         ex = state.exchanges[x.person]
         mark = f"{x.person}:{ex.last_out}:{x.due}"
         out: list[Draft[Any]] = [c.SILENCE_FELT.draft(person=x.person, since=ex.last_out, question=x.question,
                                                       felt=felt, call_id=call_id, model=model,
+                                                      elsewhere=observed(x, state, frame, p),
+                                                      toward=tuple(name for name, _ in felt if name in toward),
                                                       dedupe_key=f"silence:{mark}")]
         intensity = round(felt[0][1] * p.silence_weight, 3) if felt else 0.0
         if intensity < p.fade_below or intensity <= 0:

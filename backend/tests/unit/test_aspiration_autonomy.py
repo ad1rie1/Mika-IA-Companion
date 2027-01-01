@@ -25,6 +25,7 @@ from mika.sim.clock import run_virtual
 from mika.sim.outside import FakeFeeds
 from tests.fixtures.atelier import Atelier
 from tests.fixtures.mika import DOC, at_paris, boot, build
+from tests.fixtures.workshop import engage
 from tests.unit.test_inner_story import ROOM, private
 from tests.unit.test_interests import cx, event, persona
 from tests.unit.test_personal_experiments import FINDING, PAIR, QUESTION, REVIEW, response
@@ -49,6 +50,8 @@ def test_from_her_own_work_without_a_conversation(tmp_path, case):
     assessment = "Le dessin fait ressortir les variations les plus discrètes."
 
     async def answer(req):
+        if req.tools and req.tools[0].name == "choose_activity":
+            return engage(req)
         used = any(m.role == "tool" for m in req.messages)
         if req.role == "step":
             if trial and "choose_experiment" in calls and not used:

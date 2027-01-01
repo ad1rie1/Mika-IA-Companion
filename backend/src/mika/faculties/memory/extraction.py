@@ -212,14 +212,15 @@ class XRetour(BaseModel):
     extrait: str = Field(min_length=1, max_length=500)
     piste: str = Field(min_length=1, max_length=200)
     rythme: XRythme | None = Field(default=None, description=phrase("memory.extraction.fields.rythme"))
+    partage: str | None = Field(default=None, max_length=500, description=phrase("memory.extraction.fields.passage_partage"))
 
-    @field_validator("rythme", mode="wrap")
+    @field_validator("rythme", "partage", mode="wrap")
     @classmethod
     def _optional(cls, value, handler):
         try:
             return handler(value)
         except ValidationError:
-            return None  # Une durée illisible n'efface ni la piste ni le souvenir.
+            return None  # Une option illisible n'efface ni la piste ni le souvenir.
 
 
 class XSouvenir(_Item):

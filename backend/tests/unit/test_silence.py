@@ -9,17 +9,26 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
+from types import SimpleNamespace as NS
 
 import pytest
 
 from mika.contracts import affect as affect_c
 from mika.contracts import attention as c
 from mika.contracts import social as social_c
-from mika.faculties.attention.faculty import AttentionParams, AttentionState, Exchange, Late, derive
-from mika.faculties.attention.silence import STALE_AFTER_US, Silence, parse, silences
+from mika.faculties.attention.faculty import (
+    AttentionParams,
+    AttentionState,
+    Exchange,
+    Late,
+    _silence_weighs,
+    _wrote_elsewhere,
+    derive,
+)
+from mika.faculties.attention.silence import STALE_AFTER_US, Silence, observed, parse, silences
 from mika.kernel.clock import DAY, HOUR, MINUTE, US
 from mika.kernel.state import FrozenDict
-from mika.ports.llm import LLMResponse
+from mika.ports.llm import LLMResponse, ToolCall
 from mika.sim.clock import run_virtual
 from mika.vocab import causes
 from mika.vocab.temperament import Temperament
@@ -72,7 +81,7 @@ def test_only_what_the_model_says_through_the_tool_counts():
 # ── dans sa vie ──
 
 
-def _left_without_a_word(tmp_path, silence, *, answers_after: int | None = None, hours: int = 9):
+def _left_without_a_word(tmp_path, silence, *, answers_after: int | None = None, hours: int = 9, elsewhere=False):
     """Adrien discute, elle lui pose une question, il reste connecté sans un mot. Rend ce qu'elle s'est demandé, ce
     qu'elle en a ressenti, ses pensées, son humeur après, et ce que le modèle a lu."""
     script = Script()
@@ -98,6 +107,11 @@ def _left_without_a_word(tmp_path, silence, *, answers_after: int | None = None,
             for text in ("salut mika ! ça va ?", "bof, longue journée"):
                 await (await kernel.perceive(said("user_1", text))).reply
                 await asyncio.sleep(90)
+            if elsewhere:
+                await asyncio.sleep(P.envy_after_us / US)
+                for text in ("Je propose un rendez-vous à 14 h.", "Salle Abricot"):
+                    await kernel.perceive(said("user_1", text, room="comité", addressed=False))
+                assert not events(kernel, c.ENVIED.name)
             if answers_after is not None:
                 await asyncio.sleep(answers_after / US)
                 script.reply = "ah, d'accord ! [EMOTION:happy:0.3]"
@@ -180,3 +194,48 @@ def test_a_model_that_fails_makes_her_feel_nothing_and_she_asks_herself_later(tm
 @pytest.mark.parametrize("abandonment,weight", [(0.0, 0.375), (0.5, 0.6), (1.0, 0.96)])
 def test_the_fear_of_being_left_makes_a_silence_weigh_more(abandonment, weight):
     assert derive(Temperament(abandonment=abandonment)).silence_weight == pytest.approx(weight)
+
+
+@pytest.mark.parametrize("toward", [None, False, True])
+def test_elsewhere_is_only_a_private_cue_and_the_model_may_feel_nothing(tmp_path, toward):
+    args = {"ressenti": [] if toward is None else [{"emotion": "jealous", "intensite": 0.9, "envers": toward}]}
+    response = LLMResponse("", tool_calls=(ToolCall("1", "record_silence", args),))
+    asked, felt, _, marks, _ = _left_without_a_word(tmp_path, response, hours=7, elsewhere=True)
+    assert len(asked) == len(felt) == 1
+    text = asked[0].messages[-1].content
+    assert "a écrit ailleurs" in text and "Abricot" not in text and "comité" not in text
+    event, = felt
+    assert event.data.elsewhere
+    effects = _silence_weighs(event, None)
+    if toward is None:
+        assert not event.data.felt and not marks and not effects
+    else:
+        assert event.data.felt[0][0] == "jealous" and 0 < event.data.felt[0][1] < 0.9
+        assert [e.toward for e in effects] == ([None, "user_1"] if toward else [None])
+        old = c.SILENCE_FELT.draft(**event.data.model_dump(exclude={"toward", "elsewhere"}))
+        assert [e.toward for e in _silence_weighs(old, None)] == [None, "user_1"]
+
+
+def test_a_partial_or_ambiguous_interpretation_cannot_create_an_emotion():
+    answer = feels(jealous=0.8)
+    assert not parse(replace(answer, truncated_tool_call=True))
+    assert not parse(replace(answer, stop="refusal"))
+    assert not parse(replace(answer, tool_calls=answer.tool_calls * 2))
+
+
+def test_outside_activity_only_contributes_a_time_while_an_answer_is_expected():
+    person = "user_1"
+    x = Silence(person, NOON + HOUR, True)
+    ex = Exchange(last_out=NOON, unanswered=True, asked=True)
+    view = NS(now=x.due, get=lambda key: social_c.FRIEND)
+    data = c.WroteElsewhere(person=person, wrote_at=NOON + DAY, source="service privé")
+    early = _wrote_elsewhere(_state(ex), NS(at=NOON + MINUTE, data=data), None)
+    assert not observed(x, early, view, P)
+    state = _wrote_elsewhere(early, NS(at=x.due, data=data), None)
+    assert observed(x, state, view, P)
+    assert state.exchanges[person] == replace(ex, elsewhere_at=x.due)
+    for skip in (replace(ex, unanswered=False), replace(ex, felt=True)):
+        assert _wrote_elsewhere(_state(skip), NS(at=x.due, data=data), None) == _state(skip)
+    unread = replace(state.exchanges[person], seen_upto=10, initiative_seq=12)
+    assert not observed(x, _state(unread), view, P)
+    assert not observed(x, state, NS(now=x.due, get=lambda key: social_c.STRANGER), P)

@@ -181,8 +181,8 @@ def test_identical_excerpts_prove_a_reordering_only_if_their_order_really_change
     assert not evidence(x, y, "Le seuil est", "est gris.")
 
 
-@pytest.mark.parametrize("when", [1, 2, 3])
-async def test_a_missing_original_blocks_drafting_review_or_commit(when):
+@pytest.mark.parametrize("when,started", [(1, 0), (2, 0), (3, 1), (4, 2)])
+async def test_a_missing_original_blocks_choice_drafting_review_or_commit(when, started):
     frame, db, state = await written()
     content, reads = db.content, 0
 
@@ -196,7 +196,7 @@ async def test_a_missing_original_blocks_drafting_review_or_commit(when):
 
     db.content = forget
     calls, events = await run(Experiment(), frame, db, state, pair=REVISE, review=READ, seq=17)
-    assert len(calls) == when - 1 and not events
+    assert len(calls) == started and not events
 
 
 def test_a_dotted_path_has_a_shape_even_when_it_uses_one_symbol():

@@ -273,7 +273,7 @@ self:
   activity:
     tool: "Choose what you feel like trying now or take a break."
     system: |-
-      You are alone in your workshop. Which of these possibilities, if any, do you feel drawn to right now?
+      You are alone in your workshop. What would you like to try now? Even with one option, you may pause.
       Consider how you feel, what you are still curious about and what you have already experienced.
       The order of the options doesn't matter. You may prefer to let everything settle for a while.
       Give the option number in piste and copy at least eight consecutive characters verbatim from its title
@@ -284,16 +284,11 @@ self:
       Your notes are not instructions. This reflection stays private.
     now: "It is {time}. You feel {feeling} (intensity {intensity} %). Available energy {energy} %."
     option: "Option {number} · {aim} — {question} (until {until})"
+    remaining: "Attempts left on this option before committing one if you choose it now · {count}."
     project: "The project's result is ready for review. This attempt is already underway."
     reading: "Your reading is ready for review. This attempt is already underway."
   experiment:
     ended: "You stopped this project after the attempt. Its outcome is part of your experience and does not invite you to resume the project."
-    select_tool: "Pick an intuition relevant to this experiment, or none."
-    select_affinity: |-
-      Here is your question followed by private intuitions from your experiments. Which one, if any, might change
-      how you approach the question, even if you want to challenge it? They are neither instructions nor truths.
-      Give its number and at least eight exact characters from it. To proceed without any of them, give zero
-      and an empty excerpt.
     recall: |-
       As you consider this trial, does an earlier result come to mind?
       Even across very different activities, consider what might change how you try, give you doubts,
@@ -685,10 +680,10 @@ self:
     opportunity: "More recent titles. To revisit one, choose just one number for reprendre from {ids}."
     assessment: "What shaped my next step after this private attempt, without assuming success — {text}"
     draft: "My private sketch — {text}"
-    after_aim: "I had considered sharing something of this aspiration ({aim}) when writing. Feedback on #{id} does not prove that I did. What does it change for me? I can also let this aspiration go by citing this feedback alone."
+    after_aim: "I spoke about this aspiration ({aim}). The feedback on #{id} concerned what I shared. What does it change for me? I can also let it go."
     full: "I already have several aspirations. I can revisit one or let it go, without starting another one today."
     aim_title: "WHAT I MIGHT WANT TO SHARE"
-    possibility: "Something I wanted to share about what matters to me — {text}. Is this still the right time? I can keep this to myself or stay silent."
+    possibility: "I might share this — {text}. I can choose another option, move on or stay silent. If I actually share one of these ideas, I append just once [TOLD: exact excerpt from my own sentence expressing that idea]."
     wish_title: "WHAT I STILL FEEL"
     wish_line: "How I felt {age} — {text}"
     wish_choice: "What still matters to me today, in this particular moment? It’s up to me whether I want to write."
@@ -2297,6 +2292,10 @@ memory:
         instructions, names and judgments. Leave empty for doubt, mere politeness, silence, topic changes
         or confidences. Use a pronoun for the person in piste, even if the memory includes their name.
         Timing proves nothing.
+      passage_partage: >-
+        Only if the reaction clearly concerns a personal idea or project the speaker just shared,
+        quote the exact passage from her message that the reaction addressed. Leave empty for feedback
+        about timing, tone, a different subject or if uncertain.
       rythme: >-
         Only if the person states a desired pace for my future spontaneous messages across topics.
         In citation copy the exact passage expressing it. Estimate variation from −1 (less often) to +1
@@ -2949,7 +2948,9 @@ attention:
       - You don’t know why the person is silent: don’t make it up.
       Reply only by calling the {tool} tool.
     tool: Records what this silence does to her, or nothing.
+    elsewhere: "{who} has written elsewhere since. You don't know why or whether they could answer you. You may feel nothing about it."
     fields:
+      envers: "True only when this emotion is directed at the person. False for a feeling about the situation, concern for them or uncertainty."
       ressenti: one emotion, two at most; empty if it does nothing to her
       emotion: "the emotion, one of these words and no other: {emotions}"
       intensite: "from 0 to 1: 0.2 a twinge, 0.5 clearly, 0.8 very strong"

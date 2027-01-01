@@ -43,8 +43,6 @@ from mika.faculties.attention.faculty import (
     Pending,
     awaiting,
     due_at,
-    envied_elsewhere,
-    envy,
     habituation,
     params,
 )
@@ -334,8 +332,6 @@ class Watch:
                  if (t := due_at(x, state.exchanges.get(x.person), p)) is not None]
         times += [ripe(q, frame, p) for q in state.pending]
         if frame.get(body_c.SLEEP) is body_c.SleepPhase.AWAKE:
-            if seen_elsewhere(state, frame, p):  # vu écrire aux autres : tout de suite, pas au prochain tour
-                return frame.now
             thoughts = frame.get(c.THOUGHTS)
             if thoughts and thoughts[0].intensity >= p.dwell_from:
                 times.append(state.dwelt_at + p.dwell_every_us)
@@ -377,8 +373,6 @@ class Watch:
         alone = alone_due(state, p, frame)
         if awake and alone is not None and alone <= frame.now:
             drafts.append(self._alone(state, frame, p))
-        if awake:
-            drafts += seen_elsewhere(state, frame, p)
         back = reminisce_due(state, frame, p, self.reminisce_at) if awake else None
         if back is not None and back <= frame.now:
             self.reminisce_at = frame.now
@@ -588,32 +582,6 @@ def _touches(state: AttentionState, frame: Frame, ev: Any, ports: Any) -> list[D
     said = stems(d.text.text) - stems(_name(frame, person))
     hit = tuple(t.id for t in thoughts if said & stems(_subject(texts.get(t.text_ref) or "")))
     return [c.TOUCHED.draft(person=person, thoughts=hit)] if hit else []
-
-
-@ATTENTION.interpret(rt.PERCEPTION_RECEIVED)
-def _elsewhere(state: AttentionState, frame: Frame, ev: Any, ports: Any) -> list[Draft[Any]]:
-    """Quelqu'un qui compte, dont elle attend la réponse, écrit aux autres (dans un salon, sans s'adresser à elle) :
-    de la jalousie, selon son tempérament (ADR 0100). Ce qu'elle perçoit, jamais ce que dit le message."""
-    d = ev.data
-    if d.addressed or not is_identifiable(d.handle):
-        return []
-    person = frame.get(identity_c.PERSON(d.handle))
-    felt = envy(state, person, frame.get(social_c.CLOSENESS(person)), frame.get(social_c.WEIGHT(person)),
-                params(frame.env.params_of("attention", frame.root)))
-    return [c.ENVIED.draft(person=person, intensity=felt)] if felt > 0 else []
-
-
-def seen_elsewhere(state: AttentionState, frame: Frame, p: Any) -> list[Draft[Any]]:
-    """Quelqu'un dont elle attend la réponse écrit aux autres là où elle le voit passer (Teams, un mail ; ADR 0365) :
-    la même jalousie qu'en salon, une fois par attente, au cran de leur lien. Ni ce qui est écrit, ni à qui."""
-    out: list[Draft[Any]] = []
-    for person in envied_elsewhere(state, p):
-        ex = state.exchanges[person]
-        felt = envy(state, person, frame.get(social_c.CLOSENESS(person)), frame.get(social_c.WEIGHT(person)), p)
-        if felt > 0:
-            out.append(c.ENVIED.draft(person=person, intensity=felt, source=ex.elsewhere_from,
-                                      dedupe_key=f"jalousie:{person}:{ex.last_out}"))
-    return out
 
 
 def _subject(text: str) -> str:

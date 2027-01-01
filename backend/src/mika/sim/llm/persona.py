@@ -303,8 +303,6 @@ class PersonaSimLLM:
             if req.tools and req.tools[0].name == "choose_activity":
                 pause = {"piste": 0, "extrait": "", "affinite": 0, "minutes": 60}
                 return self._call(req, ("choose_activity", pause))
-            if req.tools and req.tools[0].name == "choose_affinity":
-                return self._call(req, ("choose_affinity", {"numero": 0, "extrait": ""}))
             if req.tools and req.tools[0].name == "revise_affinity":
                 return self._call(req, ("revise_affinity", {"choix": "distincte", "ancienne": 0, "preuve": None}))
             if req.tools and req.tools[0].name == "recall_work":

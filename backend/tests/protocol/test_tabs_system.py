@@ -308,6 +308,7 @@ def _calls(client, live, failed_roles=("extract",)):
                 model="claude-opus-5" if role == "journal" else "claude-haiku-5-5", lane="fg", priority=0,
                 latency_us=1_500_000, wait_us=0, input_tokens=3000, output_tokens=200,
                 outcome="timeout" if role in failed_roles and i % 2 else "ok", call_id=f"t-{i}",
+                correlation="self.experiment:atelier" if i in (0, 1, 2) else "",
                 cost_usd=0.0 if role in failed_roles and i % 2 else 0.01))
         await live.calls.flush()
 
@@ -416,13 +417,14 @@ def test_calls_page_computes_each_aggregate_once_over_one_period(world, monkeypa
     usage = live.calls.usage
 
     def counted(since, **kw):
-        seen.append((since, kw.get("by", "role")))
+        seen.append((since, kw.get("process") or kw.get("by", "role")))
         return usage(since, **kw)
 
     monkeypatch.setattr(live.calls, "usage", counted)
     page = drawn(client, "/admin/systeme/appels?periode=30")
     assert 'class="sys-calls-svg' in page and "Par modèle" in page
-    assert sorted(by for _since, by in seen) == ["backend", "day", "model", "role"]
+    assert "Appels de l’atelier (30 jours)" in page and "dont 1 en échec" in page
+    assert sorted(by for _since, by in seen) == ["backend", "day", "model", "role", "self.experiment"]
     assert len({since for since, _by in seen}) == 1
 
 

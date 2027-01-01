@@ -70,7 +70,7 @@
 - 0367 — À qui a-t-elle raconté quoi ?
 - 0370 — Ce qui lui revient dit ce qu'il en reste
 - 0371 — Une période se rappelle
-- 0365 — Ce qu'elle voit passer ailleurs peut la rendre jalouse
+- 0365 — Activité ailleurs et jalousie
 - 0377 — Les habitudes observées
 - 0382 — Ce que la relecture garde ne perd rien, ne dément rien, ne reproche rien à tort
 - 0385 — Un secret, c'est ce qu'on lui a demandé de taire ; ce qui lui ressemble n'en crée pas un autre
@@ -136,6 +136,7 @@
 - 0457 — D’un essai à l’autre
 - 0458 — Plusieurs affinités
 - 0459 — Choisir son essai
+- 0460 — Choix privés
 - 0448 — Après un essai
 - 0449 — Avec le recul
 - 0450 — Pour elle-même
