@@ -225,6 +225,7 @@ class Matter:
 
     told: list[Known] = field(default_factory=list)
     feedback: list[Observation] = field(default_factory=list)
+    decisive: tuple[int, ...] = ()
     feedback_through: int = 0
     pending_feedback: tuple[int, ...] = ()
     recent_personal: dict[int, int] = field(default_factory=dict)  # numéro du souvenir → jour local vécu
@@ -408,6 +409,8 @@ def prompt_of(m: Matter, frame: Frame, previous: str | None, reflection: str | N
     for f in m.feedback:
         lines.append(phrase("self.inner.feedback", id=f.item, age=memory_c.age_words(f.at, frame.now),
                             text=quoted(neutral(f.text))))
+        if f.reaction in m.decisive:
+            lines.append(phrase("self.inner.choice", id=f.item))
         if f.fresh(since):
             if trial and trial_id and f.trial_shown == trial_id:
                 lines.append(phrase("self.inner.after_trial", id=f.item))
@@ -899,6 +902,12 @@ class Confide:
                              if state.inner.at < k.born_at <= frame.now}
         _weigh(state.inner, keeper, m, store, frame, p.narrative_max_souvenirs)
         _workshop(state.inner, keeper, m, store, frame, p.narrative_max_souvenirs)
+        # Le choix d’un sujet ne crée pas une expérience de plus. Seuls les retours déjà
+        # retenus pour ce récit peuvent retrouver la place qu'ils ont prise dans une décision.
+        if m.feedback:
+            decisive = frame.get(social_c.CHOICE_FOR(keeper))
+            if any(f.reaction in decisive for f in m.feedback):
+                m.decisive = decisive
         seen = tuple(m.workshop.seen)
         # Un titre signalé par le parcours mais illisible dans le journal ne justifie pas un appel par jour.
         if (not seen and not state.inner.stale and not m.workshop.offers
@@ -961,6 +970,7 @@ class Confide:
 
         def current(view):
             return (keeper_of(view) == keeper
+                    and (not m.decisive or view.get(social_c.CHOICE_FOR(keeper)) == m.decisive)
                     and (not state.inner.last_offer or view.get(c.LAST_OFFER) == state.inner.last_offer)
                     and all(a in view.get(c.ASPIRATIONS_FOR(keeper)) for a in m.workshop.shown.values())
                     and all(a in view.get(c.RESTING_FOR(keeper)) for a in m.workshop.resting.values())

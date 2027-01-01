@@ -31,13 +31,17 @@ Les rythmes de contact, les profils, la proximité, la réciprocité ; saluer, r
   à ses propres paroles, sur plusieurs jours. Un appel de fond distinct de la fiche peut laisser une
   impression libre ou n’en retenir aucune. La prochaine lecture retrouve les passages, sans la conclusion.
   L’impression reste suspendue dès le prochain retour. La fiche de la personne la montre dans « Leur
-  histoire », avec les échanges cités. Seul un rappel privé pertinent peut la rendre à Mika.
+  histoire », avec les échanges cités. En conversation, un rappel privé pertinent peut la rendre à Mika.
 - **Mémoire du lien** (ADR 0444). Les réactions des autres personnes ne chassent plus les sources
   de cette lecture. La mémoire garde pour chaque personne les dernières références relues et celles
   en attente. Quand la place manque, elle conserve les appuis précédents et des échanges espacés.
   L’émotion de Mika est celle du moment initial. Un renforcement ne l’hérite pas. La lecture peut
   suivre un souvenir ancien si la conversation le réveille. Elle ne modifie ni l’envie ni le rythme
   d’écrire. L’oubli, le retrait et la révision atteignent aussi ces références.
+- **Ce que le sujet lui rappelle** (ADR 0445). En fond, `connections.py` rapproche des découvertes
+  partageables et la matière libre du jour des réactions citées. Chaque préférence doit citer un extrait
+  de part et d’autre. Une abstention vaut pour les mêmes sujets. Les droits, les sujets et la lecture du
+  lien doivent encore tenir au départ. Le modèle garde le choix de ce qu’il dit, y compris le silence.
 - **La confidence d'autrui ne va qu'à une proche liée à la personne** (`social.ties`).
 - **Le graphe des liens est l'index de sa mémoire** (ADR 0357) : un lien vient d'une croyance, qui en porte les mots,
   et ne lui survit pas — remplacée (`replaces`), démentie ou écartée la nuit (`contracts.social.untied`), elle

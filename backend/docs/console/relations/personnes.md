@@ -41,6 +41,11 @@ est sa page.
 
 ## La fiche d'une personne (`app/handmade/person/`)
 
+- Sous **Leur histoire → Son regard sur leur lien**, les échanges cités se déplient. Quand une initiative
+  a changé de sujet sous leur influence, un lien mène à son démarrage et les passages qui ont pesé sont
+  signalés. Ce repère concerne la dernière décision liée à l’impression encore actuelle. La livraison et
+  ce qui a réellement été dit se vérifient séparément (ADR 0445).
+
 - **Vue d'ensemble** : ce qu'elle ressent envers elle, leur histoire, ce qu'elle sait d'elle, ce qui reste en suspens ;
   ce qu'elle résume (Synthèse, Lien, Ce qu'elle devine, Affect, Pensées) est sous « Le détail ». Son entourage
   (ADR 0357) se lit dans le graphe durable des liens, par toutes ses clés du registre et dans les deux sens, tant que

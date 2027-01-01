@@ -149,7 +149,7 @@ from mika.kernel.prompt import neutral
 from mika.ports.sql import alias_of
 from mika.vocab import affect as A
 from mika.vocab.days import when_fr, window_of
-from mika.vocab.episodes import CONVERSATIONAL, Kind
+from mika.vocab.episodes import CONVERSATIONAL, Kind, goal_of
 from mika.vocab.interests import CURIOSITY, asked_subject
 from mika.vocab.people import is_identifiable, named_label, phone_label
 from mika.vocab.phrasebook import phrase
@@ -807,7 +807,7 @@ def bond_of(frame: Frame, keys: Sequence[str], memo: dict[str, float]) -> float:
                         identity_c.KEYS, identity_c.KNOWN, identity_c.OWNERS, social_c.CIRCLE, c.PROMISES_TO,
                         c.LIFE_EVENTS, c.AHEAD, self_c.TRIAL_FOR, c.PACE_FOR,
                         c.HARD_TIMES, c.DISTRESSED, affect_c.MOOD, affect_c.BOND, social_c.CLOSENESS,
-                        social_c.CONTACT, social_c.HISTORY_FOR])
+                        social_c.CONTACT, social_c.HISTORY_FOR, social_c.COMPARISON])
 async def _recall(s: MemoryState, frame: Frame, ports: Mapping[str, Any]) -> Recall | None:
     matches = await feedback_for(s, frame, ports) if s.feedback else ()
     out = await _gathered(frame, ports, matches)
@@ -1018,6 +1018,12 @@ def history_of(s: MemoryState, frame: Frame, store: Any, pairs: Sequence[tuple[I
         reasons, subject = agency_c.reasons_and_subject(frame.episode.attrs)
         # Le rapprochement de situations récentes reste valable. Une ancienne ne donne aucun nouvel élan.
         allowed = {n.reaction for n in by_motive(notes, reasons, subject)} | {f.reaction for f in matches}
+        # Le sujet retenu peut éclairer un souvenir déjà revenu. Ne pas ramener celui
+        # qui a précisément fait renoncer à un autre sujet.
+        proofs = (frame.episode.attrs.get("args") or {}).get("choice_sources")
+        if proofs and (compared := frame.get(social_c.COMPARISON(frame.episode.target))):
+            allowed.update(r for g, r, value in compared.links if value > 0 and g == (goal_of(subject) or 0)
+                           and (compared.seq, r) in proofs)
         notes = tuple(n for n in notes if n.reaction in allowed)
     items = {n.item for n in notes}
     target = next((it.id for it, verdict in pairs if it.id in items and _allowed(it, verdict, person)), None)

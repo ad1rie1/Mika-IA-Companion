@@ -45,6 +45,10 @@ PLAIN = {
     "identity.name_dismissed": {"name": "une clé de personne connue de nom (``name:alice``, celle de la mémoire)",
                                 "person": "une clé de personne", "by": "qui (code)"},
     "identity.expired": {"handle": "une adresse (une clé)", "person": "une clé de personne"},
+    "social.topics_compared": {
+        "person": "une clé de personne", "topics": "numéros de buts et références de contenus",
+        "call_id": "un identifiant d'appel", "model": "un nom de modèle",
+    },
     "social.history_revised": {
         "person": "une clé de personne", "call_id": "un identifiant d'appel", "model": "un nom de modèle",
     },

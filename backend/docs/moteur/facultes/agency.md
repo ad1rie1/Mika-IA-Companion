@@ -37,6 +37,11 @@ se raviser. Elle module les candidats que juge l'arbitre.
   Quand les deux besoins sont présents, la consigne les nomme ensemble. Une aspiration peut alimenter
   la conversation après le tirage sans ajouter de poids, de droit à parler ni de sujet imposé (ADR 0417).
 
+- **Leur histoire peut départager des sujets** (ADR 0445). Le soi intègre l’élan ou la réserve du lien
+  dans la préférence du sujet, avec le même plafond que les autres influences. Une émotion qui déborde
+  peut accompagner une découverte ou une envie de converser sans lui imposer un sujet. L’arbitre calcule aussi
+  le premier sujet sans cette nuance. Si le choix change, le départ garde les références qui ont fait
+  la différence, y compris du côté du sujet écarté. Leur validité reste requise jusqu’à l’envoi.
 - **Un sujet par initiative.** `FOCUS` fixe les rangs. À rang égal, chaque sujet se mesure avec
   ses soutiens et la préférence liée à son vécu. Une découverte peut céder la place à la conversation libre
   si elle avait déjà de quoi partir. Une seule ligne par destinataire passe au tirage (ADR 0419).

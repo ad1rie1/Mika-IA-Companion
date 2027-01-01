@@ -596,6 +596,9 @@ class PersonaSimLLM:
 
     def _profile(self, req: LLMRequest) -> LLMResponse:
         """Un profil plausible, tiré de ce qu'elle sait de la personne."""
+        if req.tools and req.tools[0].name == "compare_topics":
+            return LLMResponse("", tool_calls=(ToolCall(f"{req.call_id}:0", "compare_topics", {"liens": []}),),
+                               stop="tool_use", model=self.model)
         if req.tools and req.tools[0].name == "record_history":
             args = {"impression": "", "appuis": []}
             return LLMResponse("", tool_calls=(ToolCall(f"{req.call_id}:0", "record_history", args),),

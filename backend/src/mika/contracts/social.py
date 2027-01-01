@@ -114,6 +114,31 @@ HISTORY_FOR = FactFamily("social.history_for", arg=str, type=object, time_varyin
 HISTORY_PROVENANCE = "relationship:"
 
 
+class TopicsCompared(Payload):
+    """Les extraits restent dans leurs sources. Zéro désigne le sujet de conversation libre."""
+    person: str
+    revision: int
+    topics: tuple[tuple[int, str], ...]
+    # Sujet, réaction citée et préférence signée. Une liste vide marque l'abstention.
+    links: tuple[tuple[int, int, float], ...]
+    call_id: str
+    model: str
+
+
+@dataclass(frozen=True, slots=True)
+class Comparison:
+    seq: int
+    at: int
+    revision: int
+    topics: tuple[tuple[int, str], ...]
+    links: tuple[tuple[int, int, float], ...]
+
+
+TOPICS = FactFamily("social.topics", arg=str, type=tuple, time_varying=True)
+COMPARISON = FactFamily("social.comparison", arg=str, type=object, time_varying=True)
+CHOICE_FOR = FactFamily("social.choice_for", arg=str, type=tuple, time_varying=True)
+
+
 class ProfileRevised(Payload):
     """Ce qu'elle pense d'une personne, relu à partir de ce que cette personne
     lui a dit elle-même (jamais de ce qu'un tiers lui a confié sur elle). Tout
@@ -191,6 +216,7 @@ class BondNoted(Payload):
     cause: str
 
 
+TOPICS_COMPARED = event_type("social.topics_compared", OWNER, TopicsCompared, subjects=("person",))
 HISTORY_REVISED = event_type("social.history_revised", OWNER, HistoryRevised, public=True, content=("thought",),
                              subjects=("person",))
 PROFILE_REVISED = event_type("social.profile_revised", OWNER, ProfileRevised, version=2, public=True,
@@ -201,7 +227,7 @@ ONE_SIDED = event_type("social.one_sided", OWNER, OneSided, public=True, content
 BOND_SHIFTED = event_type("social.bond_shifted", OWNER, BondShifted, public=True, content=("summary",),
                           subjects=("about",))
 BOND_NOTED = event_type("social.bond_noted", OWNER, BondNoted, subjects=("person",))
-ALL = (HISTORY_REVISED, PROFILE_REVISED, CLOSENESS_SET, ONE_SIDED, BOND_SHIFTED, BOND_NOTED)
+ALL = (TOPICS_COMPARED, HISTORY_REVISED, PROFILE_REVISED, CLOSENESS_SET, ONE_SIDED, BOND_SHIFTED, BOND_NOTED)
 
 
 @dataclass(frozen=True, slots=True)

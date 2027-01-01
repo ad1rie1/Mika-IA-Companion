@@ -44,6 +44,7 @@ from mika.faculties.goals.faculty import (
     Goal,
     GoalsParams,
     GoalsState,
+    audible_to,
     budget,
     desire,
     live,
@@ -61,6 +62,7 @@ from mika.kernel.language import quoted
 from mika.kernel.state import FrozenDict
 from mika.vocab.episodes import Kind, goal_of, goal_target, workshop
 from mika.vocab.phrasebook import phrase
+from mika.vocab.privacy import Sensitivity, private_to
 
 #: au-dessus de la barre de réveil : un rappel urgent la réveille
 URGENT_EVIDENCE = body_c.WAKE_BAR + 2.0
@@ -268,6 +270,31 @@ def curiosity(g: Goal) -> bool:
     return c.curious(g.kind, g.authority, g.origin)
 
 
+def _available(g: Goal, p: GoalsParams) -> bool:
+    return (g.status == c.ACHIEVED and g.kind != c.REMINDER and not g.spoken and not g.shared
+            and g.shareable and g.notable >= p.share_notable_from and not musing(g))
+
+
+@GOALS.fact(c.DISCOVERIES, reads=[identity_c.OWNERS, identity_c.IS_OWNER, social_c.CLOSENESS, identity_c.HANDLES,
+                                 identity_c.REACHABLE, presence_c.PRESENT, identity_c.PERSON, identity_c.PRESUMED])
+def _discoveries(s: GoalsState, cx) -> tuple[tuple[str, int, str], ...]:
+    """La même confidence que dans le partage. Pour une mention, seul un titre anodin peut revenir."""
+    p = params(cx.params)
+    out = []
+    for g in sorted(s.goals.values(), key=lambda g: (g.closed_at, g.id), reverse=True):
+        if not curiosity(g) or not _available(g, p) or not g.result_ref or not g.title_ref:
+            continue
+        if chosen := confidant(g, cx.facts):
+            person, address, level = chosen
+            if (g.about and set(g.about) != {person}) or not audible_to(g, person, private_to(person), cx.facts.get):
+                continue
+            if level == social_c.FULL:
+                out.append((address, g.id, g.result_ref))
+            elif g.sensitivity <= Sensitivity.ANODYNE:
+                out.append((address, g.id, g.title_ref))
+    return tuple(out)
+
+
 @GOALS.propose(kinds=[Kind.INITIATIVE], reasons={c.SHARE: (0.0, 10.0), c.DISCOVERY: (0.0, 10.0)},
                reads=[identity_c.OWNERS, identity_c.IS_OWNER, social_c.CLOSENESS, identity_c.HANDLES,
                       identity_c.REACHABLE, presence_c.PRESENT, identity_c.IDENTITY, transcript_c.LAST_FROM,
@@ -276,14 +303,10 @@ def _share(s: GoalsState, frame: Frame) -> list[Candidate]:
     p = params(frame.env.params_of("goals", frame.root))
     out = []
     for g in sorted(s.goals.values(), key=lambda g: g.id):
-        if g.status != c.ACHIEVED or g.kind == c.REMINDER or g.spoken or g.shared:
+        if not _available(g, p):
             continue
         discovery = curiosity(g)
-        if not g.shareable or g.notable < p.share_notable_from:
-            continue
         if not discovery and (g.share_attempts >= p.share_attempts or frame.now - g.closed_at > p.share_within_us):
-            continue
-        if musing(g):  # une rêverie n'est pas une nouvelle : rien de neuf n'est arrivé
             continue
         chosen = confidant(g, frame)
         if chosen is None:

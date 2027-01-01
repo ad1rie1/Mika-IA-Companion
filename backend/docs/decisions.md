@@ -102,7 +102,7 @@
 - 0351 — Toute personne qu'elle connaît est une identité ; l'annuaire ne fait que montrer les sources
 - 0355 — L'annuaire suit l'identité : une liaison réunit les fiches, une fiche qui réunit deux personnes connues les relie
 - 0356 — La fiche d'un contact dit ce que sa mémoire en garde : seulement ce que tu lui as confié ou montré
-- 0357 — Un lien entre deux personnes se dit par la croyance qui le porte, et lui revient dès qu'on nomme l'une d'elles
+- 0357 — La croyance qui porte un lien entre deux personnes
 - 0358 — L'entourage se montre par la croyance qui dit le lien : une entrée par phrase
 - 0359 — La fiche d'une personne qu'elle connaît est celle de l'annuaire : sa mémoire, son entourage, ses clés
 - 0400 — Le juge des rapprochements lit sa mémoire
@@ -192,6 +192,7 @@
 - 0442 — La portée d’un essai
 - 0443 — Leur histoire commune
 - 0444 — Mémoire du lien
+- 0445 — Ce que le sujet lui rappelle
 
 ## Buts et projets
 

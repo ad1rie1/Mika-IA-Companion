@@ -711,8 +711,9 @@ def test_their_story_shows_the_current_impression_with_folded_evidence(world, mo
     chat(client, "salut, je reviens du concours")
     assert "Son regard sur leur lien" not in html.unescape(client.get(PAGE).text)
     impression = {"text": "Nos classements sont devenus un jeu.", "when": "vendredi 16 oct.",
-                  "notes": [{"day": "lundi 5 oct.", "text": "Il a repris ma blague.", "feeling": "joie", "href": "/admin/evenement/12"},
-                            {"day": "mercredi 14 oct.", "text": "Il a proposé un prix.", "feeling": "", "href": "/admin/evenement/40"}]}
+                  "decision": "/admin/evenement/65", "discovery": True,
+                  "notes": [{"day": "lundi 5 oct.", "text": "Il a repris ma blague.", "feeling": "joie", "decisive": True, "href": "/admin/evenement/12"},
+                            {"day": "mercredi 14 oct.", "text": "Il a proposé un prix.", "feeling": "", "decisive": False, "href": "/admin/evenement/40"}]}
     monkeypatch.setattr(person, "shared_history", lambda look, who: impression)
     page = client.get(PAGE)
     ConsoleHTML(page.text).check()
@@ -720,5 +721,6 @@ def test_their_story_shows_the_current_impression_with_folded_evidence(world, mo
     part = text[text.index("Leur histoire"):text.index('id="person-knows-title"')]
     assert part.count(impression["text"]) == 1
     assert part.count("Son ressenti à l’époque · joie") == 1
+    assert part.count("A compté dans ce choix") == 1 and impression["decision"] in part
     assert '<details class="person-seen">' in part and "vendredi 16 oct. · 2 échanges" in part
     assert all(n["text"] in part and n["href"] in part for n in impression["notes"])

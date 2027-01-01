@@ -23,7 +23,7 @@ from mika.kernel.clock import DAY, HOUR, MINUTE
 from mika.kernel.faculty import Faculty
 from mika.kernel.forms import Knob
 from mika.kernel.state import FrozenDict
-from mika.vocab.episodes import Kind
+from mika.vocab.episodes import Kind, goal_of
 from mika.vocab.people import fold, is_identifiable, key_concerns
 from mika.vocab.temperament import Temperament, around, lerp, shift
 
@@ -400,6 +400,9 @@ class SocialState:
     greeted: FrozenDict[str, int] = field(default_factory=FrozenDict)
     contacts: FrozenDict[str, Contact] = field(default_factory=FrozenDict)
     histories: FrozenDict[str, c.History] = field(default_factory=FrozenDict)
+    comparisons: FrozenDict[str, c.Comparison] = field(default_factory=FrozenDict)
+    # Dernier départ réellement modifié, avec les réactions décisives et le sujet retenu.
+    choices: FrozenDict[str, tuple[int, tuple[int, ...], int]] = field(default_factory=FrozenDict)
     profiles: FrozenDict[str, Profile] = field(default_factory=FrozenDict)
     declared: FrozenDict[str, str] = field(default_factory=FrozenDict)  # proximité déclarée par un opérateur
     mentions: FrozenDict[str, int] = field(default_factory=FrozenDict)  # éléments de mémoire la concernant
@@ -467,8 +470,9 @@ def derive(t: Temperament, overrides: Any = None) -> SocialParams:
 #: v14 : le jour où elle a voulu savoir comment se passait la journée de chacun (``asked_day``, ADR 0137).
 #: v16 : une fiche garde ce qui revient chez la personne, et les éléments qui le montrent (ADR 0377).
 #: v17 : la réciprocité et les initiatives sans réponse suivent l'intention commune (ADR 0405).
+#: v20 : rapprochements entre une histoire et les sujets disponibles (ADR 0445).
 SOCIAL = Faculty("social", state=SocialState, init=lambda p: SocialState(), params=SocialParams, derive=derive,
-                 state_version=19, retired_params=("ignored_shift", "tie_room_max"))
+                 state_version=20, retired_params=("ignored_shift", "tie_room_max"))
 SOCIAL.declare(*c.ALL)
 
 
@@ -485,6 +489,13 @@ def _started(s: SocialState, e, cx) -> SocialState:
     reasons = d.reason.split(",")
     if d.kind != Kind.INITIATIVE or not d.target:
         return s
+    if d.choice_sources:
+        person = cx.facts.get(identity_c.PERSON(d.target))
+        reading = s.comparisons.get(person)
+        if reading:
+            reactions = tuple(r for seq, r in d.choice_sources if seq == reading.seq)
+            if reactions:
+                s = replace(s, choices=s.choices.set(person, (e.seq, reactions, goal_of(d.subject) or 0)))
     if c.COMFORT in reasons:
         s = replace(s, comforted_at=e.at)  # on va vers une personne, pas vers toutes à la suite
     if c.GREETING in reasons:
@@ -712,7 +723,8 @@ def _without_person(s: SocialState, subject: str, *, link_too: bool) -> SocialSt
         return key_concerns(k, subject)
 
     s = replace(s, relations=FrozenDict((who, edges) for who, edges in relations.items() if edges),
-                mentions=s.mentions.without(drop), histories=s.histories.without(drop))
+                mentions=s.mentions.without(drop), histories=s.histories.without(drop),
+                comparisons=s.comparisons.without(drop), choices=s.choices.without(drop))
     if not link_too:
         return s
     return replace(s, contacts=s.contacts.without(drop), greeted=s.greeted.without(drop),

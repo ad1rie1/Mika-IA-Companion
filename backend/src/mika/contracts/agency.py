@@ -98,7 +98,9 @@ def spontaneous(reasons: Iterable[str], subject: str | None) -> bool:
 
 def voluntary_talk(reasons: Iterable[str], subject: str | None) -> bool:
     """L'envie de converser ou une découverte personnelle, sans autre raison déterminante."""
-    motives = set(reasons) - CARRIERS - TALK_SUPPORT
+    # Un débordement d'émotion peut soutenir n'importe quel sujet. Il ne rend pas
+    # la découverte obligatoire et ne dispense pas de respecter une pause demandée.
+    motives = set(reasons) - CARRIERS - TALK_SUPPORT - {affect_c.MOOD_OVERFLOW}
     if goals_c.DISCOVERY in motives:
         return (goal_of(subject) or 0) > 0 and motives - {goals_c.DISCOVERY} <= TALK_NEEDS.keys()
     return not subject and bool(motives) and motives <= TALK_NEEDS.keys()

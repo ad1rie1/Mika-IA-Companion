@@ -198,8 +198,12 @@ def shared_history(look: Look, person: str) -> dict[str, Any] | None:
     text = look.texts([history.ref]).get(history.ref)
     if not text:
         return None
+    choice = frame.state("social").choices.get(person)
     return {"text": text, "when": look.date(history.at),
+            "decision": f"{render.PREFIX}/evenement/{choice[0]}" if choice else "",
+            "discovery": bool(choice and choice[2]),
             "notes": [{"day": f"{date_fr(m.day)} {m.day.year}", "text": m.effect, "feeling": m.feeling,
+                       "decisive": bool(choice and m.note.reaction in choice[1]),
                        "href": f"{render.PREFIX}/evenement/{m.note.entry}"}
                       for m in seen if m.note.reaction in history.citations]}
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from mika.contracts import agency as agency_c
@@ -12,13 +13,16 @@ from mika.contracts import identity as identity_c
 from mika.contracts import memory as memory_c
 from mika.contracts import needs as needs_c
 from mika.contracts import self_ as c
+from mika.contracts import social as social_c
 from mika.faculties.self.faculty import SELF, SelfState
-from mika.kernel.arbitration import Modulation, RowView
+from mika.kernel.arbitration import Comparison, Modulation, RowView
+from mika.kernel.facts import FactView
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Audience, Frame
+from mika.kernel.guards import Guard
 from mika.kernel.language import quoted
 from mika.kernel.prompt import Fragment, SectionBody, neutral
-from mika.vocab.episodes import Kind
+from mika.vocab.episodes import Kind, goal_of
 from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import phrase
 from mika.vocab.privacy import Sensitivity
@@ -77,9 +81,9 @@ def _audience(s: SelfState, get: Callable, target: str) -> Audience | None:
                     level=rights.level, witness_level=rights.witness_level, untied_level=rights.untied_level)
 
 
-def _balance(wishes: Sequence[c.MotivationRef], now: int, trial: float = 0.0, pace: float = 0.0) -> float:
-    pull = max([0.0, trial, pace, *(v.motive.pull * v.remaining(now) for v in wishes)])
-    restraint = max([0.0, -trial, -pace, *(v.motive.restraint * v.remaining(now) for v in wishes)])
+def _balance(wishes: Sequence[c.MotivationRef], now: int, *influences: float) -> float:
+    pull = max([0.0, *influences, *(v.motive.pull * v.remaining(now) for v in wishes)])
+    restraint = max([0.0, *(-v for v in influences), *(v.motive.restraint * v.remaining(now) for v in wishes)])
     return pull - restraint
 
 
@@ -97,8 +101,21 @@ def _preferences(s: SelfState, cx, target: str) -> tuple[tuple[str, float], ...]
                  if v.remaining(cx.now) and v.allowed(s.inner.keeper, aud, resolve, presumed))
 
 
+@dataclass(frozen=True, slots=True)
+class _StillCompared:
+    target: str
+    seq: int
+
+    def __call__(self, view: FactView) -> bool:
+        # Ce fait varie aussi avec les buts et la mémoire. L'empreinte globale des liens
+        # raterait une correction et retiendrait à tort un changement chez une autre personne.
+        current = view.get(social_c.COMPARISON(self.target))
+        return current is not None and current.seq == self.seq
+
+
 @SELF.modulate(kinds=[Kind.INITIATIVE],
-               reads=[*_READS, identity_c.IDENTITY, identity_c.DISCLOSURE, memory_c.TRIED, memory_c.PACE_FOR])
+               reads=[*_READS, identity_c.IDENTITY, identity_c.DISCLOSURE, memory_c.TRIED, memory_c.PACE_FOR,
+                      social_c.COMPARISON])
 def _inclination(s: SelfState, frame: Frame, row: RowView) -> Modulation:
     """Un seul arbitrage du vécu, même si un souvenir a nourri plusieurs envies et un essai."""
     inner = s.inner
@@ -117,17 +134,15 @@ def _inclination(s: SelfState, frame: Frame, row: RowView) -> Modulation:
     if agency_c.GREETS.intersection(row.reasons):
         return Modulation(shift=pace * scale)
     audience = _audience(s, frame.get, row.target) if inner.trials or inner.motivations else None
-    if not audience:
-        return Modulation(shift=pace * scale)
     person = inner.keeper
     trial = 0.0
-    if inner.trials and not frame.get(attention_c.AWAITING(person)).initiatives:
+    if audience and inner.trials and not frame.get(attention_c.AWAITING(person)).initiatives:
         matched = frame.get(memory_c.TRIED((person, tuple(row.reasons), row.subject)))
         resolve, presumed = identity_c.resolvers(frame.get)
         # Un essai récent, même neutre, remplace le précédent sur le même sujet.
         trial = next((t.shift for t in inner.trials if t.id in matched and t.allowed(person, audience, resolve, presumed)), 0.0)
-    needs = _free(s, frame, row.target, row.reasons, row.subject, audience) if inner.motivations else set()
-    wishes = _relevant(s, frame, needs, audience)
+    needs = _free(s, frame, row.target, row.reasons, row.subject, audience) if audience and inner.motivations else set()
+    wishes = _relevant(s, frame, needs, audience) if audience else ()
     # Pour le sujet, seule compte l'envie correspondant à sa matière. Pour le moment, toutes les
     # envies présentes ont voix au chapitre. Les deux calculs ne s'additionnent jamais.
     related = wishes
@@ -138,8 +153,21 @@ def _inclination(s: SelfState, frame: Frame, row: RowView) -> Modulation:
             matter = frame.get(needs_c.MATTER(row.target))
             need = matter.need if matter and matter.need else needs_c.SOCIAL
         related = tuple(v for v in wishes if v.motive.need == need)
-    return Modulation(shift=_balance(wishes, frame.now, trial, pace) * scale,
-                      preference=_balance(related, frame.now, trial) * scale)
+    shift = _balance(wishes, frame.now, trial, pace) * scale
+    preference = _balance(related, frame.now, trial) * scale
+    if row.competing and agency_c.voluntary_talk(row.reasons, row.subject):
+        key = social_c.COMPARISON(row.target)
+        if reading := frame.get(key):
+            topic = goal_of(row.subject) or 0
+            reaction, value = next(((r, v) for g, r, v in reading.links if g == topic), (0, 0.0))
+            # Une même réaction peut nourrir un essai, un souhait et leur complicité.
+            # L'élan et la réserve les plus forts restent seuls de chaque côté.
+            revised = _balance(related, frame.now, trial, value) * scale
+            if revised != preference:
+                guard = Guard("sujets et histoire encore actuels", predicate=_StillCompared(row.target, reading.seq))
+                proof = Comparison(preference, (reading.seq, reaction), guard)
+                return Modulation(shift=shift, preference=revised, comparison=proof)
+    return Modulation(shift=shift, preference=preference)
 
 
 def _private_initiative(s: SelfState, frame: Frame) -> bool:

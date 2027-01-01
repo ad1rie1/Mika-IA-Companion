@@ -118,6 +118,8 @@ class EpisodeStarted(Payload):
     #: le ``seq`` exact de l'événement ``kernel.selected`` qui a choisi cet épisode (une initiative, un pas) ;
     #: ``None`` pour ce que personne n'a choisi (une réponse) — et dans un journal plus ancien
     selected: int | None = None
+    #: Sources qui ont changé le choix du sujet, y compris une réserve sur l'autre possibilité.
+    choice_sources: tuple[tuple[int, int], ...] = ()
 
 
 class ToolOutcome(Payload):

@@ -412,7 +412,8 @@ class EpisodeRunner:
                 start = await mind.append(
                     [EPISODE_STARTED.draft(kind=req.kind, target=req.target, trigger=req.trigger,
                                            reason=req.reason, reply_to=req.reply_to, subject=req.subject,
-                                           selected=req.selected_seq)],
+                                           selected=req.selected_seq,
+                                           choice_sources=req.selected.args.get("choice_sources", ()) if req.selected else ())],
                     emitter="runtime", correlation=eid, origin=Origin.KERNEL,
                     basis=req.basis if req.basis is not None else frame0.root, guard=guard, holder=eid,
                 )

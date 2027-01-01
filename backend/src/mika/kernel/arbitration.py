@@ -62,11 +62,20 @@ class Candidate:
 
 
 @dataclass(frozen=True, slots=True)
+class Comparison:
+    """Préférence sans la source, et de quoi la vérifier si elle a changé le choix."""
+    baseline: float
+    source: tuple[int, int]
+    guard: Guard
+
+
+@dataclass(frozen=True, slots=True)
 class Modulation:
     shift: float = 0.0
     veto: str | None = None
     #: Pour départager les sujets de même rang uniquement. Jamais ajouté au score de départ.
     preference: float = 0.0
+    comparison: Comparison | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +93,7 @@ class RowView:
     awaited: bool = False
     #: Le même sujet que recevra l'épisode si cette ligne est retenue.
     subject: str | None = None
+    competing: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,8 +203,9 @@ def pool(
     rows: list[Row] = []
     support: dict[tuple[str, str], float] = {}
     for (kind, target), offers in sorted(grouped.items()):
-        best = None
-        for option in _options(offers, policy.focus.get(kind)):
+        best = baseline = None
+        options = _options(offers, policy.focus.get(kind))
+        for option in options:
             added = []
             ps = [(source, c.reason, c.evidence) for source, c in option]
             if target != Anyone.NONE and kind in any_parts:
@@ -214,11 +225,15 @@ def pool(
             subjects = [c for c in cands if c.args.get("subject")]
             chosen = max(subjects, key=lambda c: (c.evidence, str(c.args["subject"]))) if subjects else None
             view = RowView(kind, target, evidence, tuple(sorted({p[1] for p in ps})), strongest, awaited,
-                           str(chosen.args["subject"]) if chosen else None)
+                           str(chosen.args["subject"]) if chosen else None, len(options) > 1)
             effects = modulate(view)
             # Une seule ligne au tirage, même quand plusieurs sujets auraient pu l'occuper.
             # Un veto ne doit pas servir de détour vers un sujet de rang inférieur.
             fit = evidence + sum(m.preference for _, m in effects)
+            if len(options) > 1:
+                plain = evidence + sum(m.comparison.baseline if m.comparison else m.preference for _, m in effects)
+                if baseline is None or plain > baseline[0]:
+                    baseline = (plain, view, effects)
             if best is None or fit > best[0]:
                 best = (fit, ps, cands, chosen, view, effects, added)
         if best is None:
@@ -247,6 +262,15 @@ def pool(
         for c in cands:
             if c is chosen or not c.args.get("subject"):
                 args.update(c.args.to_dict())
+        # La réserve qui a fait céder l'ancien premier compte aussi. À choix identique,
+        # aucune attribution ni dépendance envers les autres sujets.
+        if baseline and baseline[1].subject != view.subject:
+            changes = {m.comparison.source: m.comparison.guard
+                       for group, direction in ((effects, 1), (baseline[2], -1)) for _, m in group
+                       if m.comparison and direction * (m.preference - m.comparison.baseline) > 0}
+            if changes:
+                guards += tuple(dict.fromkeys(changes.values()))
+                args["choice_sources"] = tuple(changes)
         deadlines = [c.deadline for c in cands if c.deadline is not None]
         rows.append(
             Row(kind, target, tuple(sorted(ps)), shift, tuple(sorted(vetoes)), score, hazard,

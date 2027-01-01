@@ -304,4 +304,6 @@ PROJECT_STEP = FactFamily("goals.project_step", arg=int, type=GoalView, time_var
 STATUS = FactFamily("goals.status", arg=int, type=str)
 #: Références du titre et du résultat d'un partage. Le niveau réellement montré borne la relecture.
 SHARE_REFS = FactFamily("goals.share_refs", arg=int, type=tuple)
+#: Découvertes partageables par adresse, avec la référence du passage que la personne peut entendre.
+DISCOVERIES = FactKey("goals.discoveries", type=tuple, time_varying=True)
 REMINDER_PROVENANCE = "reminder:"

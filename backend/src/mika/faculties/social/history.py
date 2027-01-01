@@ -61,7 +61,9 @@ class Moment:
 def _revised(s: SocialState, e, cx) -> SocialState:
     d = e.data
     history = c.History(e.seq, e.at, d.through, d.thought.ref if d.thought else "", d.readings, d.citations)
-    return replace(s, histories=s.histories.set(d.person, history))
+    return replace(s, histories=s.histories.set(d.person, history),
+                   comparisons=s.comparisons.delete(d.person),
+                   choices=s.choices.delete(d.person))
 
 
 @SOCIAL.reducer(*memory_c.WITHDRAWING)
@@ -70,7 +72,8 @@ def _withdrawn(s: SocialState, e, cx) -> SocialState:
     if not gone:
         return s
     histories = s.histories.without(lambda person: any(i in gone for i, _ in s.histories[person].readings))
-    return replace(s, histories=histories)
+    return replace(s, histories=histories, comparisons=s.comparisons.without(lambda p: p not in histories),
+                   choices=s.choices.without(lambda p: p not in histories))
 
 
 @SOCIAL.fact(c.HISTORY_FOR, reads=[memory_c.HISTORY_INPUTS, c.CLOSENESS, identity_c.PERSON])

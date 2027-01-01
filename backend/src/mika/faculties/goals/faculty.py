@@ -387,12 +387,15 @@ def audible(g: Goal, person: str | None, frame: Any) -> bool:
     """Ce but peut-il se dire devant l'audience de cet épisode : la règle de ses personnes (``hearable``), et celle
     de la pensée d'où il est né (sa filiation) — ce qu'une amie lui a confié en secret ne se raconte pas à une autre
     parce qu'elle y a repensé (ADR 0097)."""
-    aud = frame.audience
+    return audible_to(g, person, frame.audience, frame.get)
+
+
+def audible_to(g: Goal, person: str | None, aud: Any, get: Any) -> bool:
     if aud is None or not hearable(g.about, g.sensitivity, person, aud.level, aud.witness_level, aud.private_ok):
         return False
     if g.lineage is None:
         return True
-    resolve, presumed = identity_c.resolvers(frame.get)
+    resolve, presumed = identity_c.resolvers(get)
     return admits(g.lineage, person, aud, resolve=resolve, presumed=presumed).ok
 
 

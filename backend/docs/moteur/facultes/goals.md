@@ -32,6 +32,8 @@ de travail que l'opérateur pilote. Les projets sont une faculté à part (`docs
   réaction transmise. L'intensité départage ces sujets, puis la proximité et la date (ADR 0427).
 - **Une découverte personnelle** (`discovery`, ADR 0418) suit la part active des deux besoins de parole
   (`needs.talk_drive`). Le noyau ne les rajoute pas. Les découvertes admissibles se comparent sans cumul.
+  Pour le choix du sujet, la même admissibilité et le même destinataire bornent le rapprochement avec
+  l’histoire commune. Un résultat complet y entre seulement s’il peut se dire en entier (ADR 0445).
   À force égale, la plus notable l'emporte (ADR 0419). En initiative, une découverte terminée sort aussi de la liste de fond.
   Le supplément lié à la découverte diminue avec l’âge, plus lentement si elle y tient.
   Un détour ou un silence lui laisse cette possibilité et son envie revient progressivement (ADR 0424).
