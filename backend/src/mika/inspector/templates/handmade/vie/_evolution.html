@@ -3,6 +3,8 @@
 <svg class="ev-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 {% if name == 'aim' %}<circle cx="12" cy="12" r="9"/><path d="m16 8-2.6 5.4L8 16l2.6-5.4z"/>
 {% elif name == 'writing' %}<path d="M4 20h4L20 8l-4-4L4 16zM13 7l4 4M4 20h16"/>
+{% elif name == 'drawing' %}<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 5-4 3 2 5-6 5 6"/>
+{% elif name == 'calculation' %}<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8v3H8zM9 13h.1m3 0h.1m3 0h.1M9 17h.1m3 0h.1m3 0h.1"/>
 {% elif name == 'rewrite' %}<path d="M3 10a9 9 0 1 1 2 8M3 4v6h6M12 7v5l3 2"/>
 {% elif name == 'study' %}<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>
 {% elif name == 'trial' %}<path d="M9 17c0-3-4-4-4-9a7 7 0 0 1 14 0c0 5-4 6-4 9zM10 21h4"/>
@@ -121,7 +123,11 @@
         {% for k, label in [('arbitrage','Son arbitrage'), ('lien','Ce qui relie ses pistes'), ('appui','Ce qui compte pour elle')] if a.text(k) != '—' %}
           <h3>{{ label }}</h3><p>{{ a.text(k) }}</p>
         {% endfor %}
-        {% if a.text('version gardée') != '—' %}<p class="ev-saved">{{ glyph('writing') }} Écrit gardé · version {{ a.text('version gardée') }}</p>{% endif %}
+        {% if a.text('version gardée') != '—' %}
+          {% set medium = a['version gardée'].key %}
+          {% set piece = {'drawing': 'Dessin', 'calculation': 'Calcul', 'writing': 'Écrit'}[medium] %}
+          <p class="ev-saved">{{ glyph(medium) }} {{ piece }} gardé · version {{ a.text('version gardée') }}</p>
+        {% endif %}
         {% if a.text('ouverture') != '—' %}<p>Une ouverture au partage est disponible.</p>{% endif %}
       </div>
       <div class="ev-history">
@@ -142,7 +148,7 @@
     </div>
   </article>
 {% else %}{{ tab.empty("Aucun fil actif à examiner pour le moment.") }}{% endfor %}
-<p class="ev-meta">Les trois dernières expériences de chaque fil sont conservées ici. Les tentatives sans bilan comptent dans le budget de la version actuelle. Les manuscrits restent dans l’atelier privé.</p>
+<p class="ev-meta">Les trois dernières expériences de chaque fil sont conservées ici. Les tentatives sans bilan comptent dans le budget de la version actuelle. Les textes, les programmes et leurs résultats restent dans l’atelier privé.</p>
 </section>
 
 <section id="devenir-elans" data-pane class="ev-split" aria-label="Élans et hypothèses">

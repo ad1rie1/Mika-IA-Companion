@@ -99,7 +99,7 @@ async def run(process, frame, db, state, *, pair=PAIR, review=REVIEW, interrupt=
 
 def apply(state, db, frame, data, *, seq=15):
     refs = {}
-    for key in ("first", "second", "expectation", "finding", "assessment", "question",
+    for key in ("first", "second", "first_program", "second_program", "expectation", "finding", "assessment", "question",
                 "hypothesis", "observation", "limitation"):
         if content := getattr(data, key, None):
             ref = f"{seq}.{key}"

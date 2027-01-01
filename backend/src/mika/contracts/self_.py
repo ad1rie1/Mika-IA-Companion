@@ -450,6 +450,9 @@ class ExperimentResult(Payload):
 Retention = Literal["", "a", "b", "aucune"]
 
 
+Medium = Literal["writing", "drawing", "calculation"]
+
+
 class Compared(ExperimentResult):
     """Deux productions privées et la relecture qui les confronte (ADR 0426)."""
 
@@ -459,6 +462,10 @@ class Compared(ExperimentResult):
     keep: Retention = ""
     second: Content
     passages: tuple[tuple[int, int], tuple[int, int]]
+    medium: Medium = "writing"
+    # En cas de calcul ou dessin, les passages désignent les sorties, jamais le code.
+    first_program: Content | None = None
+    second_program: Content | None = None
 
 
 class Studied(ExperimentResult):
@@ -649,7 +656,7 @@ EXPERIMENT_DEFERRED = event_type("self.experiment_deferred", OWNER, ExperimentDe
                                  content=("hypothesis", "limitation"), subjects=("about",), authored=True)
 _REVIEW = ("finding", "assessment", "question", "hypothesis", "observation", "limitation")
 COMPARED = event_type("self.compared", OWNER, Compared, public=True,
-                      content=("first", "second", *_REVIEW), subjects=("about",), authored=True)
+                      content=("first", "second", "first_program", "second_program", *_REVIEW), subjects=("about",), authored=True)
 INQUIRED = event_type("self.inquired", OWNER, Inquired, public=True,
                       content=("expectation", "objective"), subjects=("about",), authored=True)
 STUDIED = event_type("self.studied", OWNER, Studied, public=True,
@@ -742,6 +749,8 @@ MOTIVATION_PROVENANCE = "motivation:"
 class Writing:
     ref: str
     version: int = 1
+    program: str = ""
+    medium: Medium = "writing"
 
 
 @dataclass(frozen=True, slots=True)
@@ -781,13 +790,18 @@ class Comparison:
     version: int = 1  # profondeur de B dans cette branche, 1 pour deux écrits neufs
     matured_at: int = 0  # récit qui a précisé le motif à la lecture de ce bilan
     appraisal: Appraisal = Appraisal()
+    medium: Medium = "writing"
+    first_program: str = ""
+    second_program: str = ""
 
     @property
     def writings(self) -> tuple[Writing, Writing]:
-        return Writing(self.first, max(1, self.version - 1)), Writing(self.second, self.version)
+        return (Writing(self.first, max(1, self.version - 1), self.first_program, self.medium),
+                Writing(self.second, self.version, self.second_program, self.medium))
 
     def private_refs(self) -> tuple[str, ...]:
-        return tuple(r for r in (self.first, self.second, self.question, self.finding, self.assessment,
+        return tuple(r for r in (self.first, self.second, self.first_program, self.second_program,
+                                 self.question, self.finding, self.assessment,
                                  *self.appraisal.private_refs()) if r)
 
 
@@ -1027,7 +1041,7 @@ class AspirationRef:
         if self.deferral:
             refs = (*refs, *self.deferral.private_refs())
         if self.kept:
-            refs = (*refs, self.kept.ref)
+            refs = (*refs, self.kept.ref, self.kept.program) if self.kept.program else (*refs, self.kept.ref)
         return tuple(dict.fromkeys((*refs, *(r for result in self.experiences for r in result.private_refs()))))
 
     def allowed(self, person: str, audience: Audience, resolve: Callable[[str], str],

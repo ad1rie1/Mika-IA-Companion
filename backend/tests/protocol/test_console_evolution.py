@@ -107,6 +107,34 @@ def test_only_active_and_sourced_work_reaches_the_dashboard(world, exit_by):  # 
         assert not any(t in after for t in (AIM, FINDING, WHY, ORIGINAL, SECRET, OBSERVATION, HYPOTHESIS, LIMIT))
 
 
+@pytest.mark.parametrize("medium,title,left,right", [
+    ("drawing", "Dessin", "dot(1,2,3)", "dot(1,2,4)"),
+    ("calculation", "Calcul", "print(2+3)", "print(2*3)"),
+])
+def test_private_programs_only_show_the_method_and_version(world, medium, title, left, right):  # noqa: F811
+    from mika.faculties.self import studio
+
+    client, live, _ = world
+    kernel = live.kernel
+    with time_machine.travel(as_datetime(kernel.mind.clock.now())) as clock:
+        life(client, kernel)
+        clock.shift(timedelta(days=1, minutes=2))
+        a, = kernel.mind.frame().state("self").inner.aspirations
+        attempt, = append(client, kernel, [c.EXPERIMENT_STARTED.draft(
+            aspiration=a.id, question_ref=a.question)], "self").seqs
+        x, y = studio.render(left).text, studio.render(right).text
+        i = 2 if medium == "drawing" else 0
+        span = studio.evidence(x, y, x.splitlines()[i], y.splitlines()[i])
+        append(client, kernel, [c.COMPARED.draft(
+            aspiration=a.id, attempt=attempt, question_ref=a.question, author=VOICE, voice=VOICE, about=a.about,
+            anchors=a.anchors, medium=medium, first_program=Content.of(left), second_program=Content.of(right),
+            first=Content.of(x), second=Content.of(y), passages=span, keep="a", finding=Content.of(FINDING),
+            assessment=Content.of("Le premier me plaît davantage."))], "self")
+        page = drawn(client, PAGE)
+        assert f"{title} gardé · version 1" in page and f"<strong>{title}</strong>" in page
+        assert all(t not in page for t in (left, right, x.splitlines()[i], y.splitlines()[i], "Écrit gardé"))
+
+
 def test_the_new_reason_links_to_its_assessment_and_disappears_with_the_source(world):  # noqa: F811
     client, live, _ = world
     kernel = live.kernel

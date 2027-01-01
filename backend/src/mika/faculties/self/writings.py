@@ -15,6 +15,11 @@ from mika.vocab.words import same_words
 type Span = tuple[int, int]
 
 
+def pieces(options: tuple[c.Writing, ...], texts: dict[str, str]) -> list[str]:
+    """Les textes privés d’une création incluent le programme et sa sortie."""
+    return [texts[ref] for w in options for ref in (w.ref, w.program) if ref]
+
+
 def menu(a: c.AspirationRef, texts: dict[str, str]) -> tuple[tuple[c.Writing, ...], list[str]]:
     """Numéros locaux au premier appel. Un témoin recopié à l’identique n’occupe qu’une place."""
     available = {}
@@ -23,7 +28,13 @@ def menu(a: c.AspirationRef, texts: dict[str, str]) -> tuple[tuple[c.Writing, ..
     lines = []
     for i, (text, w) in enumerate(available.items(), 1):
         shown = quoted(neutral(text))
-        if w == a.kept:
+        if w.program:
+            code = quoted(neutral(texts[w.program]))
+            if w == a.kept:
+                lines.append(phrase("self.experiment.kept_program", index=i, version=w.version, text=code))
+            else:
+                lines.append(phrase("self.experiment.program", index=i, version=w.version, text=code))
+        elif w == a.kept:
             lines.append(phrase("self.experiment.kept", index=i, version=w.version, text=shown))
         else:
             lines.append(phrase("self.experiment.writing", index=i, version=w.version, text=shown))

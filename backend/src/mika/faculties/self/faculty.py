@@ -151,7 +151,8 @@ class SelfState:
 #: v45 : souvenirs datés et regard révisable sur son parcours (ADR 0446).
 #: v46 : repères autobiographiques issus des essais personnels (ADR 0447).
 #: v47 : bilans personnels en attente du récit (ADR 0450).
-SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=47,
+#: v48 : sorties de calcul, grilles et programmes de l’atelier privé (ADR 0451).
+SELF = Faculty("self", state=SelfState, init=lambda p: SelfState(), params=SelfParams, derive=derive, state_version=48,
                retired_params=("achieved_knock",))
 SELF.declare(c.LOOKED_BACK, c.PERSONA_REVISED, c.NARRATED, c.INNER_NARRATED, c.COMPARED, c.RECONSIDERED, c.JOURNALED, c.DREAMT, c.WOKE_WITH,
              c.TOUCHED, c.INTEREST_BORN, c.REFLECTED, c.CHARACTER_WRITTEN, c.EXPERIMENT_STARTED, c.INQUIRED,

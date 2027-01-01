@@ -1,4 +1,4 @@
-"""Un essai par écrit, lecture ou projet, puis un second regard privé (ADR 0426, 0428 à 0430, 0437)."""
+"""Essais privés, puis un second regard sur pièces (ADR 0426, 0428 à 0430, 0437, 0451)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from mika.contracts import memory as memory_c
 from mika.contracts import projects as projects_c
 from mika.contracts import runtime as rt
 from mika.contracts import self_ as c
-from mika.faculties.self import inquiries, project_review, writings
+from mika.faculties.self import inquiries, project_review, studio, writings
 from mika.faculties.self.aspirations import Workshop, bearings, origin, private
 from mika.faculties.self.faculty import SELF, SelfState
 from mika.faculties.self.inner import keeper_of, personal_sources, recovered_personal
@@ -31,8 +31,9 @@ from mika.kernel.frame import Frame
 from mika.kernel.guards import Guard, Superseded
 from mika.kernel.language import quoted
 from mika.kernel.prompt import UNTRUSTED_NOTE, cited, neutral
-from mika.ports.llm import LLMRequest, Message, ToolDecl
+from mika.ports.llm import Image, LLMRequest, Message, ToolDecl
 from mika.vocab.phrasebook import phrase
+from mika.vocab.privacy import Sensitivity
 from mika.vocab.words import takes_up, words
 
 # L’atelier peut comparer plusieurs essais sans charger tout le journal ni prolonger le budget.
@@ -46,6 +47,7 @@ class Pair(BaseModel):
     hypothese: str = Field(default="", max_length=240, description=phrase("self.experiment.if_deferred"))
     limite: str = Field(default="", max_length=240, description=phrase("self.experiment.why_deferred"))
     reprendre: int = Field(default=0, ge=0, description=phrase("self.experiment.source"))
+    programme: bool = Field(default=False, description=phrase("self.experiment.program_choice"))
     a: str = Field(default="", max_length=600)
     b: str = Field(max_length=600)
 
@@ -193,16 +195,25 @@ def compared(s: SelfState, e, cx) -> SelfState:
     else:
         if a.inquiry or not d.second.ref or (d.drop and d.keep in ("a", "b")):
             return s
+        programmed = d.medium != "writing"
+        if (programmed != bool(d.second_program) or (d.second_program and not d.second_program.ref)
+                or programmed and (not assessment or any(not 0 <= start < end for start, end in d.passages))):
+            return s
         if d.original_ref:
             original = next((w for w in a.writings if w.ref == d.original_ref), None)
-            if not original or d.first or not assessment or original.ref == d.second.ref:
+            if (not original or original.medium != d.medium or d.first or d.first_program
+                    or not assessment or original.ref == d.second.ref):
                 return s
-            first, version = original.ref, original.version + 1
-        elif d.first and d.first.ref:
-            first, version = d.first.ref, 1
+            first, version, program = original.ref, original.version + 1, original.program
+        elif d.first and d.first.ref and d.first.ref != d.second.ref:
+            if programmed != bool(d.first_program) or d.first_program and not d.first_program.ref:
+                return s
+            first, version, program = d.first.ref, 1, d.first_program.ref if d.first_program else ""
         else:
             return s
-        result = c.Comparison(e.seq, first, d.second.ref, a.question, finding, assessment, version=version)
+        result = c.Comparison(e.seq, first, d.second.ref, a.question, finding, assessment, version=version,
+                              medium=d.medium, first_program=program,
+                              second_program=d.second_program.ref if d.second_program else "")
         if d.keep:
             left, right = result.writings
             kept = {"a": left, "b": right, "aucune": None}[d.keep]
@@ -220,7 +231,7 @@ def compared(s: SelfState, e, cx) -> SelfState:
         if ((d.anchors or own) and d.anchors == a.anchors and set(d.anchors) <= set(a.lineage.sources)
                 and assessment and (finding or appraisal.observation) and d.attempt < e.seq):
             if isinstance(result, c.Comparison):
-                method, pieces = "writing", (result.first, result.second)
+                method, pieces = result.medium, (result.first, result.second)
             elif isinstance(result, c.Study):
                 method, pieces = "reading", (f"document:{result.document}",)
             else:
@@ -237,10 +248,10 @@ def available(view: Any) -> bool:
 
 
 async def write[T: BaseModel](ctx: Any, model: type[T], name: str, purpose: str, instruction: str,
-                              lines: list[str]) -> tuple[T, VoiceProvenance] | None:
+                              lines: list[str], *, images: tuple[Image, ...] = ()) -> tuple[T, VoiceProvenance] | None:
     persona = persona_for(ctx.frame, "full")
     req = LLMRequest(role="narrative", call_id=f"{ctx.run_id}#{name}", persona=persona,
-                     system_stable=f"{persona.text}\n\n{instruction}", messages=(Message("user", "\n".join(lines)),),
+                     system_stable=f"{persona.text}\n\n{instruction}", messages=(Message("user", "\n".join(lines), images=images),),
                      tools=(ToolDecl(name, purpose, schema_of(model)),), max_tokens=1200, lane="background", priority=4)
     response = await ctx.llm.call(req)
     if (response.truncated_tool_call or response.stop in ("refusal", "max_tokens")
@@ -367,38 +378,66 @@ async def compare(ctx: Any, lines: list[str], plan: Pair, names: list[str], text
     if plan.reprendre > len(options) or (plan.reprendre and plan.a.strip()):
         return None
     original = options[plan.reprendre - 1] if plan.reprendre else None
-    source = texts[original.ref] if original else plan.a
+    if original and bool(original.program) != plan.programme:
+        return None
+    source = texts[original.program or original.ref] if original else plan.a
     first, second = private(source, names, layout=True), private(plan.b, names, layout=True)
     if not (first and first.text and second and second.text):
         return None
     x, y = first.text, second.text
+    images = ()
+    extra = {}
+    if plan.programme:
+        left, right = studio.render(x), studio.render(y)
+        if (not left or not right or left.visual != right.visual or left.text == right.text
+                or original and (source != x or left.text != texts[original.ref])):
+            return None
+        medium = "drawing" if left.visual else "calculation"
+        if original and original.medium != medium:
+            return None
+        extra = dict(medium=medium, first_program=None if original else first, second_program=second)
+        x, y = left.text, right.text
+        if x in texts.values() and y in texts.values():
+            return None
+        if left.visual and params(ctx.frame.env.params_of("self", ctx.frame.root)).experiment_images:
+            images = (left.image(), right.image())
+        first = Content.of(x, level=int(Sensitivity.PERSONAL))
+        second = Content.of(y, level=int(Sensitivity.PERSONAL))
     # Reprendre un témoin est légitime si la comparaison apporte bien une variante nouvelle.
-    if (original and x != source) or writings.equivalent(x, y) or all(
+    elif (original and x != source) or writings.equivalent(x, y) or all(
             any(writings.equivalent(t, old) for old in texts.values()) for t in (x, y)):
         return None
-    if original:
+    if original and not plan.programme:
         lines.append(phrase("self.inner.reworked", before=original.version, after=original.version + 1))
     if kept:
         lines.append(phrase("self.experiment.kept_original") if kept == original else phrase("self.experiment.kept_other"))
     lines.extend((UNTRUSTED_NOTE, phrase("self.experiment.first", text=quoted(neutral(x))),
                   phrase("self.experiment.second", text=quoted(neutral(y)))))
-    instruction = phrase("self.experiment.read")
-    if original:
+    instruction = phrase("self.experiment.outputs") if plan.programme else phrase("self.experiment.read")
+    if images:
+        instruction += "\n" + phrase("self.experiment.previews")
+    if original and not plan.programme:
         instruction += "\n" + phrase("self.experiment.revision")
     pair = await write(ctx, Review, "compare_pair", phrase("self.experiment.review"),
-                       instruction + "\n" + phrase("self.experiment.weigh"), lines)
+                       instruction + "\n" + phrase("self.experiment.weigh"), lines, images=images)
     if not pair:
         return None
     review, voice = pair
-    spans = writings.evidence(x, y, review.extrait_a, review.extrait_b)
+    evidence = studio.evidence if plan.programme else writings.evidence
+    spans = evidence(x, y, review.extrait_a, review.extrait_b)
     if not spans or (review.abandonner and review.garder in ("a", "b")):
         return None
-    protected = Workshop(sketches=[x, y, *(texts[w.ref] for w in options)])
+    protected = Workshop(sketches=[x, y, *writings.pieces(options, texts)])
+    if plan.programme:
+        protected.sketches.extend((source, plan.b))
+        # Une ligne non citée du programme ou de la grille reste tout aussi privée.
+        protected.sketches.extend(line.strip() for piece in (source, plan.b, x, y)
+                                  for line in piece.splitlines() if len(line.strip()) >= MIN_QUOTE)
     protected.sketches.extend(q.strip() for q in (review.extrait_a, review.extrait_b) if len(q.strip()) >= MIN_QUOTE)
     if any(protected.copied(t) for t in review.conclusions()):
         return None
     return review, voice, dict(first=None if original else first, second=second, passages=spans,
-                               original_ref=original.ref if original else "", keep=review.garder)
+                               original_ref=original.ref if original else "", keep=review.garder, **extra)
 
 
 def experience_lines(a: c.AspirationRef, show: Callable[[str], str], options: tuple[c.Writing, ...] = ()) -> list[str]:
@@ -407,9 +446,13 @@ def experience_lines(a: c.AspirationRef, show: Callable[[str], str], options: tu
     indices = {w.ref: i for i, w in enumerate(options, 1)}
     for result in a.experiences:
         if isinstance(result, c.Comparison):
-            if result.version > 1:
+            if result.version > 1 and result.medium == "writing":
                 lines.append(phrase("self.inner.reworked", before=result.version - 1, after=result.version))
-            if result.first in indices and result.second in indices:
+            if result.medium == "drawing":
+                lines.append(phrase("self.experiment.drew", text=show(result.question)))
+            elif result.medium == "calculation":
+                lines.append(phrase("self.experiment.calculated", text=show(result.question)))
+            elif result.first in indices and result.second in indices:
                 lines.append(phrase("self.experiment.compared", left=indices[result.first],
                                     right=indices[result.second], text=show(result.question)))
             else:
@@ -438,7 +481,7 @@ def waiting(a: c.AspirationRef, frame: Frame) -> c.Inquiry | None:
 async def choose(ctx: Any, lines: list[str], books: tuple[Book, ...],
                  topics: tuple[inquiries.Topic, ...], drafts: list[str]) -> tuple[Pair, VoiceProvenance] | None:
     instruction = phrase("self.experiment.choose") if books or topics else phrase("self.experiment.make")
-    instruction += "\n" + phrase("self.experiment.challenge")
+    instruction += "\n" + phrase("self.experiment.challenge") + "\n" + phrase("self.experiment.studio")
     if drafts:
         instruction += "\n" + phrase("self.experiment.revise")
         lines = [*lines, UNTRUSTED_NOTE, *drafts]
@@ -695,6 +738,9 @@ class Experiment:
             if not made or not await valid():
                 return
             plan, author = made
+            if plan.programme and (not plan.b.strip() or isinstance(plan, Choice) and (plan.lecture or plan.attente.strip())
+                                   or isinstance(plan, InquiryChoice) and plan.topic):
+                return
             if isinstance(plan, ProjectChoice) and plan.objectif.strip() and not plan.projet:
                 return
             # Les deux champs vides font partie du choix proposé. Une réponse incomplète reste un échec.
@@ -714,7 +760,7 @@ class Experiment:
                 if plan.reprendre and (plan.lecture or plan.attente.strip()
                                        or isinstance(plan, InquiryChoice) and plan.topic):
                     return
-                if Workshop(sketches=[texts[w.ref] for w in options]).copied(plan.attente):
+                if Workshop(sketches=writings.pieces(options, texts)).copied(plan.attente):
                     return
 
         if resume and resume.outcome:

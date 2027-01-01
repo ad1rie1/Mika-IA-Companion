@@ -216,6 +216,10 @@ def bearings(result: c.Comparison | c.Study | c.ProjectExperience | c.Deferral,
                              else phrase("self.experiment.on_report", text=text))
             elif isinstance(result, c.Study):
                 lines.append(phrase("self.experiment.on_reading", text=text))
+            elif result.medium == "drawing":
+                lines.append(phrase("self.experiment.on_picture", text=text))
+            elif result.medium == "calculation":
+                lines.append(phrase("self.experiment.on_numbers", text=text))
             else:
                 lines.append(phrase("self.experiment.on_pair", text=text))
     if note.hypothesis:
@@ -271,6 +275,8 @@ class Workshop:
         evidence = ()
         if a.kept:
             self.sketches.append(texts[a.kept.ref])
+            if a.kept.program:
+                self.sketches.append(texts[a.kept.program])
         if a.paused:
             self.lines.append(phrase("self.inner.paused", text=quoted(neutral(texts[a.experiences[-1].question]))))
         if a.inspiration:
@@ -307,7 +313,9 @@ class Workshop:
                 if prior != a.id:
                     self.lines.append(phrase("self.inner.same_observation", id=prior))
                     continue
-            if isinstance(result, c.Comparison) and result.version > 1:
+            if isinstance(result, c.Comparison) and result.medium != "writing":
+                self.lines.append(phrase(f"self.autobiography.methods.{result.medium}"))
+            elif isinstance(result, c.Comparison) and result.version > 1:
                 self.lines.append(phrase("self.inner.reworked", before=result.version - 1, after=result.version))
             self.displayed[result.id] = a.id
             if result == a.comparison:

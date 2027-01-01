@@ -157,12 +157,11 @@ nourrie, l’intuition expire au plus tard à la première des deux échéances 
 
 ## Ses essais privés (ADR 0426 et 0428)
 
-Dans `faculties/self/experiments.py`, Mika choisit une question et un délai. Éveillée et disponible,
-elle peut écrire deux variantes ou retravailler un écrit privé de ce fil (ADR 0436). Elle retrouve
-son ébauche, ses écrits récents de cette version et le texte qu’elle a choisi de garder, même après
-une reprise. Le moteur fournit l’original exact. Un second appel compare les deux textes sur pièces.
-Mika peut préférer l’ancien, garder le nouveau ou libérer son choix. Les écrits restent privés.
-La comparaison ne prouve ni leur valeur ni leur réception.
+Dans `experiments.py`, Mika choisit sa question et son délai. Elle peut écrire, dessiner ou calculer
+deux variantes et garder celle qu’elle préfère (ADR 0436, 0451). Elle retrouve son ébauche, les
+créations récentes et la version retenue. Un second appel compare les pièces. Pour un programme,
+`studio.py` produit les grilles ou les nombres. Le bilan doit citer une différence entre sorties.
+Les images PNG sont facultatives selon les capacités du modèle du récit. Programmes et pièces restent privés.
 
 Mika peut choisir une lecture locale parmi les titres proposés à tour de rôle par intérêt, les plus
 récents d’abord. Elle confronte son attente à l’extrait conservé et cite un passage unique vérifiable.

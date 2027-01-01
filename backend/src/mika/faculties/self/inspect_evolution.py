@@ -63,6 +63,9 @@ def _method(result: c.Comparison | c.Study | c.ProjectExperience) -> Badge:
         return Badge("Objectif réalisé" + source, "ok", "project")
     if isinstance(result, c.Study):
         return Badge("Exploration" if result.searched else "Relecture", "info", "study")
+    if result.medium != "writing":
+        name = "Dessin" if result.medium == "drawing" else "Calcul"
+        return Badge(f"{name} · v{result.version}" if result.version > 1 else name, "ok", result.medium)
     if result.version > 1:
         return Badge(f"Réécriture · v{result.version - 1} → v{result.version}", "ok", "rewrite")
     return Badge("Deux écrits", "", "writing")
@@ -82,7 +85,8 @@ def _portrait(frame: Frame, ctx: InspectContext, points: list[Milestone], keeper
              ("début", When(view.citations[0][1])), ("fin", When(view.citations[-1][1]))]
     if influence:
         pairs.extend([("influence", influence), ("entre les deux", When(view.citations[1][1]))])
-    methods = {"writing": "Deux écrits", "reading": "Lecture", "blocked": "Projet bloqué", "project": "Projet réalisé"}
+    methods = {"writing": "Deux écrits", "reading": "Lecture", "blocked": "Projet bloqué",
+               "project": "Projet réalisé", "drawing": "Dessin", "calculation": "Calcul"}
     for i, (seq, _) in enumerate(view.citations):
         if method := dict(view.results).get(seq):
             when = "avant" if not i else "maintenant" if i == len(view.citations) - 1 else "influence"
@@ -190,7 +194,8 @@ def evolution(s: SelfState, frame: Frame, ctx: InspectContext, points: list[Mile
         aims.append((str(a.id), texts[a.ref], stage, dates.get(a.id, When(a.at)), When(a.expires_at), texts.get(a.test_question),
                      next_step, due, a.attempts, limit, a.balance, texts.get(a.investment), origin,
                      texts.get(a.inspiration.reason) if a.inspiration else None, texts.get(a.support),
-                     a.kept.version if a.kept else None, "Ouverture disponible" if a.opening else None, project,
+                     Badge(str(a.kept.version), "", a.kept.medium) if a.kept else None,
+                     "Ouverture disponible" if a.opening else None, project,
                      texts.get(hold.question) if hold else None, texts.get(hold.hypothesis) if hold else None,
                      texts.get(hold.limitation) if hold else None))
         for result in reversed(a.experiences):
