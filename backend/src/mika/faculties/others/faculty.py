@@ -9,10 +9,10 @@
   s'étonne pas d'une inconnue — la connaître demande des messages *et* un
   lien (une connaissance au moins : dix minutes d'insultes n'en font pas une). Nettement plus sombre que d'habitude, chez une
   amie ou une proche : elle s'inquiète (et l'attention en garde une pensée).
-- **Ses délais de réponse** se mesurent entre une initiative (pas une
-  salutation, pas un rappel) et le message suivant de la personne, par classe
-  de canal ; l'attention s'en sert pour ne pas se croire ignorée trop tôt.
-- **Les heures où elle répond** : les attentes comblées ou déçues, rangées
+- **Ses délais de réponse** partent du reçu de l’initiative. Pour une question, Mika
+  doit avoir reconnu une réponse dans le message. Une ouverture sans question
+  mesure seulement le retour dans le fil privé.
+- **Les heures où elle revient** : les attentes de contact comblées ou déçues, rangées
   par moment de la journée, font une probabilité (bêta, avec un a priori) ;
   l'écart à l'a priori, en log-odds borné, module ses initiatives vers elle à
   cette heure-là. Elle apprend quand écrire à Alice.
@@ -157,20 +157,18 @@ class OthersParams(BaseModel):
         label="Délai au-delà duquel ce n'est plus une réponse", group="Ses délais de réponse", lo=HOUR,
         hi=14 * DAY, help="Un message qui arrive plus tard n'est pas compté comme une réponse à son initiative.")] = \
         2 * DAY
-    # les heures où elle répond
+    # les heures où elle revient
     receptivity_prior_answered: Annotated[float, Knob(
-        label="A priori : initiatives comblées", group="Les heures où elle répond", lo=0.1, hi=20, step=0.1,
-        help="Avant d'avoir rien vu, elle fait comme si tant d'initiatives à cette heure avaient reçu une "
-             "réponse…")] = 2.0
+        label="Estimation initiale des initiatives suivies d’un retour", group="Les heures où elle revient", lo=0.1, hi=20, step=0.1,
+        help="Nombre de retours supposés à cette heure avant les premières observations.")] = 2.0
     receptivity_prior_missed: Annotated[float, Knob(
-        label="A priori : initiatives sans réponse", group="Les heures où elle répond", lo=0.1, hi=20, step=0.1,
-        help="… et tant d'autres, aucune. Plus l'a priori est gros, plus il faut d'expérience pour la faire "
-             "changer d'heure.")] = 1.0
+        label="Estimation initiale des initiatives sans retour", group="Les heures où elle revient", lo=0.1, hi=20, step=0.1,
+        help="Nombre de silences supposés. Une estimation élevée donne plus de poids à cette hypothèse.")] = 1.0
     receptivity_min_observations: Annotated[int, Knob(
-        label="Observations avant d'en tenir compte", group="Les heures où elle répond", lo=1, hi=20,
+        label="Observations avant d'en tenir compte", group="Les heures où elle revient", lo=1, hi=20,
         help="En deçà de tant d'initiatives à cette heure-là, rien ne change.")] = 2
     receptivity_max_shift: Annotated[float, Knob(
-        label="Poids au plus", group="Les heures où elle répond", lo=0.0, hi=4.0, step=0.1,
+        label="Poids au plus", group="Les heures où elle revient", lo=0.0, hi=4.0, step=0.1,
         help="L'expérience rend une initiative à cette heure plus ou moins probable d'au plus tant (log-odds ; "
              "le seuil d'initiative est à 9).")] = 1.5
     # prendre de ses nouvelles
@@ -272,7 +270,7 @@ class OthersParams(BaseModel):
         label="Nuit supposée : jusqu'à", group="Les heures où elle écrit", lo=0, hi=24 * 60,
         help="… et jusqu'à celle-ci : sa nuit n'est pas un silence.")] = 8 * 60
     receptivity_late_weight: Annotated[float, Knob(
-        label="Une réponse tardive compte pour", group="Les heures où elle répond", lo=0.0, hi=1.0, step=0.05,
+        label="Un retour tardif compte pour", group="Les heures où elle revient", lo=0.0, hi=1.0, step=0.05,
         help="Une réponse arrivée après le délai attendu rattrape d'autant l'initiative restée sans réponse.")] = 0.5
     # ce qui la rassure, ce qui l'inquiète aussi
     relief_min_words: Annotated[int, Knob(
@@ -378,10 +376,31 @@ class Occasion:
 
 
 @dataclass(frozen=True, slots=True)
+class Invitation:
+    """Une invitation transmise et le tour privé qu'elle est en train de lire. Aucun texte."""
+    seq: int
+    since: int
+    channel: str
+    asked: bool
+    turn: int = 0
+    received: int = 0
+
+    @property
+    def mark(self) -> str:
+        return f"question:{self.seq}:{self.turn}"
+
+
+@dataclass(frozen=True, slots=True)
+class Attempt:
+    occasion: Occasion
+    at: int
+
+
+@dataclass(frozen=True, slots=True)
 class OthersState:
     people: FrozenDict[str, Model] = field(default_factory=FrozenDict)
-    #: personne → (instant de son initiative, classe de canal) : elle attend sa réponse
-    awaiting: FrozenDict[str, tuple[int, str]] = field(default_factory=FrozenDict)
+    #: L'attention peut déjà être apaisée alors que sa question reste sans réponse.
+    awaiting: FrozenDict[str, Invitation] = field(default_factory=FrozenDict)
     #: « personne|classe » → derniers délais de réponse (µs)
     delays: FrozenDict[str, tuple[int, ...]] = field(default_factory=FrozenDict)
     #: « personne|moment » → (comblées, sans réponse)
@@ -400,9 +419,14 @@ class OthersState:
     #: les initiatives en cours qui portent sur un moment de la vie de quelqu'un (corrélation → moment)
     moments: FrozenDict[str, Occasion] = field(default_factory=FrozenDict)
     waiting: FrozenDict[int, Occasion] = field(default_factory=FrozenDict)
-    #: Fil du moment → dernière initiative visible dédiée à ce fil. Limite les tentatives indépendamment
-    #: des mots vraiment prononcés, que juge la mémoire (ADR 0404).
-    spoke: FrozenDict[int, int] = field(default_factory=FrozenDict)
+    #: Parole → occasion réservée avant reçu. Fil → initiative transmise, distincte du suivi en mémoire.
+    sending: FrozenDict[int, Attempt] = field(default_factory=FrozenDict)
+    spoke: FrozenDict[int, Attempt] = field(default_factory=FrozenDict)
+
+    def tried_since(self, thread: int, since: int) -> bool:
+        told = self.spoke.get(thread)
+        return bool(told and told.at >= since) or any(
+            t.occasion.thread == thread and t.at >= since for t in self.sending.values())
 
 
 #: v2 : ce qui rassure se juge à la lecture ; sa propre réponse peut l'inquiéter ; la contagion.
@@ -414,8 +438,9 @@ class OthersState:
 #: v7 : l'envie de prendre des nouvelles de qui un tiers lui a appris quelque chose de dur (``hearsay_done``, ADR 0362).
 #: v8 : les délais appris suivent les réponses réellement attendues (ADR 0405).
 #: v9 : version du moment sur laquelle elle a choisi d'attendre (ADR 0413).
+#: v10 : réception de l’initiative (ADR 0425). v11 : question, retour privé et occasion de suivi (ADR 0454).
 OTHERS = Faculty("others", state=OthersState, init=lambda p: OthersState(), params=OthersParams, derive=derive,
-                 state_version=10)
+                 state_version=11)
 OTHERS.declare(*c.ALL)
 
 
@@ -757,58 +782,89 @@ def _hearsay_met(s: OthersState, person: str, at: int, cx: Any) -> OthersState:
     return replace(s, hearsay_done=s.hearsay_done.set(person, at))
 
 
+def _sent(s: OthersState, moment: Occasion, at: int) -> OthersState:
+    spoke = s.spoke.set(moment.thread, Attempt(moment, at))
+    if len(spoke) > SPOKE_KEPT:
+        spoke = FrozenDict(sorted(spoke.items())[-SPOKE_KEPT:])
+    return replace(s, spoke=spoke)
+
+
+def _learn_delay(s: OthersState, person: str, invitation: Invitation, at: int, p: OthersParams) -> OthersState:
+    s = replace(s, awaiting=s.awaiting.delete(person))
+    delay = at - invitation.since
+    if not 0 <= delay <= p.delay_max_us:
+        return s
+    key = f"{person}|{invitation.channel}"
+    samples = (*s.delays.get(key, ()), delay)[-p.delay_samples:]
+    return replace(s, delays=s.delays.set(key, samples))
+
+
 @OTHERS.reducer(rt.UTTERANCE, reads=[identity_c.PERSON, identity_c.HANDLES, social_c.CLOSENESS, memory_c.HEARD_OF,
                                     agency_c.INTENT])
 def _wrote(s: OthersState, e, cx) -> OthersState:
-    """Elle écrit d'elle-même à quelqu'un : on mesurera le temps qu'il met à
-    répondre (pas à une salutation ni à un rappel : ce n'était pas une
-    question). Elle lui répond, inquiète : elle prendra de ses nouvelles. Elle lui
-    répond en privé, ou prend de ses nouvelles : l'envie qu'un tiers lui avait
-    donnée est comblée (ADR 0362)."""
     d = e.data
     if d.kind == Kind.REPLY and d.visible and d.target and is_identifiable(d.target) and d.room is None:
+        person = cx.facts.get(identity_c.PERSON(d.target))
+        invitation = s.awaiting.get(person)
+        if (invitation and invitation.asked and invitation.turn and invitation.turn == d.reply_to
+                and not (d.mode or d.strand or d.unkept) and invitation.mark in d.provenance):
+            reading = Reading.decode(d.annotation(expression_c.READING_ANNOTATION))
+            if reading and reading.answered:
+                s = _learn_delay(s, person, invitation, invitation.received, params(cx.params))
         if not d.tracked:
-            s = _hearsay_met(s, cx.facts.get(identity_c.PERSON(d.target)), e.at, cx)
+            s = _hearsay_met(s, person, e.at, cx)
         return _worried_reply(s, e, cx)
     moment = s.moments.get(e.correlation)
     if moment is not None:
         s = replace(s, moments=s.moments.delete(e.correlation))
-        if d.visible:  # une seule initiative dédiée, même si elle finit par parler d'autre chose
-            spoke = s.spoke.set(moment.thread, e.at)
-            if len(spoke) > SPOKE_KEPT:  # les identifiants de moment sont chronologiques
-                spoke = FrozenDict(sorted(spoke.items())[-SPOKE_KEPT:])
-            s = replace(s, spoke=spoke)
+        if d.visible and d.tracked:
+            sending = s.sending.set(e.seq, Attempt(moment, e.at))
+            if len(sending) > SPOKE_KEPT:
+                sending = FrozenDict(sorted(sending.items())[-SPOKE_KEPT:])
+            s = replace(s, sending=sending)
+        elif d.visible:
+            s = _sent(s, moment, e.at)
     if d.kind != Kind.INITIATIVE or not d.visible or not d.target or not is_identifiable(d.target) or d.tracked:
         return s
     intent = cx.facts.get(agency_c.INTENT(e.correlation))
     person = cx.facts.get(identity_c.PERSON(d.target))
-    expects = intent.expects_reply(d.annotation(expression_c.QUESTION_ANNOTATION) is not None)
-    return _contacted(s, e.at, cx, person, intent.reasons, expects, d.channel)
+    asked = d.annotation(expression_c.QUESTION_ANNOTATION) is not None
+    return _contacted(s, e.seq, e.at, cx, person, intent.reasons, intent.expects_reply(asked), asked, d.channel)
 
 
 @OTHERS.reducer(expression_c.HANDED_OVER, reads=[attention_c.OUTGOING, memory_c.HEARD_OF])
 def _accepted(s: OthersState, e, cx) -> OthersState:
-    msg = cx.facts.get(attention_c.OUTGOING(e.data.utterance))
-    if not msg or e.data.utterance >= e.seq:
+    seq = e.data.utterance
+    msg = cx.facts.get(attention_c.OUTGOING(seq))
+    if seq >= e.seq:
         return s
+    attempt = s.sending.get(seq)
+    if attempt:
+        s = replace(s, sending=s.sending.delete(seq))
+    if not msg:
+        return s
+    if s.sending:
+        s = replace(s, sending=s.sending.without(lambda k: k < seq and s.sending[k].occasion.person == msg.person))
     if msg.reply:
         return _hearsay_met(s, msg.person, e.at, cx)
-    return _contacted(s, e.at, cx, msg.person, msg.reasons, msg.expects, msg.channel)
+    if attempt and attempt.occasion.person == msg.person:
+        s = _sent(s, attempt.occasion, e.at)
+    return _contacted(s, seq, e.at, cx, msg.person, msg.reasons, msg.expects, msg.asked, msg.channel)
 
 
-def _contacted(s: OthersState, at: int, cx: Any, person: str, reasons: tuple[str, ...] | frozenset[str],
-               expects: bool, channel: str | None) -> OthersState:
+def _contacted(s: OthersState, seq: int, at: int, cx: Any, person: str, reasons: tuple[str, ...] | frozenset[str],
+               expects: bool, asked: bool, channel: str | None) -> OthersState:
     if REACHED.intersection(reasons):
         s = replace(s, concerns=s.concerns.delete(person))
         s = _hearsay_met(s, person, at, cx)
     if not expects:
         return s
-    return replace(s, awaiting=s.awaiting.set(person, (at, channel_class(channel))))
+    return replace(s, awaiting=s.awaiting.set(person, Invitation(seq, at, channel_class(channel), asked)))
 
 
 @OTHERS.reducer(rt.PERCEPTION_RECEIVED, reads=[identity_c.PERSON])
 def _answered(s: OthersState, e, cx) -> OthersState:
-    """Un message qui lui est adressé : l'heure où la personne écrit, et le délai de sa réponse à une initiative."""
+    """L'heure du retour suffit à la disponibilité. Le sens d'une réponse se lit dans le tour privé."""
     d = e.data
     if not d.addressed or not is_identifiable(d.handle):
         return s
@@ -816,26 +872,31 @@ def _answered(s: OthersState, e, cx) -> OthersState:
     moment = cx.local(e.at)
     seen = (moment.date().toordinal(), moment.hour)
     pairs = s.hours.get(person, ())
-    if seen not in pairs:  # une heure d'un jour compte une fois, quel que soit le nombre de messages
+    if seen not in pairs:
         s = replace(s, hours=s.hours.set(person, (*pairs, seen)[-HOURS_KEPT:]))
+    if s.sending:  # comme l'attention, invalider tout reçu devenu tardif
+        s = replace(s, sending=s.sending.without(lambda k: s.sending[k].occasion.person == person))
+    if d.room or d.mode or d.strand:
+        return s
+    # Après un échange privé, seule la mémoire dira si le suivi a vraiment eu lieu.
+    # Une attente explicite, un encouragement ou des vœux restent indépendants de ce retour.
+    if s.spoke:
+        s = replace(s, spoke=s.spoke.without(lambda k: s.spoke[k].occasion.person == person
+                                             and bool(s.spoke[k].occasion.item)))
     pending = s.awaiting.get(person)
-    if pending is None:
+    if not pending:
         return s
-    since, klass = pending
-    s = replace(s, awaiting=s.awaiting.delete(person))
-    delay = e.at - since
     p = params(cx.params)
-    if delay < 0 or delay > p.delay_max_us:
-        return s
-    key = f"{person}|{klass}"
-    samples = (*s.delays.get(key, ()), delay)[-p.delay_samples:]
-    return replace(s, delays=s.delays.set(key, samples))
+    if not pending.asked:
+        return _learn_delay(s, person, pending, e.at, p)
+    if not 0 <= e.at - pending.since <= p.delay_max_us:
+        return replace(s, awaiting=s.awaiting.delete(person))
+    return replace(s, awaiting=s.awaiting.set(person, replace(pending, turn=e.seq, received=e.at)))
 
 
 @OTHERS.reducer(attention_c.EXPECTATION_MET, attention_c.EXPECTATION_MISSED)
 def _outcome(s: OthersState, e, cx) -> OthersState:
-    """Une initiative comblée ou restée sans réponse, rangée au moment de la
-    journée où elle l'a écrite. Une réponse tardive rattrape en partie."""
+    """La disponibilité à cette heure vient de la reprise du contact, même sur un autre sujet."""
     d = e.data
     if d.kind != attention_c.REPLY:
         return s
@@ -946,7 +1007,9 @@ def _without_person(s: OthersState, person: str) -> OthersState:
                    delays=s.delays.without(drop), answers=s.answers.without(drop),
                    hearsay_done=s.hearsay_done.without(drop),
                    moments=s.moments.without(lambda key: s.moments[key].person == person),
-                   waiting=s.waiting.without(lambda key: s.waiting[key].person == person))
+                   waiting=s.waiting.without(lambda key: s.waiting[key].person == person),
+                   sending=s.sending.without(lambda k: s.sending[k].occasion.person == person),
+                   spoke=s.spoke.without(lambda k: s.spoke[k].occasion.person == person))
 
 
 @OTHERS.reducer(identity_c.EXPIRED)

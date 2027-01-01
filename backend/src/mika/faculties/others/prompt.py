@@ -21,7 +21,7 @@ from mika.kernel.clock import MINUTE
 from mika.kernel.faculty import Zone
 from mika.kernel.frame import Frame
 from mika.kernel.language import quoted
-from mika.kernel.prompt import SectionBody
+from mika.kernel.prompt import SectionBody, cited
 from mika.vocab.episodes import CONVERSATIONAL, Kind
 from mika.vocab.people import is_identifiable
 from mika.vocab.phrasebook import phrase
@@ -54,6 +54,37 @@ def curt_run(words: tuple[str, ...]) -> bool:
     grand-chose. Un bonjour ou une question parmi eux suffit à dire le contraire. L'échange passé d'où naît une pensée
     a sa propre fenêtre sur la même règle (``attention/watch.py::mostly_curt``)."""
     return len(words) >= CURT_RUN and all(c.few_words(w) for w in words[-CURT_RUN:])
+
+
+@OTHERS.enricher("sent_question", episodes=[Kind.REPLY], deadline_ms=300,
+                 reads=[identity_c.PERSON, identity_c.THREAD])
+async def _sent_question(s: OthersState, frame: Frame, ports: Any) -> tuple[str, str] | None:
+    """Une seule parole, au reçu confirmé, sur le fil privé que cet épisode peut relire."""
+    ep, aud, store = frame.episode, frame.audience, ports.get("store")
+    if (not s.awaiting or not ep or not ep.target or not store or not aud or not aud.private_ok
+            or aud.room or ep.attrs.get("room") or ep.attrs.get("strand") or ep.attrs.get("mode")):
+        return None
+    invite = s.awaiting.get(frame.get(identity_c.PERSON(ep.target)))
+    if not invite or not invite.asked or not invite.turn or invite.turn != ep.attrs.get("reply_to"):
+        return None
+    t = transcript_c.thread_table()
+    rows = store.query_mind(select(t.c.text).where(
+        *transcript_c.thread_where(t, handles=identity_c.thread_handles(frame, ep.target)),
+        t.c.id == invite.seq, t.c.role == "assistant", t.c.kind == Kind.INITIATIVE,
+        t.c.mode.is_(None), t.c.restricted.is_not(True)))
+    if not rows or not rows[0][0]:
+        return None
+    return invite.mark, str(rows[0][0])
+
+
+@OTHERS.section("reply_link", zone=Zone.VOLATILE, episodes=[Kind.REPLY], trim_rank=39,
+                title=phrase("others.answer.title"))
+def _reply_link(s: OthersState, frame: Frame, enrich: Any) -> SectionBody | None:
+    sent = enrich.get("sent_question")
+    if not sent:
+        return None
+    mark, text = sent
+    return SectionBody(phrase("others.answer.review") + "\n" + cited(text, 600), provenance=(mark,))
 
 
 @OTHERS.section("heard_of", zone=Zone.VOLATILE, episodes=[Kind.REPLY], trim_rank=39,

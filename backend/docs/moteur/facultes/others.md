@@ -14,6 +14,9 @@ l'inquiétude, et les motifs d'initiative qui en naissent.
 
 - Pour une initiative privée suivie, la mesure du délai de réponse commence à la confirmation
   du transport. Une parole refusée ne renseigne pas sur les habitudes de la personne (ADR 0424).
+  Un retour adressé apaise l’attente sociale. Pour dater la réponse à une question, Mika vérifie dans
+  son tour privé si la personne répond au point demandé. Seule la section réellement lue associe
+  l’initiative et le message reçu à ce jugement facultatif (ADR 0454).
 
 - **Ce qu'elle sent des gens, c'est le modèle qui le lit** en leur répondant (`[EN_FACE: …]` : des facettes, un geste
   envers elle, un événement grave), jamais une liste de mots.
@@ -43,6 +46,8 @@ l'inquiétude, et les motifs d'initiative qui en naissent.
   La mémoire porte la consigne sur cette seule occurrence (ADR 0412).
   Mika peut aussi décider d'attendre du nouveau. Seule la version du moment qu'elle examinait est écartée
   du suivi. Elle peut encore se raviser après une abstention ordinaire (ADR 0413).
+  Une prise de nouvelles en cours de transmission réserve son occasion. Après un détour, un échange
+  privé peut rendre l’occasion disponible dans sa fenêtre si la mémoire la dit encore ouverte (ADR 0454).
 - Ses attentions suivent des tables par proximité (`social.ByCloseness`, ADR 0150) : une amie entière, une
   connaissance un peu, une inconnue rien.
 - Un au revoir se reconnaît à sa forme, à l'arrivée du message (`others.farewell`). Trois réponses d'un mot : faire

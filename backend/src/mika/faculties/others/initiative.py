@@ -261,7 +261,7 @@ def _cheer(s: OthersState, frame: Frame) -> list[Candidate]:
         # une fois par date : redit le même soir, il est déjà encouragé ; déplacé, il l'est pour la nouvelle veille
         due = [(ev, w) for ev in frame.get(memory_c.LIFE_EVENTS(person))
                if memory_c.can_raise(ev, person) and not (hard and _minor(ev))
-               and s.spoke.get(ev.key, 0) < _day_start(ev.when, frame) - DAY
+               and not s.tried_since(ev.key, _day_start(ev.when, frame) - DAY)
                and (w := _cheer_window(ev, frame, p)) is not None and last < w[1]]
         address = identity_c.reach_now(frame, person) if due else None
         if address is None:
@@ -304,8 +304,9 @@ def _follow_up(s: OthersState, frame: Frame) -> list[Candidate]:
     """Une amie lui avait dit ce qui l'attendait (un entretien jeudi à 14 h) : quelques heures après, si elles
     n'en ont pas reparlé, elle a envie de savoir comment ça s'est passé — « alors, cet entretien ? ». Seulement
     ce que la personne lui a dit elle-même (ce qu'un tiers a raconté d'elle, le lui demander trahirait le tiers),
-    une fois par moment. Un échange sur autre chose laisse ouvert ce qui compte. Elle laisse d'abord passer
-    le même délai après ce message. Pour l'ordinaire ou une fête, la conversation était l'occasion.
+    si le sujet est encore ouvert. Après un détour, un nouveau contact privé permet de reconsidérer ce suivi.
+    Elle laisse passer le même délai après ce message. Pour l'ordinaire ou une fête,
+    la conversation était l'occasion.
 
     Gradué (ADR 0052) : ce qui compte (un entretien, un examen) avec insistance ; un moment ordinaire, si elle y
     pense ; quand quelque chose de grave la touche ces jours-ci, l'ordinaire se tait et ce qui compte passe
@@ -326,7 +327,7 @@ def _follow_up(s: OthersState, frame: Frame) -> list[Candidate]:
                if not ev.ongoing and memory_c.can_raise(ev, person)
                and s.waiting.get(ev.key) != Occasion.follow_up(person, ev)
                and not (hard and _minor(ev)) and (ev.festive or not ev.yearly)
-               and s.spoke.get(ev.key, 0) < (_day_start(ev.when, frame) if ev.festive else ev.when)
+               and not s.tried_since(ev.key, _day_start(ev.when, frame) if ev.festive else ev.when)
                and (last <= ev.when or (not _minor(ev) and not ev.festive and ev.noted_at <= ev.when
                                         and last + p.followup_after_us <= frame.now))
                and _follow_from(ev, frame, p) <= frame.now <= ev.when + p.followup_until_us]
@@ -370,7 +371,7 @@ def _celebrate(s: OthersState, frame: Frame) -> list[Candidate]:
             continue
         due = [ev for ev in frame.get(memory_c.LIFE_EVENTS(person))
                if ev.festive and not ev.ongoing and memory_c.can_raise(ev, person)
-               and _day_start(ev.when, frame) == today and s.spoke.get(ev.key, 0) < today]
+               and _day_start(ev.when, frame) == today and not s.tried_since(ev.key, today)]
         address = identity_c.reach_now(frame, person) if due else None
         if address is None:
             continue
@@ -405,7 +406,7 @@ def _remember(s: OthersState, frame: Frame) -> list[Candidate]:
             continue
         due = [ev for ev in frame.get(memory_c.LIFE_EVENTS(person))
                if memory_c.heavy_date(ev) and memory_c.can_raise(ev, person)
-               and _day_start(ev.when, frame) == today and s.spoke.get(ev.key, 0) < today]
+               and _day_start(ev.when, frame) == today and not s.tried_since(ev.key, today)]
         address = identity_c.reach_now(frame, person) if due else None
         if address is None:
             continue

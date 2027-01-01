@@ -82,20 +82,22 @@ class Reading:
     felt: tuple[Facet, ...] = ()
     gesture: str = ""
     grave: str = ""
+    answered: bool = False  # jugement facultatif sur la question présentée pour ce tour
 
     def encode(self) -> str:
         felt = ",".join(f"{e}:{x:.2f}" for e, x in self.felt)
-        return f"{felt};{self.gesture};{self.grave}"
+        return f"{felt};{self.gesture};{self.grave}" + (";answered" if self.answered else "")
 
     @classmethod
     def decode(cls, raw: str | None) -> Reading | None:
         if raw is None:
             return None
         felt_raw, _, rest = raw.partition(";")
-        gesture, _, grave = rest.partition(";")
+        gesture, _, rest = rest.partition(";")
+        grave, _, answer = rest.partition(";")
         felt = facets(felt_raw) if felt_raw else ()
         return cls(felt, gesture if gesture in GESTURES else "",
-                   grave if grave in (*_kinds(), OTHER) else "")
+                   grave if grave in (*_kinds(), OTHER) else "", answer == "answered")
 
 
 def _kinds() -> tuple[str, ...]:
@@ -125,22 +127,25 @@ def grave_of(value: str) -> str:
 
 
 _PART = re.compile(r"[|;]")
-_KEYED = re.compile(r"^\s*(?P<key>gestes?|gesture|grave|serious)\s*[:=]\s*(?P<value>.*)$", re.IGNORECASE)
+_KEYED = re.compile(r"^\s*(?P<key>gestes?|gesture|grave|serious|r[ée]ponse|answer)\s*[:=]\s*(?P<value>.*)$", re.IGNORECASE)
 
 
 def body_of(body: str) -> Reading:
     """Le contenu d'une balise ``EN_FACE`` (``FACING``) : des facettes, puis ``geste : …`` et ``grave : …`` séparés par ``|``."""
     felt_parts: list[str] = []
     gesture = grave = ""
+    answers = []
     for part in _PART.split(body):
         keyed = _KEYED.match(part)
         if keyed is None:
             felt_parts.append(part)
         elif keyed["key"].lower().startswith("gest"):
             gesture = gesture_of(keyed["value"])
+        elif keyed["key"].lower().startswith(("r", "a")):
+            answers.append(keyed["value"].strip().lower() in ("oui", "yes"))
         else:
             grave = grave_of(keyed["value"])
-    return Reading(facets(", ".join(felt_parts)), gesture, grave)
+    return Reading(facets(", ".join(felt_parts)), gesture, grave, answers == [True])
 
 
 def read(text: str) -> tuple[str, Reading | None]:

@@ -174,12 +174,13 @@
 - 0416 — Des envies qui évoluent
 - 0417 — Aspirations libres
 - 0418 — Ce qui pèse dans une initiative
-- 0419 — Choisir un sujet et suivre ce qui en a été dit
+- 0419 — Du sujet aux mots
 - 0421 — Le rythme demandé en privé
 - 0422 — Entre vos échanges
 - 0423 — À son écoute
 - 0424 — Du vécu à la réaction
 - 0425 — De la rédaction au partage
+- 0454 — Répondre
 - 0426 — Essais privés
 - 0427 — Autonomie
 - 0428 — Relire

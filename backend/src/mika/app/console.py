@@ -169,7 +169,8 @@ SECTION_LABELS: dict[str, str] = _named("sections", {
     "shared_memories": "Ce qu'ils ont vécu ensemble", "past_exchanges": "Des échanges passés",
     "promises": "Ce qu'elle a promis", "rhythm": "Son rythme (heure, énergie)",
     "mood": "Son humeur", "stance": "Sa posture envers la personne",
-    "needs": "Ses besoins", "their_state": "Ce qu'elle devine de l'autre", "heard_of": "Son envie d'avoir de ses nouvelles", "thoughts": "Ce qui lui trotte dans la tête",
+    "needs": "Ses besoins", "their_state": "Ce qu'elle devine de l'autre", "heard_of": "Son envie d'avoir de ses nouvelles",
+    "reply_link": "Le sens de son retour", "thoughts": "Ce qui lui trotte dans la tête",
     "autobiography": "Son regard sur son parcours",
     "narrative": "Qui elle est devenue (récit de soi)",
     "self_state": "Son estime d'elle-même", "self_model": "Ce qu'elle sait d'elle (tendances, changements d'avis)",
@@ -419,7 +420,7 @@ CAPABILITY_LABELS: dict[str, str] = _named("capabilities", {})
 #: épisode, « enrichissements »).
 ENRICHER_LABELS: dict[str, str] = _named("enrichers", {
     "thread": "Le fil de la conversation", "recall": "Ses souvenirs rappelés",
-    "their_last_words": "Les derniers messages de la personne", "last_heard": "Le message auquel elle répond",
+    "sent_question": "Sa question transmise", "their_last_words": "Les derniers messages de la personne", "last_heard": "Le message auquel elle répond",
     "own_words": "Ses derniers messages", "own_openings": "Ses dernières entrées en matière",
     "profile_text": "Ce qu'elle sait de la personne",
     "autobiography": "Son regard sur son parcours",

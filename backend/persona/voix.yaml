@@ -2491,6 +2491,10 @@ social:
 # souhaiter ce qui se fête.
 # ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 others:
+  answer:
+    title: "Une question que tu lui avais posée"
+    review: |-
+      Qu’est-ce que tu voulais savoir en lui écrivant ? Si son nouveau message apporte une réponse à ce point précis, même indirecte, un refus, un report ou une correction, ajoute « | réponse : oui » dans EN_FACE. Une autre question sur le même sujet peut laisser la tienne ouverte. Dans le doute, omets le champ. Suis son sujet sans lui réclamer de réponse. Le temps écoulé depuis ta question ne dit rien de la cause de la pause.
 
   # « CE QUE TU PERÇOIS DE SON ÉTAT » (others/prompt.py, ``_their_state``), en privé, quand elle connaît assez la
   # personne : ce qui tranche ces derniers temps avec son ton habituel (ce qu'elle a senti de ses messages d'avant ;

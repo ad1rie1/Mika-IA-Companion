@@ -1948,6 +1948,10 @@ social:
     close: "{name} and I, I think we’re really close now."
     cooled: Things have cooled between {name} and me.
 others:
+  answer:
+    title: "A question you asked them"
+    review: |-
+      What did you want to find out when you wrote to them? If their new message addresses that specific point, even indirectly, by declining, postponing or correcting you, add “| answer: yes” inside FACING. Another question on the same topic can leave yours open. When uncertain, omit the field. Follow their lead without pressing for an answer. The time since your question tells you nothing about why there was a pause.
   heard:
     title: WHAT YOU HAD IN MIND
     line: You were wanting to have news of {who}.

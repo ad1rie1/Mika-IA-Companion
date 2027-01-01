@@ -25,6 +25,7 @@ from mika.contracts import social as social_c
 from mika.faculties.attention.faculty import AttentionParams, reply_deadline
 from mika.faculties.needs import NeedsParams
 from mika.faculties.others.faculty import OthersParams, hours_reading
+from mika.faculties.social import initiative as social_initiative
 from mika.kernel.clock import DAY, HOUR, MINUTE, US, instant, local
 from mika.kernel.events import Content, Origin, VoiceProvenance
 from mika.ports.llm import LLMResponse
@@ -105,7 +106,7 @@ async def initiative(kernel, target, text, channel, n):
 
 
 @pytest.mark.parametrize("ignored", [False, True])
-def test_good_night_is_not_left_unanswered_but_an_ignored_initiative_is(tmp_path, ignored):
+def test_good_night_is_not_left_unanswered_but_an_ignored_initiative_is(tmp_path, ignored, monkeypatch):
     """Adrien, un proche : « bon je vais me coucher, bonne nuit » ; elle lui répond (« Bonne nuit ! Tu dors
     bien ? ») et il s'en va. Le lendemain soir, il revient : sa salutation ne dit pas « sans réponse » — elle
     n'attendait rien (audit HUM-4 : toutes ses salutations du soir le disaient). Contre-exemple : le lendemain
@@ -124,6 +125,9 @@ def test_good_night_is_not_left_unanswered_but_an_ignored_initiative_is(tmp_path
             await until(kernel, at_paris(2026, 9, 29, 12, 0))
             await initiative(kernel, "user_1", "tu fais quoi ce soir ?", "web", 1)
         await until(kernel, at_paris(2026, 9, 29, 20, 0))
+        # Le tirage du salut dépend du rythme du lien. On fixe le tirage pour examiner le contenu
+        # du salut et vérifier que, même avec ce tirage, une initiative sans réponse le retient.
+        monkeypatch.setattr(social_initiative, "h64", lambda *_: 0)
         await connect(kernel, "user_1", "Adrien")
         await asyncio.sleep(10 * MINUTE / US)
         if ignored:  # pas de « hello ! » sous son message resté sans réponse ; des jours plus tard, la relance

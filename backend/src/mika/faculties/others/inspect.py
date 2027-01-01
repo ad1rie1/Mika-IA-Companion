@@ -117,8 +117,10 @@ def _guessed(s: OthersState, frame: Frame, ctx: InspectContext) -> list[Block]:
             reading = frame.get(c.REPLY_DELAY((person, privacy.EXTERNAL if klass == c.MESSAGE else privacy.WEB)))
             delays.append((CLASSES_FR[klass], reading.samples, _duration(reading.median_us),
                            _duration(max(samples))))
-    blocks.append(Table((Column("canal"), Column("réponses mesurées", "num"), Column("délai habituel", "num"),
+    blocks.append(Table((Column("canal"), Column("délais mesurés", "num"), Column("délai habituel", "num"),
                          Column("le plus long", "num")), tuple(delays), title="Ses délais de réponse",
+                        caption="Après une question, elle mesure le temps jusqu’au message qu’elle reconnaît comme "
+                                "une réponse. Pour une ouverture sans question, elle mesure le retour en privé.",
                         empty="aucune mesure : rien de ce qu'elle lui a écrit d'elle-même n'a encore reçu de réponse "
                               "à temps (un bonjour, une promesse tenue ou un vœu n'en attendent pas)"))
     now_band = band_of(frame.local().hour)
@@ -129,11 +131,11 @@ def _guessed(s: OthersState, frame: Frame, ctx: InspectContext) -> list[Block]:
                         Text("aucun", kind="muted"))
         rows.append((BANDS_FR[band] + (" — maintenant" if band == now_band else ""), f"{num_fr(answered)}", f"{num_fr(missed)}",
                      _ratio(estimate), effect))
-    blocks.append(Table((Column("quand elle écrit"), Column("réponses", "num"), Column("sans réponse", "num"),
-                         Column("chance d'une réponse"), Column("effet sur ses initiatives", "fit")), tuple(rows),
-                        title="Les heures où elle répond",
-                        caption="Chaque initiative comblée ou restée sans réponse, rangée au moment où elle l'a "
-                                "écrite ; l'écart à l'a priori rend la suivante à cette heure plus ou moins probable."))
+    blocks.append(Table((Column("quand elle écrit"), Column("retours", "num"), Column("sans retour", "num"),
+                         Column("chance de retour"), Column("effet sur ses initiatives", "fit")), tuple(rows),
+                        title="Les heures où elle revient",
+                        caption="Un retour indique que la personne est disponible à cette heure, "
+                                "même quand la personne change de sujet."))
     before = ctx.int_param("avant", 0) or None
     got = ctx.events([c.READ], READS_PAGE + 1, where=("person", person), before=before)  # filtré par le journal
     reads, more = got[:READS_PAGE], len(got) > READS_PAGE
